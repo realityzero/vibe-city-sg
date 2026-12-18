@@ -1485,19 +1485,32 @@ export function createRoadMaterial() {
 }
 
 // ------------------------------------------------------------------ structures (bridges, seawalls, canopies)
+// A vertex colour of 2n + albedo (n = 1, 2, ...) marks a face lit at night by its piece's own lamps, n how strongly:
+// a night market stall's bulbs (n 6) and the canopy, cloth and wares under them (n 1) (world/streetpieces.js). It
+// glows albedo x n: no light objects, no program of its own. A lamp fades out as it shrinks under a pixel (it would
+// flicker on and off under TAA's jitter) and leaves its light to the lit faces around it.
 export function createStructMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   return patch(mat, {
     key: 'struct-v1',
     uniforms: COMMON_U(),
     vertexHead: COMMON_VHEAD, vertexBody: COMMON_VBODY,
-    fragHead: COMMON_HEAD,
+    fragHead: COMMON_HEAD + 'float selfLit;',
     fragAfterMetal: /* glsl */`
+      selfLit = floor(vColor.r * 0.5);
+      diffuseColor.rgb -= 2.0 * selfLit;   // (the material colour is white: diffuseColor is the vertex colour)
       vec3 albedo = diffuseColor.rgb * (0.8 + 0.35 * fbm3(vWPos.xz * 0.3 + vWPos.y * 0.5));
       albedo *= mix(0.55, 1.0, smoothstep(-1.5, -0.6, vWPos.y));  // algae line at the waterline
       albedo *= 1.0 - uWet * 0.3;
       diffuseColor.rgb = albedo;
       roughnessFactor = mix(0.85, 0.4, uWet);
+    `,
+    fragAfterEmissive: /* glsl */`
+      {
+        float lampPx = 0.14 / max(length(fwidth(vWPos)), 1e-4);   // a 14 cm lamp's size in pixels
+        float k = selfLit > 2.5 ? smoothstep(0.6, 1.6, lampPx) : 1.0;
+        totalEmissiveRadiance += diffuseColor.rgb * selfLit * k * mix(0.08, 0.4, uNight);
+      }
     `,
   });
 }

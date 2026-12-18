@@ -6,6 +6,8 @@
 //   vertical blade signs with glowing characters hung out over the pavement, coloured eave lines. Thick in the
 //   nightlife quarters (Clarke Quay, Boat Quay, Chinatown, Kampong Glam, Bugis), here and there elsewhere. A bay with
 //   neon tints its pool to match.
+// - market pools: warm light round each night-market stall from the bulbs under its canopy, while the market trades
+//   (streetfurniture.js marketOpen); drawn with the shop pools.
 // One instanced draw each, holding what is near the camera, shown only after dusk. Buildings the city doesn't draw as
 // their OSM block (landmarks, hawker pavilions) get none; a landmark that rebuilds shopfronts lists them itself
 // (`fronts`, on its own bay grid and heights).
@@ -15,6 +17,8 @@ import { makeNeonWordAtlas, NEON_COLS, NEON_ROWS, NEON_WORDS } from '../gfx/sign
 import { nextTask } from '../core/nextTask.js';
 import { districtAt } from '../ui/districts.js';
 import { REFLECT_LAYER } from './water.js';
+import { marketOpen } from './streetfurniture.js';
+import { KINDS } from './streetpieces.js';
 
 const PALETTE = [[1, 0.72, 0.42], [1, 0.72, 0.42], [1, 0.8, 0.58], [1, 0.8, 0.58], [1, 0.5, 0.2], [1, 0.22, 0.16], [1, 0.25, 0.6], [0.3, 0.72, 1], [0.4, 1, 0.55], [0.7, 0.42, 1]];
 // neon gas colours: hot pink, magenta, cyan, aqua, red, amber, green, violet, warm white
@@ -24,6 +28,7 @@ const STYLE_SHOPHOUSE = 4, STYLE_LOWRISE = 5;
 const BAY = 5.5, CELL = 64, RADIUS = 140, CAP = 900, Y = 0.14; // (Y: above roads, footways and five-foot-way floors)
 const N_RADIUS = 300, N_CAP = 1600; // neon reads down a whole street
 const K_FRAME = 0, K_LINE = 1, K_BLADE = 2, NREC = 24;
+const PASAR = KINDS.indexOf('pasar'), STALL_POOL = 6.4; // (a stall's pool: diameter, m)
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
 function hash(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
@@ -125,26 +130,29 @@ const NEON_FS = /* glsl */`
 export class NightGlow {
   constructor(game) {
     this.game = game;
-    this.n = 0; this.xz = new Float32Array(4096); this.rec = new Float32Array(4096 * 2 * 4); // per pool: x, z, yaw, len | r, g, b, -
+    this.n = 0; this.xz = new Float32Array(4096); this.rec = new Float32Array(4096 * 2 * 4); // per pool: x, z, yaw, len | r, g, b, stall?
     this.grid = new Map();
     // per neon piece, as the instance buffers want it: matrix (16) | kind, width, height, seed | r, g, b, -
     this.nn = 0; this.nrec = new Float32Array(1024 * NREC); this.ngrid = new Map();
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    // (the quad is flat, so its matrix's y axis moves nothing: its length picks the pool's shape, 1 a shopfront's and
+    // 2 a market stall's)
     const mat = new THREE.ShaderMaterial({
       uniforms: { uNight: U.night, uFar: { value: RADIUS } },
       vertexShader: /* glsl */`
-        uniform float uFar; varying vec2 vQ; varying vec3 vCol;
+        uniform float uFar; varying vec2 vQ; varying vec3 vCol; varying float vStall;
         void main() {
-          vQ = uv * 2.0 - 1.0; vCol = instanceColor;
+          vQ = uv * 2.0 - 1.0; vCol = instanceColor; vStall = step(1.5, length(instanceMatrix[1].xyz));
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           vCol *= 1.0 - smoothstep(uFar * 0.65, uFar, distance(wp.xyz, cameraPosition)); // pool radius: fade, don't pop
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
-      // vQ.y = 1 just inside the front: brightest under the signboard, falling off across the pavement
+      // a shop's: vQ.y = 1 just inside the front, brightest under the signboard, falling off across the pavement; a
+      // stall's: round, brightest under its bulbs
       fragmentShader: /* glsl */`
-        uniform float uNight; varying vec2 vQ; varying vec3 vCol;
+        uniform float uNight; varying vec2 vQ; varying vec3 vCol; varying float vStall;
         void main() {
-          float r = length(vec2(vQ.x, (0.55 - vQ.y) / 1.55));
+          float r = vStall > 0.5 ? length(vQ) : length(vec2(vQ.x, (0.55 - vQ.y) / 1.55));
           float f = 1.0 - smoothstep(0.0, 1.0, r); f *= f;
           gl_FragColor = vec4(vCol * f * smoothstep(0.25, 0.8, uNight) * 0.32, 1.0);
         }`,
@@ -172,7 +180,7 @@ export class NightGlow {
     this.neon.renderOrder = 1.5;
     this.neon.layers.enable(REFLECT_LAYER); // the river and the bay mirror the quays' neon
     game.scene.add(this.neon);
-    this.at = new THREE.Vector2(1e9, 0);
+    this.at = new THREE.Vector2(1e9, 0); this.market = marketOpen(game.sky?.time ?? 12);
     this.ready = this._init();
   }
 
@@ -227,6 +235,13 @@ export class NightGlow {
     }
     // shopfronts a landmark builds itself (Clarke Quay's godowns): its walls, floor and eave heights
     for (const f of this.game.landmarks?.fronts || []) this._front(f.a[0], f.a[1], f.b[0], f.b[1], f.n[0], f.n[1], f.id, true, f);
+    // night-market stalls: a pool centred under the bulbs along the front of the canopy, spilling into the aisle
+    const F = this.game.city.furniture?.pieces || [];
+    for (let i = 0; i < F.length; i += 6) {
+      if (F[i] !== PASAR) continue;
+      const yaw = F[i + 4], v = 0.8 + 0.3 * F[i + 5];
+      this._pool(F[i + 1] + Math.sin(yaw) * 1.2, F[i + 3] + Math.cos(yaw) * 1.2, yaw, STALL_POOL, 1 * v, 0.7 * v, 0.4 * v, 1);
+    }
     this.xz = this.xz.slice(0, this.n * 2); this.rec = this.rec.slice(0, this.n * 8); this.nrec = this.nrec.slice(0, this.nn * NREC);
   }
 
@@ -260,15 +275,19 @@ export class NightGlow {
       }
       // the nightlife quarters' streets are a forest of blades: about half the open bays hang one, over a board or not
       if (fr.nightlife && fr.shopUse && !bladed && w > 2.5 && bladeH > 1.3 && hash(id * 1.7 + k * 0.37, 3.3) < 0.32) blade(NEON[Math.floor(hash(id * 3.7 + k * 1.1, 2.6) * NEON.length)], hash(id * 0.3 + k * 5.3, 8.1));
-      const x = bx + nx * 1.6, z = bz + nz * 1.6;
-      if (this.n * 2 >= this.xz.length) { const a = new Float32Array(this.xz.length * 2); a.set(this.xz); this.xz = a; const r = new Float32Array(this.rec.length * 2); r.set(this.rec); this.rec = r; }
-      const v = 0.65 + 0.7 * hash(id + k, 9.3), o = this.n * 8;
-      this.xz[this.n * 2] = x; this.xz[this.n * 2 + 1] = z;
-      this.rec[o] = x; this.rec[o + 1] = z; this.rec[o + 2] = yaw; this.rec[o + 3] = w * 1.15;
-      this.rec[o + 4] = c[0] * v; this.rec[o + 5] = c[1] * v; this.rec[o + 6] = c[2] * v;
-      const g = Math.floor(x / CELL) * 100003 + Math.floor(z / CELL); let l = this.grid.get(g); if (!l) this.grid.set(g, l = []); l.push(this.n);
-      this.n++;
+      const v = 0.65 + 0.7 * hash(id + k, 9.3);
+      this._pool(bx + nx * 1.6, bz + nz * 1.6, yaw, w * 1.15, c[0] * v, c[1] * v, c[2] * v, 0);
     }
+  }
+
+  // a pool at (x, z) turned to yaw, len wide (a stall's: round, len across), colour r g b
+  _pool(x, z, yaw, len, r, g, b, stall) {
+    if (this.n * 2 >= this.xz.length) { const a = new Float32Array(this.xz.length * 2); a.set(this.xz); this.xz = a; const c = new Float32Array(this.rec.length * 2); c.set(this.rec); this.rec = c; }
+    const o = this.n * 8, rec = this.rec;
+    this.xz[this.n * 2] = x; this.xz[this.n * 2 + 1] = z;
+    rec[o] = x; rec[o + 1] = z; rec[o + 2] = yaw; rec[o + 3] = len; rec[o + 4] = r; rec[o + 5] = g; rec[o + 6] = b; rec[o + 7] = stall;
+    const k = Math.floor(x / CELL) * 100003 + Math.floor(z / CELL); let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(this.n);
+    this.n++;
   }
 
   // a w x h quad centred at (x, y, z), its local +z turned to yaw
@@ -291,9 +310,10 @@ export class NightGlow {
       for (let gx = Math.floor((x - RADIUS) / CELL); gx <= Math.floor((x + RADIUS) / CELL); gx++)
         for (let gz = Math.floor((z - RADIUS) / CELL); gz <= Math.floor((z + RADIUS) / CELL); gz++) {
           for (const i of this.grid.get(gx * 100003 + gz) || []) {
-            const o = i * 8, dx = rec[o] - x, dz = rec[o + 1] - z; if (dx * dx + dz * dz > R2 || n >= CAP) continue;
-            // local x along the front, local z out across the pavement (7 m deep)
-            mat.compose(pos.set(rec[o], Y, rec[o + 1]), q.setFromAxisAngle(up, rec[o + 2]), s.set(rec[o + 3], 1, 7));
+            const o = i * 8, dx = rec[o] - x, dz = rec[o + 1] - z, stall = rec[o + 7] > 0.5;
+            if (dx * dx + dz * dz > R2 || n >= CAP || (stall && !this.market)) continue;
+            // local x along the front, local z out across the pavement (7 m deep); a stall's square
+            mat.compose(pos.set(rec[o], Y, rec[o + 1]), q.setFromAxisAngle(up, rec[o + 2]), stall ? s.set(rec[o + 3], 2, rec[o + 3]) : s.set(rec[o + 3], 1, 7));
             mat.toArray(M, n * 16); C[n * 3] = rec[o + 4]; C[n * 3 + 1] = rec[o + 5]; C[n * 3 + 2] = rec[o + 6];
             n++;
           }
@@ -321,7 +341,7 @@ export class NightGlow {
     this.mesh.visible = on && this.mesh.count > 0;
     this.neon.visible = on && this.neon.count > 0;
     if (!on) return;
-    const cp = this.game.camera.position;
-    if (Math.hypot(cp.x - this.at.x, cp.z - this.at.y) > 25) this.refresh(cp.x, cp.z);
+    const cp = this.game.camera.position, market = marketOpen(this.game.sky.time);
+    if (Math.hypot(cp.x - this.at.x, cp.z - this.at.y) > 25 || market !== this.market) { this.market = market; this.refresh(cp.x, cp.z); }
   }
 }
