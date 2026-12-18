@@ -214,7 +214,7 @@ export class Boats {
     this.dragon = new Loop(DRAGON);
     this.dragonMesh = new THREE.InstancedMesh(dragonGeometry(), mat, 2);
     this.dragonMesh.castShadow = this.dragonMesh.receiveShadow = true; this.dragonMesh.name = 'dragonBoats';
-    this.bargeMat = markMoving(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3, emissive: 0x000000 }));
+    this.bargeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3, emissive: 0x000000 }); // (moored: no moving mark)
     this.barge = new THREE.InstancedMesh(bargeGeometry(), this.bargeMat, 1);
     this.barge.setMatrixAt(0, _m.compose(_p.set(BARGE[0], WATER_LEVEL + 0.25, BARGE[1]), _q.identity(), _s.set(1, 1, 1)));
     this.barge.computeBoundingSphere(); this.barge.castShadow = false; this.barge.receiveShadow = true; this.barge.name = 'showBarge';
