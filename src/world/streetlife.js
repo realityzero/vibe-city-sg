@@ -1,21 +1,26 @@
 // Street-life director: every 20-40 s it stages one small Singapore moment 25-60 m ahead of the camera, where it will
 // be seen: an otter family crossing the riverside promenade while people film them, junglefowl strutting across a
 // road (traffic waits), a jaywalking delivery rider, two uncles arguing at the kerb with onlookers recording, NS boys
-// in uniform booked out at an MRT exit. And when the 4 pm storm breaks (weather 'downpour') it drops whatever it was
-// doing: people without an umbrella dash for the five-foot ways and shelter there, a kerb floods (and soaks whoever
-// stands by it when the player's car ploughs through), then it all drains away.
+// in uniform booked out at an MRT exit, an e-scooter rider zipping down the pavement (walkers scatter; banned there
+// since 2019, and some blast their speaker), the karung guni uncle pushing his cart of old newspapers and sounding his
+// horn. And when the 4 pm storm breaks (weather 'downpour') it drops whatever it was doing: people without an umbrella
+// dash for the five-foot ways and shelter there, a kerb floods (and soaks whoever stands by it when the player's car
+// ploughs through), then it all drains away.
 // Scenes reuse the crowd (people already on the street are recruited; newcomers only appear out of sight) and share
 // one "find a visible spot" helper; each is a small script ({ at, update(dt) -> still running, end() }) that ends by
-// handing everyone back to the crowd.
+// handing everyone back to the crowd. Their props (critters, the scooter, the cart) are instanced, drawn only while out.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CROWD_ANIM as A, CROWD_ACC, HAIR } from '../entities/humanoid/index.js';
 import { FILTER } from '../physics/physics.js';
+import { districtAt } from '../ui/districts.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _d = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _d = new THREE.Vector3();
+// the karung guni round: heartland and old-town streets, not the towers of the CBD
+const NOT_HEARTLAND = new Set(['Downtown Core', 'Raffles Place', 'Marina Bay', 'Marina Centre', 'Gardens by the Bay']);
 
 // ------------------------------------------------------------------ critters
 function painted(geo, hex) {
@@ -79,6 +84,8 @@ class Critters {
       for (const m of [body, legs]) { m.count = 0; m.visible = false; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.name = 'critter_' + name; scene.add(m); }
       this.kinds[name] = { S, body, legs, max };
     }
+    this.kindList = Object.values(this.kinds);
+    this.mat = mat; // (shared with the scene props: one program)
   }
   add(kind, x, y, z, yaw) {
     const c = { kind, pos: new THREE.Vector3(x, y, z), yaw, moving: false, peck: 0, phase: Math.random() * 10 };
@@ -87,7 +94,7 @@ class Critters {
   }
   clear() { this.list.length = 0; }
   update(dt) {
-    for (const K of Object.values(this.kinds)) K.n = 0;
+    for (const K of this.kindList) K.n = 0;
     for (const c of this.list) {
       const K = this.kinds[c.kind], S = K.S; if (K.n >= K.max) continue;
       if (c.moving) c.phase += dt / S.cycle;
@@ -95,18 +102,62 @@ class Critters {
       const pitch = mv * S.pitch * Math.sin(ph * 2) + c.peck * 0.6;
       _m.compose(_v.set(c.pos.x, c.pos.y + mv * S.bob * Math.abs(Math.sin(ph)), c.pos.z), _q.setFromEuler(_e.set(-pitch, c.yaw, 0, 'YXZ')), _s.set(1, 1, 1));
       K.body.setMatrixAt(K.n, _m);
-      const base = _m.clone();
-      S.legs.forEach(([lx, ly, lz, off], k) => {
-        const sw = mv * S.swing * Math.sin(ph + off);
-        K.legs.setMatrixAt(K.n * S.legs.length + k, _m.copy(base).multiply(new THREE.Matrix4().compose(_v.set(lx, ly, lz), _q.setFromEuler(_e.set(sw, 0, 0)), _s)));
-      });
+      for (let k = 0; k < S.legs.length; k++) {
+        const [lx, ly, lz, off] = S.legs[k], sw = mv * S.swing * Math.sin(ph + off);
+        K.legs.setMatrixAt(K.n * S.legs.length + k, _m2.multiplyMatrices(_m, _m2.compose(_v.set(lx, ly, lz), _q.setFromEuler(_e.set(sw, 0, 0)), _s)));
+      }
       K.n++;
     }
-    for (const K of Object.values(this.kinds)) {
+    for (const K of this.kindList) {
       K.body.count = K.n; K.legs.count = K.n * K.S.legs.length; K.body.visible = K.legs.visible = K.n > 0;
       if (K.n) { K.body.instanceMatrix.needsUpdate = true; K.legs.instanceMatrix.needsUpdate = true; }
     }
   }
+}
+
+// ------------------------------------------------------------------ scene props
+// an e-scooter (forward -z, the deck's top 0.15 m up) and the karung guni's flatbed cart (its handle at +z)
+const SCOOTER = () => mergeGeometries([
+  painted(at(new THREE.BoxGeometry(0.17, 0.05, 0.86), 0, 0.12, 0), 0x1b1d20),
+  painted(at(new THREE.BoxGeometry(0.14, 0.012, 0.66), 0, 0.151, 0.03), 0x3d4148),
+  painted(at(new THREE.CylinderGeometry(0.022, 0.022, 1.0, 6), 0, 0.62, -0.36, 0.14), 0xa5abb2),
+  painted(at(new THREE.CylinderGeometry(0.016, 0.016, 0.5, 6), 0, 1.11, -0.29, 0, 0, Math.PI / 2), 0x202224),
+  painted(at(new THREE.BoxGeometry(0.06, 0.035, 0.02), 0, 1.02, -0.32), 0xd8fbff),
+  painted(at(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12), 0, 0.1, -0.42, 0, 0, Math.PI / 2), 0x111111),
+  painted(at(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12), 0, 0.1, 0.42, 0, 0, Math.PI / 2), 0x111111),
+  painted(at(new THREE.BoxGeometry(0.04, 0.02, 0.2), 0, 0.17, 0.38), 0xd43a2a), // (the rear mudguard's red reflector)
+]);
+const CART = () => {
+  const frame = 0x2f5d3f, parts = [
+    painted(at(new THREE.BoxGeometry(0.76, 0.05, 1.2), 0, 0.33, 0), frame),
+    painted(at(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14), -0.42, 0.24, 0.2, 0, 0, Math.PI / 2), 0x161616),
+    painted(at(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14), 0.42, 0.24, 0.2, 0, 0, Math.PI / 2), 0x161616),
+    painted(at(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 8), 0, 0.07, -0.5, 0, 0, Math.PI / 2), 0x161616),
+    painted(at(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 5), 0, 0.27, -0.5), 0x555555),
+    painted(at(new THREE.CylinderGeometry(0.018, 0.018, 0.74, 6), 0, 0.98, 0.7, 0, 0, Math.PI / 2), 0x9a9a9a), // handle
+    // cargo: flattened cartons, a bundle of old newspapers (tied with raffia), an old CRT television
+    painted(at(new THREE.BoxGeometry(0.7, 0.34, 0.95), 0, 0.53, 0.06), 0xa47a4c),
+    painted(at(new THREE.BoxGeometry(0.62, 0.16, 0.7), 0.02, 0.78, -0.02, 0, 0.12, 0), 0xbc915f),
+    painted(at(new THREE.BoxGeometry(0.42, 0.2, 0.32), -0.12, 0.96, 0.18, 0, -0.2, 0), 0xd9d5c9),
+    painted(at(new THREE.BoxGeometry(0.43, 0.025, 0.06), -0.12, 1.06, 0.18, 0, -0.2, 0), 0xd23c6e),
+    painted(at(new THREE.BoxGeometry(0.38, 0.32, 0.34), 0.16, 1.02, -0.22, 0, 0.3, 0), 0x5b5e63),
+    painted(at(new THREE.BoxGeometry(0.3, 0.24, 0.01), 0.16 - Math.sin(0.3) * 0.17, 1.02, -0.22 - Math.cos(0.3) * 0.17, 0, 0.3, 0), 0x1d2524),
+  ];
+  for (const s of [-1, 1]) parts.push(painted(at(new THREE.CylinderGeometry(0.02, 0.02, 0.66, 5), s * 0.36, 0.66, 0.62, 0.25), 0x9a9a9a));
+  return mergeGeometries(parts);
+};
+
+/** One kind of scene prop, instanced (a few at most): a scene puts its copies each frame, drawn only while any are out. */
+class Prop {
+  constructor(scene, geo, mat, max, name) {
+    const m = this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    m.count = 0; m.visible = false; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.name = name;
+    scene.add(m);
+    this.max = max; this.n = 0;
+  }
+  put(x, y, z, yaw) { if (this.n < this.max) this.mesh.setMatrixAt(this.n++, _m.compose(_v.set(x, y, z), _q.setFromAxisAngle(_d.set(0, 1, 0), yaw), _s.set(1, 1, 1))); }
+  /** the frame's copies are in: draw them (or nothing) */
+  flush() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) m.instanceMatrix.needsUpdate = true; this.n = 0; }
 }
 
 // ------------------------------------------------------------------ the director
@@ -114,6 +165,8 @@ export class StreetLife {
   constructor(game, peds) {
     this.game = game; this.peds = peds;
     this.critters = new Critters(game.scene);
+    this.scooters = new Prop(game.scene, SCOOTER(), this.critters.mat, 2, 'pmd');
+    this.carts = new Prop(game.scene, CART(), this.critters.mat, 1, 'karungGuniCart');
     this.flood = new Flood(game.scene);
     this.event = null;
     this.focus = null; // stageAt(): where the next spot() must be
@@ -131,11 +184,11 @@ export class StreetLife {
   update(dt) {
     const g = this.game;
     if (this.event && !this.event.update(dt)) { this.event.end(); this.event = null; this.critters.clear(); this.t = rnd(20, 40); }
-    this.critters.update(dt);
+    this.critters.update(dt); this.scooters.flush(); this.carts.flush();
     if (this.event || (this.t -= dt) > 0) return;
     this.t = 3; // nothing fitted: look again shortly
     const v = g.player.vehicle; if ((v && Math.abs(v.speed) > 14) || g.cameraRig?.override) return; // whizzing past, or a cutscene
-    const tm = g.sky.time, order = [this.otters, this.fowl, this.jaywalker, this.argument, this.nsBoys].sort(() => Math.random() - 0.5);
+    const tm = g.sky.time, order = [this.otters, this.fowl, this.jaywalker, this.argument, this.nsBoys, this.pmd, this.karungGuni].sort(() => Math.random() - 0.5);
     for (const stage of order) { const ev = stage.call(this, tm); if (ev) { this.event = ev; return; } }
   }
 
@@ -389,6 +442,89 @@ export class StreetLife {
     };
   }
 
+  // ---------------------------------------------------------------- an e-scooter on the pavement
+  pmd(tm) {
+    if (tm < 7 || tm > 23.5) return null;
+    const g = this.game, P = this.peds, V = P.viewer;
+    const s = this.spot(null, { min: 20, max: 42 });
+    if (!s) return null;
+    // in from out of sight along the path, through the spot and on towards the camera
+    const w = s.w, L = w.path.length, dir = s.dx * (V.x - s.x) + s.dz * (V.z - s.z) > 0 ? 1 : -1;
+    let u = s.s - dir * 32;
+    if (u < 0 || u > L) return null;
+    w.path.sample(u, _p);
+    if (!P.unseen(_p.x, _p.z, Math.hypot(_p.x - V.x, _p.z - V.z))) return null;
+    const p = P.addScripted(Math.random() < 0.45 ? 'delivery' : pick(['male', 'male', 'student']), _p.x, _p.z, 0, A.idle);
+    if (!p) return null;
+    const stop = Math.max(0, Math.min(L, s.s + dir * 45)), speaker = Math.random() < 0.4;
+    let t = 0, weave = Math.random() * 6, scatT = 0, beatT = rnd(0.8, 2), yelled = 0, v = 5.6;
+    return {
+      at: new THREE.Vector3(s.x, 0, s.z),
+      update: dt => {
+        t += dt;
+        const riding = dir > 0 ? u < stop : u > stop;
+        if (riding) { u += dir * v * dt; weave += dt * 1.7; v = Math.min(5.6, v + dt * 1.5); }
+        w.path.sample(u, _p, _d);
+        // weaving down the pavement, standing on the deck
+        const fx = _d.x * dir, fz = _d.z * dir, lat = Math.sin(weave) * w.half * 0.6, dl = Math.cos(weave) * w.half * 0.6 * 1.7 / Math.max(1, v);
+        p.pos.set(_p.x - fz * lat, 0.15, _p.z + fx * lat);
+        p.yaw = yawTo(fx - fz * dl, fz + fx * dl); p.anim = riding ? A.idle : A.idle_phone; p.cadence = 0;
+        this.scooters.put(p.pos.x, 0, p.pos.z, p.yaw);
+        // walkers in the way jump aside (the rider slows a bit and carries on)
+        if (riding && (scatT -= dt) <= 0) {
+          scatT = 0.2;
+          for (const q of P.peds) {
+            if (q === p || q.script || q.pose || q.state === 'flee' || q.state === 'dive') continue;
+            const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, ahead = dx * fx + dz * fz;
+            if (ahead < -0.3 || ahead > 4.5 || Math.abs(dz * fx - dx * fz) > 1.7) continue;
+            P.flee(q, p.pos, 1.3); v = 3.8;
+            if (yelled++ < 2) g.bark('nearmiss', q.pos, 1.2, { text: pick(PMD_YELLS) });
+          }
+        }
+        if (speaker && riding && (beatT -= dt) <= 0) { beatT = rnd(3.5, 5); g.bark('admire', p.pos, 0.8, { text: pick(PMD_BEATS) }); }
+        // (once at the end of the path, off the scooter only when nobody sees)
+        return t < 4 || riding || !this.gone(p.pos.x, p.pos.z) && t < 45;
+      },
+      end: () => { if (P.peds.includes(p)) P.remove(p); },
+    };
+  }
+
+  // ---------------------------------------------------------------- the karung guni uncle
+  karungGuni(tm) {
+    if (tm < 7.5 || tm > 18.5) return null;
+    const g = this.game, P = this.peds, V = P.viewer;
+    // a street pavement in the heartland or the old town, far enough out that he can be there already
+    const s = this.spot(s => !NOT_HEARTLAND.has(districtAt(s.x, s.z)), { min: Math.max(32, P.popDist + 2), max: Math.max(55, P.popDist + 20), foot: false });
+    if (!s) return null;
+    const w = s.w, L = w.path.length, dir = s.dx * (V.x - s.x) + s.dz * (V.z - s.z) > 0 ? 1 : -1;
+    if (!P.unseen(s.x, s.z, Math.hypot(s.x - V.x, s.z - V.z))) return null;
+    const p = P.addScripted('uncle', s.x, s.z, 0, A.walk);
+    if (!p) return null;
+    dressKarungGuni(p);
+    let u = s.s, t = 0, hornT = rnd(1.5, 3), pause = 0, line = Math.floor(Math.random() * KG_CALLS.length);
+    const off = w.side * w.half * 0.35; // (along the building side of the pavement, out of the walkers' way)
+    return {
+      at: new THREE.Vector3(s.x, 0, s.z),
+      update: dt => {
+        t += dt;
+        if ((hornT -= dt) <= 0) {
+          hornT = rnd(6, 9); pause = 2.2;
+          g.audio?.sfx?.('bulb_horn', { position: p.pos, volume: 0.9 });
+          g.bark('admire', p.pos, 1, { text: KG_CALLS[line++ % KG_CALLS.length], voice: 'uncle' });
+        }
+        const walking = pause <= 0 && u > 1 && u < L - 1;
+        if (pause > 0) pause -= dt; else if (walking) u += dir * 0.8 * dt;
+        w.path.sample(u, _p, _d);
+        const fx = _d.x * dir, fz = _d.z * dir;
+        p.pos.set(_p.x - _d.z * off, 0, _p.z + _d.x * off);
+        p.yaw = yawTo(fx, fz); p.anim = walking ? A.walk : A.idle; p.cadence = walking ? 0.8 : 0;
+        this.carts.put(p.pos.x + fx * 1.15, 0, p.pos.z + fz * 1.15, p.yaw);
+        return t < 6 || (!this.gone(p.pos.x, p.pos.z) && t < 90);
+      },
+      end: () => { if (P.peds.includes(p)) P.remove(p); },
+    };
+  }
+
   // ---------------------------------------------------------------- the 4 pm storm
   downpour() {
     const g = this.game, P = this.peds, V = P.viewer;
@@ -468,6 +604,21 @@ export class StreetLife {
       return;
     }
   }
+}
+
+// what the walkers say to the e-scooter (off the footpaths since 2019), and what its speaker plays
+const PMD_YELLS = ['Oi! PMD cannot ride on the footpath one!', 'Walao, almost langgar me!', 'Eh! Two thousand dollar fine, you know or not?', 'Slow down lah, this one footpath, not expressway!'];
+const PMD_BEATS = ['♪♫ (Jay Chou, very loud) ♫♪', '♪♫ (a Hokkien remix, bass boosted) ♫♪', '♪♫ (Taylor Swift, through a broken speaker) ♫♪'];
+// the karung guni's round (he buys what you would throw away, by weight)
+const KG_CALLS = ['Karung guniii! Old newspaper, old radio, old TV!', 'Karung guni! Got old clothes or not?', 'Karung guniii! Old fan, old aircon also can!'];
+
+// the karung guni uncle: an old white tee, shorts and slippers, a cap against the sun, grey hair
+function dressKarungGuni(p) {
+  const L = p.look, C = L.colors;
+  C.top = 0xe6e0d2; C.bottom = 0x4a4f57; C.shoes = 0x2b55a3; C.acc = 0x6b5a3a; C.hair = HAIR.grey;
+  L.sleeve = 1; L.pants = 0; L.pattern = 0; L.tucked = false; L.acc = CROWD_ACC.cap; L.fem = 0;
+  p.umbrellaTh = 2; // (rain or shine)
+  return p;
 }
 
 // NS boys on book-out: No. 4 uniform in SAF green, field pack, short hair, boots

@@ -64,7 +64,7 @@ export class Ambient {
       const sign2 = sign.clone(); sign2.rotation.y = Math.PI; sign2.position.z = 1.23; g.add(sign2);
       game.scene.add(g); kiosks.push(g);
       const entry = pos.clone().add(new THREE.Vector3(0, 0, -1.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
-      this.stations.push({ name, pos: entry, signMat, cool: 0 });
+      this.stations.push({ name, pos: entry, kiosk: pos, yaw, signMat, cool: 0 }); // (kiosk, yaw: where its signs stand, world/spice.js)
     }
     mergeStatic(game.scene, kiosks, 'mrtKiosks'); // (the glass panes stay per kiosk)
     this.signMat = signMat;
