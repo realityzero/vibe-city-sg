@@ -67,7 +67,8 @@ async function shoot(set, list) {
       else if (hud === 'foot') { g.cameraRig.override = null; g.player.teleport(new V(-380, 0, 410), 2.2); }
       else {
         // the player stands near what the camera looks at: traffic and crowds spawn around them, as they would in play
-        g.player.teleport(new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25), 0);
+        const at = new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25);
+        g.player.teleport(g.safe.find(at) || at, 0); // (on land: one dropped in the bay swam in shot)
         g.cameraRig.override = { position: new V(...pos), lookAt: new V(...look), snap: true, fov: 62 };
       }
     }, [pos, look, hud]);
