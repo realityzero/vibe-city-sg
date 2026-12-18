@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../gfx/globals.js';
 import { mergeStatic } from '../gfx/mergeStatic.js';
 import { FILTER } from '../physics/physics.js';
+import { DISTRICTS } from '../ui/districts.js';
 
 const CHINATOWN = /^(Pagoda Street|Temple Street|Smith Street|Trengganu Street|Sago Street|Mosque Street|Erskine Road|Club Street|Ann Siang Road|Keong Saik Road|Bukit Pasoh Road)$/;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
@@ -78,6 +79,20 @@ export class StreetProps {
         for (const i of tc.grid.get(gx * 100003 + gz) || []) if (Math.hypot(veg.pos[i * 2] - x, veg.pos[i * 2 + 1] - z) < r) return true;
       return false;
     };
+    // a string from (x0, z0) to (x1, z1) at height y: lanterns every ~1.5 m on a sagging wire, a light pool under
+    // every third one in the street-light map (the paving under the strings glows warm at night)
+    const LM = game.props?.light;
+    const hang = (x0, z0, x1, z1, y) => {
+      const span = Math.hypot(x1 - x0, z1 - z0), n = Math.max(3, Math.round(span / 1.5)), sag = Math.min(0.9, span * 0.06);
+      for (let k = 1; k < n; k++) if (treeNear(x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n, 3.5)) return false;
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = y - Math.sin(t * Math.PI) * sag;
+        wire.push(x, h, z);
+        if (k > 0 && k < n) { lanterns.push(x, h - 0.45, z); if (LM && k % 3 === 0) LM.add(x, z, 5.5, 0.22); }
+      }
+      wire.push(NaN, NaN, NaN); // (end of a string)
+      return true;
+    };
     const Y = 6.6;
     for (const r of data.roads) {
       if (!r.n || !CHINATOWN.test(r.n) || r.b) continue;
@@ -91,20 +106,13 @@ export class StreetProps {
           const f = acc / L, cx = ax + dx * f, cz = az + dz * f;
           const hr = P.raycast({ x: cx, y: Y, z: cz }, { x: rx, y: 0, z: rz }, reach, FILTER.static), hl = P.raycast({ x: cx, y: Y, z: cz }, { x: -rx, y: 0, z: -rz }, reach, FILTER.static);
           if (!hr || !hl) continue;
-          const a = -hl.toi + 0.05, b = hr.toi - 0.05, span = b - a, n = Math.max(3, Math.round(span / 1.5)), sag = Math.min(0.9, span * 0.06);
-          let crown = false;
-          for (let k = 1; k < n && !crown; k++) { const o = a + span * k / n; crown = treeNear(cx + rx * o, cz + rz * o, 3.5); }
-          if (crown) continue;
-          for (let k = 0; k <= n; k++) {
-            const t = k / n, o = a + span * t;
-            wire.push(cx + rx * o, Y - Math.sin(t * Math.PI) * sag, cz + rz * o);
-            if (k > 0 && k < n) lanterns.push(cx + rx * o, Y - Math.sin(t * Math.PI) * sag - 0.45, cz + rz * o);
-          }
-          wire.push(NaN, NaN, NaN); // (end of a string)
+          const a = -hl.toi + 0.05, b = hr.toi - 0.05;
+          hang(cx + rx * a, cz + rz * a, cx + rx * b, cz + rz * b, Y);
         }
         acc -= L;
       }
     }
+    const poles = this._squareLanterns(game, hang);
     if (lanterns.length) {
       const body = new THREE.SphereGeometry(0.32, 8, 6); body.scale(1, 1.18, 1);
       const capT = new THREE.CylinderGeometry(0.16, 0.2, 0.08, 8, 1, true); capT.translate(0, 0.38, 0);
@@ -133,6 +141,16 @@ export class StreetProps {
           const q = (x, y, z, u, v) => { pos.push(x + hx * u, y + v, z + hz * u); nor.push(hx * nu / nl, nv / nl, hz * nu / nl); col.push(c.r, c.g, c.b); };
           q(x0, y0, z0, u0, v0); q(x1, y1, z1, u0, v0); q(x1, y1, z1, u1, v1);
           q(x0, y0, z0, u0, v0); q(x1, y1, z1, u1, v1); q(x0, y0, z0, u1, v1);
+        }
+      }
+      // the squares' lantern poles: a slim dark post with a cross-arm at the wire (in the wire's mesh)
+      const pc = new THREE.Color(0x3a2a20);
+      for (const [x, z, yaw] of poles) {
+        for (const g of [new THREE.CylinderGeometry(0.06, 0.08, 6.6, 6, 1, true).translate(0, 3.3, 0), new THREE.BoxGeometry(0.8, 0.07, 0.07).translate(0, 6.25, 0)]) {
+          g.rotateY(yaw).translate(x, 0, z);
+          const gn = g.toNonIndexed(), gp = gn.attributes.position.array, gnn = gn.attributes.normal.array;
+          for (let i = 0; i < gp.length; i++) { pos.push(gp[i]); nor.push(gnn[i]); }
+          for (let i = 0; i < gp.length / 3; i++) col.push(pc.r, pc.g, pc.b);
         }
       }
       const lg = new THREE.BufferGeometry();
@@ -177,6 +195,86 @@ export class StreetProps {
     }
     this.addGantries();
   }
+  /**
+   * Lanterns over Chinatown's open squares (the plaza class of the ground mask, off the streets): the square's cells
+   * on a 3 m grid, grouped by flood fill; across each square ~300 m² or more, parallel strings every 7.5 m along its
+   * long axis and a second set across it, run edge to edge, tied to a facade where one is within reach and to a slim
+   * pole where none is. Returns the poles [x, z, yaw].
+   */
+  _squareLanterns(game, hang) {
+    const city = game.city, P = game.physics, data = city.data, poles = [], G = 3, Y = 6.2;
+    const ct = DISTRICTS.filter(d => d.name === 'Chinatown').map(d => d.poly);
+    if (!ct.length) return poles;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const poly of ct) for (const [x, z] of poly) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    const W = Math.ceil((x1 - x0) / G), H = Math.ceil((z1 - z0) / G), cell = new Uint8Array(W * H);
+    const inCt = (x, z) => ct.some(poly => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; });
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = x0 + (i + 0.5) * G, z = z0 + (j + 0.5) * G;
+      if (city.maskAt(x, z, 2) >= 250 && city.maskAt(x, z) > 160 && inCt(x, z)) cell[j * W + i] = 1;
+    }
+    // (streets keep their own strings: no square cell within a road's half width + 2 m)
+    for (const r of data.roads) {
+      if (r.b || r.c > 8) continue;
+      for (let k = 0; k + 3 < r.p.length; k += 2) {
+        const ax = r.p[k], az = r.p[k + 1], bx = r.p[k + 2], bz = r.p[k + 3], hw = r.w / 2 + 2;
+        if (Math.max(ax, bx) < x0 - hw || Math.min(ax, bx) > x1 + hw || Math.max(az, bz) < z0 - hw || Math.min(az, bz) > z1 + hw) continue;
+        const L = Math.hypot(bx - ax, bz - az);
+        for (let t = 0; t <= L; t += G / 2) {
+          const x = ax + (bx - ax) * t / (L || 1), z = az + (bz - az) * t / (L || 1);
+          for (let j = Math.floor((z - hw - z0) / G); j <= Math.floor((z + hw - z0) / G); j++) for (let i = Math.floor((x - hw - x0) / G); i <= Math.floor((x + hw - x0) / G); i++)
+            if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(x0 + (i + 0.5) * G - x, z0 + (j + 0.5) * G - z) < hw) cell[j * W + i] = 0;
+        }
+      }
+    }
+    const at = (x, z) => { const i = Math.floor((x - x0) / G), j = Math.floor((z - z0) / G); return i >= 0 && j >= 0 && i < W && j < H && cell[j * W + i] === 1; };
+    const seen = new Uint8Array(W * H), stack = [];
+    for (let s = 0; s < W * H; s++) {
+      if (cell[s] !== 1 || seen[s]) continue;
+      const sq = []; stack.push(s); seen[s] = 1;
+      while (stack.length) {
+        const c = stack.pop(), i = c % W, j = (c / W) | 0; sq.push(x0 + (i + 0.5) * G, z0 + (j + 0.5) * G);
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj, k = b * W + a; if (a >= 0 && b >= 0 && a < W && b < H && cell[k] === 1 && !seen[k]) { seen[k] = 1; stack.push(k); } }
+      }
+      if (sq.length / 2 * G * G < 300) continue;
+      // the square's axes (principal directions of its cells)
+      let cx = 0, cz = 0; const n = sq.length / 2;
+      for (let k = 0; k < sq.length; k += 2) { cx += sq[k]; cz += sq[k + 1]; }
+      cx /= n; cz /= n;
+      let sxx = 0, szz = 0, sxz = 0;
+      for (let k = 0; k < sq.length; k += 2) { const dx = sq[k] - cx, dz = sq[k + 1] - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+      const th = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+      for (const [ux, uz] of [[Math.cos(th), Math.sin(th)], [-Math.sin(th), Math.cos(th)]]) {
+        const vx = -uz, vz = ux;
+        let vmin = Infinity, vmax = -Infinity, umin = Infinity, umax = -Infinity;
+        for (let k = 0; k < sq.length; k += 2) { const dx = sq[k] - cx, dz = sq[k + 1] - cz, u = dx * ux + dz * uz, v = dx * vx + dz * vz; umin = Math.min(umin, u); umax = Math.max(umax, u); vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
+        for (let v = vmin + 3.75; v < vmax - 2; v += 7.5) {
+          // runs of the square along the line
+          let run = null;
+          for (let u = umin - G; u <= umax + G; u += 1.5) {
+            const x = cx + ux * u + vx * v, z = cz + uz * u + vz * v, inside = at(x, z);
+            if (inside && run === null) run = u;
+            if (!inside && run !== null) {
+              if (u - run > 9) {
+                // each end: tied to a facade within 6 m beyond the square's edge, else a pole at the edge
+                const end = (u0, dir) => {
+                  const ex = cx + ux * u0 + vx * v, ez = cz + uz * u0 + vz * v;
+                  const hit = P.raycast({ x: ex, y: Y, z: ez }, { x: ux * dir, y: 0, z: uz * dir }, 6, FILTER.static);
+                  if (hit) return [ex + ux * dir * (hit.toi - 0.05), ez + uz * dir * (hit.toi - 0.05), null];
+                  return [ex, ez, [ex, ez, Math.atan2(vx, vz)]];
+                };
+                const [ax, az, pa] = end(run, -1), [bx, bz, pb] = end(u - 1.5, 1);
+                if (hang(ax, az, bx, bz, Y)) { if (pa) poles.push(pa); if (pb) poles.push(pb); }
+              }
+              run = null;
+            }
+          }
+        }
+      }
+    }
+    return poles;
+  }
+
   addGantries() {
     const g = this.game, scene = g.scene;
     const steel = new THREE.MeshStandardMaterial({ color: 0x8f969c, metalness: 0.7, roughness: 0.45 });
@@ -212,8 +310,8 @@ export class StreetProps {
     if (this.lanterns) this.lanterns.ls.visible = this.lanterns.im.count + this.lanternFar.meshes[0].count > 0;
     const n = U.night.value;
     for (const m of this.signMats) m.emissiveIntensity = 0.05 + n * 0.5;
-    // lit from inside after dusk: bright enough for the bloom to pick up
-    if (this.lanternMat) this.lanternMat.emissiveIntensity = 0.12 + n * 2.2;
+    // lit from inside after dusk: bright enough for the bloom to pick up, not so bright the red paper blows out to yellow
+    if (this.lanternMat) this.lanternMat.emissiveIntensity = 0.12 + n * 0.75;
     if (this.adMat) this.adMat.emissiveIntensity = 0.25 + n * 1.4;
   }
 }
