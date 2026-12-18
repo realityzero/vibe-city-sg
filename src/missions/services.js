@@ -2,6 +2,7 @@
 //  - "Chope 'n' Spray" respray garages (new paint + wanted level cleared, S$100)
 //  - Capsule hotel safehouse: save game & sleep until morning
 //  - Hawker stalls: chicken rice / laksa / kopi heal you (S$3.50–S$6)
+//  - AXS kiosks by the MRT exits (missions/axs.js): debts and the driving licence
 //  - Claudia, Tommy's AI pair-programmer, texts running commentary on his life choices
 import * as THREE from 'three';
 import { Marker } from '../world/markers.js';
@@ -65,7 +66,7 @@ export class Services {
 
   blips() {
     if (this.game.missions.active) return [];
-    return [...this.sprays.map(s => ({ x: s.pos.x, z: s.pos.z, type: 'shop', label: "Chope 'n' Spray" })), { x: this.save.pos.x, z: this.save.pos.z, type: 'safehouse', label: 'Save game' }, ...this.food.map(f => ({ x: f.pos.x, z: f.pos.z, type: 'shop', label: 'Hawker stall' }))];
+    return [...this.sprays.map(s => ({ x: s.pos.x, z: s.pos.z, type: 'shop', label: "Chope 'n' Spray" })), { x: this.save.pos.x, z: this.save.pos.z, type: 'safehouse', label: 'Save game' }, ...this.food.map(f => ({ x: f.pos.x, z: f.pos.z, type: 'shop', label: 'Hawker stall' })), ...(this.game.axs?.blips() || [])];
   }
 
   update(dt) {
@@ -91,6 +92,7 @@ export class Services {
       g.ui.splash(`${name.toUpperCase()} +${hp}♥`, '#ffb36b');
       g.ui.toast(`S$${price.toFixed(2)}. Shiok.`);
     }
+    this.game.axs?.update(); // (AXS kiosks: fines and the licence)
     // Claudia idle / wanted / rain / night commentary
     this.claudiaT -= dt;
     if (this.claudiaT <= 0) {

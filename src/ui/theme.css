@@ -74,7 +74,20 @@
 .vc-stars .on path { fill: var(--gold); stroke: #000; }
 .vc-stars .off path { fill: rgba(0,0,0,.25); stroke: rgba(255,255,255,.45); }
 .vc-stars .on.flash { animation: vc-starflash .35s steps(1) 8; }
+.vc-stars.search .on { animation: vc-starflash .9s steps(1) infinite; }
 @keyframes vc-starflash { 50% { opacity: .15; } }
+/* driving licence demerit meter (Fine City): six pips of 4 points; red and blinking once suspended */
+.vc-licence { display: flex; align-items: center; gap: calc(var(--u) * .55); margin-top: calc(var(--u) * .2); font: italic 700 calc(var(--u) * 2.1)/1 var(--f-hud); letter-spacing: .12em; text-transform: uppercase; color: #f2d7a6; }
+.vc-licence .pips { display: flex; gap: calc(var(--u) * .3); }
+.vc-licence .pips i { width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); border-radius: calc(var(--u) * .3); background: rgba(0,0,0,.45); box-shadow: inset 0 0 0 calc(var(--u) * .18) rgba(255,201,74,.7), 0 0 0 calc(var(--u) * .12) #000; }
+.vc-licence .pips i.half { background: linear-gradient(90deg, var(--gold) 50%, rgba(0,0,0,.45) 50%); }
+.vc-licence .pips i.on { background: var(--gold); }
+.vc-licence b { font-weight: 800; color: var(--gold); letter-spacing: .04em; font-size: 1.15em; }
+.vc-licence.susp { color: var(--red); }
+.vc-licence.susp .pips i { background: var(--red); box-shadow: inset 0 0 0 calc(var(--u) * .18) #ffb3bf, 0 0 0 calc(var(--u) * .12) #000; }
+.vc-licence.susp b { color: var(--red); }
+.vc-licence.susp .lb { animation: vc-starflash 1.1s steps(1) infinite; }
+.vc-licence.bump { animation: vc-bump .45s ease-out; }
 
 /* top-right stack under HUD: timer / counter / bar */
 .vc-trackers { position: relative; display: flex; flex-direction: column; gap: calc(var(--u) * 0.9); align-items: stretch; min-width: calc(var(--u) * 30); }

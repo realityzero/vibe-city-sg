@@ -69,6 +69,17 @@ export class Radar {
       ctx.lineWidth = (size * 0.026) / scale; ctx.strokeStyle = '#ff5fbf'; ctx.stroke();
       ctx.restore();
     }
+    // the police search area (Vice City): a circle round where they last saw him, flashing red and blue
+    const A = s.search;
+    if (A?.on) {
+      const red = Math.floor(t * 2.5) % 2 === 0;
+      ctx.save();
+      ctx.translate(R, R); ctx.rotate(rot); ctx.scale(scale, scale); ctx.translate(-s.x, -s.z);
+      ctx.beginPath(); ctx.arc(A.x, A.z, A.r, 0, Math.PI * 2);
+      ctx.fillStyle = red ? 'rgba(255,61,84,.2)' : 'rgba(70,130,255,.2)'; ctx.fill();
+      ctx.lineWidth = (size * 0.014) / scale; ctx.strokeStyle = red ? 'rgba(255,61,84,.95)' : 'rgba(110,165,255,.95)'; ctx.stroke();
+      ctx.restore();
+    }
     // vignette + scanline sheen
     const g = ctx.createRadialGradient(R, R, rIn * 0.55, R, R, rIn);
     g.addColorStop(0, 'rgba(10,4,24,0)'); g.addColorStop(1, 'rgba(10,4,24,.55)');

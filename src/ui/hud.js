@@ -10,6 +10,8 @@ export class Hud {
     const col = el('div', 'vc-hud-col');
     this.clock = el('div', 'vc-clock vc-outline', '12:00');
     this.money = el('div', 'vc-money vc-outline', '<span class="cur">S$</span><span class="lz">0000000</span>0');
+    // the driving licence's demerit points (Fine City): six pips of 4, shown once there is a point on it
+    this.licence = el('div', 'vc-licence vc-outline-thin vc-hidden', `<span class="lb">Licence</span><span class="pips">${'<i></i>'.repeat(6)}</span><b></b>`);
     this.val = el('div', 'vc-val vc-outline-thin vc-hidden');
     this.users = el('div', 'vc-users vc-outline-thin vc-hidden');
     const vitals = el('div', 'vc-vitals');
@@ -19,7 +21,7 @@ export class Hud {
     this.stars = el('div', 'vc-stars');
     this.starEls = [];
     for (let i = 0; i < 5; i++) { const s = el('span', 'off', ICONS.star); this.starEls.push(s); this.stars.appendChild(s); }
-    col.append(this.clock, this.money, this.val, this.users, vitals, this.stars);
+    col.append(this.clock, this.money, this.licence, this.val, this.users, vitals, this.stars);
     this.root.append(this.weapon, col);
     this.topRight = el('div', 'vc-topright');
     this.topRight.appendChild(this.root);
@@ -64,6 +66,16 @@ export class Hud {
         p.money = m;
       }
     }
+    if (s.demerit != null && (s.demerit !== p.demerit || s.suspended !== p.suspended)) {
+      const up = p.demerit != null && s.demerit > p.demerit;
+      p.demerit = s.demerit; p.suspended = s.suspended;
+      this.licence.classList.toggle('vc-hidden', !s.demerit);
+      this.licence.classList.toggle('susp', !!s.suspended);
+      this.licence.firstChild.textContent = s.suspended ? 'Suspended' : 'Licence';
+      [...this.licence.children[1].children].forEach((e, i) => { e.className = s.demerit >= (i + 1) * 4 ? 'on' : s.demerit > i * 4 ? 'half' : ''; });
+      this.licence.lastChild.textContent = `${s.demerit} pts`;
+      if (up) restartClass(this.licence, 'bump');
+    }
     if ('valuation' in s && s.valuation !== p.valuation) {
       p.valuation = s.valuation;
       this.val.classList.toggle('vc-hidden', !s.valuation);
@@ -94,6 +106,8 @@ export class Hud {
         p.wanted = w;
       }
     }
+    // Vice City: the stars blink while the police search for you (out of their sight)
+    if ('wantedFlash' in s && !!s.wantedFlash !== p.wantedFlash) { p.wantedFlash = !!s.wantedFlash; this.stars.classList.toggle('search', p.wantedFlash); }
     const icon = s.weaponIcon || p.weaponIcon || 'fist';
     if (icon !== p.weaponIcon) { this.weapon.innerHTML = ICONS[icon] || ICONS.fist; p.weaponIcon = icon; }
     if ('inVehicle' in s || 'speedKmh' in s) {

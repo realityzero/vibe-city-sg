@@ -178,7 +178,9 @@ export class Bucket {
     const mesh = (geo, mat) => {
       geo.computeBoundingSphere(); geo.computeBoundingBox();
       const m = new THREE.Mesh(geo, mat);
-      m.castShadow = castShadow; m.receiveShadow = receiveShadow; m.name = name;
+      // see-through glass (transparent, no depth write) casts no hard shadow: it would also need its own double-sided
+      // shadow-depth program, compiled mid-play the first time it comes near
+      m.castShadow = castShadow && !(mat.transparent && !mat.depthWrite); m.receiveShadow = receiveShadow; m.name = name;
       m.matrixAutoUpdate = false; m.updateMatrix();
       meshes.push(m);
     };

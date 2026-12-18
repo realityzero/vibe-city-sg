@@ -4,12 +4,14 @@
 //  - Supertree Grove: crowds for Garden Rhapsody (19:45 / 20:45)
 //  - Raffles Place: office lunch crowd 12:00–14:00
 //  - Clarke Quay: diners on the bar terraces 18:00–02:00
+//  - Local spice (world/spice.js): durian-ban signs at the MRT exits, the Hungry Ghost getai, NDP rehearsals
 //  - Seating: people at the tables the city builder set out (hawker centres, kopitiams, void-deck chess tables, wakes and
 //    weddings) and behind the hawker stalls, with the queue at each centre's famous stall
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../gfx/globals.js';
 import { KINDS, SEATS, CHOPE } from './streetpieces.js';
+import { LocalSpice } from './spice.js';
 
 const inWindow = (t, a, b) => (a <= b ? t >= a && t < b : t >= a || t < b);
 const col = (geo, hex) => { const g = geo.index ? geo.toNonIndexed() : geo; const c = new THREE.Color(hex); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
@@ -38,6 +40,7 @@ export class Scenes {
     }
     for (const s of this.list) { s.active = false; s.peds = []; }
     this.seating = new Seating(game);
+    this.spice = new LocalSpice(game); // (durian signs, the getai, NDP rehearsals: world/spice.js)
   }
 
   // ---------------------------------------------------------------- generators
@@ -136,6 +139,7 @@ export class Scenes {
       }
     }
     this.seating.update(dt);
+    this.spice.update(dt);
     if (this.grillMat) this.grillMat.emissiveIntensity = 3 + Math.sin(U.time.value * 7) * 0.8;
     // satay smoke
     if (this.satayGroup?.visible && g.fx && Math.hypot(P.x - 47, P.z - 686) < 200) {
