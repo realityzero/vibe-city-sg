@@ -103,6 +103,16 @@ export function greenSection(P, G, t, n) {
   return { pts, iSideEnd, iRoof };
 }
 
+/** x of the greenhouse's side at height y and station t (its section at that LOD), for parts that mount on it. */
+export function greenSideX(P, G, t, y, hi) {
+  const { pts, iSideEnd } = greenSection(P, G, t, hi ? { side: 6, edge: 3, roof: 6 } : { side: 2, edge: 1, roof: 2 });
+  for (let i = 1; i <= iSideEnd; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    if (y <= y1 || i === iSideEnd) return x0 + (x1 - x0) * Math.min(1, Math.max(0, (y - y0) / Math.max(1e-6, y1 - y0)));
+  }
+  return pts[0][0];
+}
+
 function loop(half, z) {
   const out = half.map(p => [p[0], p[1], z]);
   for (let i = half.length - 2; i >= 0; i--) out.push([-half[i][0], half[i][1], z]);
