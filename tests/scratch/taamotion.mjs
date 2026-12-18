@@ -25,6 +25,12 @@ const SCENES = [
   ['bridge', 12, g => { const V = g.camera.position.constructor; g.player.teleport(new V(1564, 0, -705), 0); }, (g, V) => [new V(1440, 40, -600), new V(1605, 22, -740)], 300, 6, [[500, 820, 1300, 350], [800, 560, 900, 320]]],
   // driving on autopilot behind the car (the player's car, traffic, the street streaming past)
   ['drive', 18.4, g => { g.cameraRig.override = null; void g.debugTp(-60, 1000, 0); void g.debugCar('infernus'); g.autopilot.engage({ x: 900, z: 250 }); }, null, 420, 6, [[900, 450, 760, 520], [1700, 200, 760, 520], [100, 200, 760, 520]]],
+  // walking down a Chinatown street behind the player, the game's own follow camera (shop signs, people)
+  ['walk', 11, g => { const V = g.camera.position.constructor; g.cameraRig.override = null; g.player.teleport(new V(-380, 0, 410), 2.2); g.input.keys.add('KeyW'); }, null, 90, 6, [[900, 250, 760, 520], [1500, 300, 760, 520]]],
+  // a slow pan across Bukit Merah's HDB blocks by day (block numbers, window grids)
+  ['hdb-pan', 9, null, (g, V, i) => { const a = -2.57 + i * 0.002; return [new V(-1745, 30, -13), new V(-1745 + Math.cos(a) * 160, 10, -13 + Math.sin(a) * 160)]; }, 40, 6, [[900, 200, 760, 520], [300, 300, 760, 520]]],
+  // the Raffles Place skyline across the bay at blue hour, panning slowly (lit windows must not crawl)
+  ['skyline-pan', 19.4, null, (g, V, i) => { const a = 2.86 + i * 0.0015; return [new V(930, 14, 230), new V(930 + Math.cos(a) * 650, 100, 230 + Math.sin(a) * 650)]; }, 40, 6, [[900, 150, 760, 520], [300, 250, 760, 520]]],
   // the same drive watched from a fixed camera by the road, the car passing through the frame (no camera to carry it)
   ['passby', 18.4, g => { g.cameraRig.override = null; void g.debugTp(-60, 1000, 0); void g.debugCar('infernus'); g.autopilot.engage({ x: 900, z: 250 }); },
     (g, V, i) => {
@@ -74,7 +80,7 @@ for (const [name, t, setup, cam, warm, keep, crops] of SCENES) {
     const filt = frames.map((_, k) => `[${k}:v]crop=${w}:${hh}:${x}:${y}[c${k}]`).join(';') + ';' + frames.map((_, k) => `[c${k}]`).join('') + `xstack=inputs=${frames.length}:layout=${frames.map((_, k) => `${(k % 3) ? Array.from({ length: k % 3 }, () => 'w0').join('+') : '0'}_${Math.floor(k / 3) ? Array.from({ length: Math.floor(k / 3) }, () => 'h0').join('+') : '0'}`).join('|')}`;
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', filt, `${OUT}/${name}-crop${ci}.png`]);
   });
-  await h.page.evaluate(() => { const g = __game; g.tick = g.__tick; delete g.__tick; g.cameraRig.override = null; g.autopilot?.disengage?.(); });
+  await h.page.evaluate(() => { const g = __game; g.tick = g.__tick; delete g.__tick; g.cameraRig.override = null; g.autopilot?.disengage?.(); g.input.keys.delete('KeyW'); });
   console.log(`${name}: ${OUT}/${name}-crop*.png`);
 }
 if (errs.length) console.log('page errors:', errs.slice(0, 3));
