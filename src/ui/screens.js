@@ -1,6 +1,7 @@
 // Title screen + loading screen.
 import { skylineSVG, palmSVG } from './art.js';
 import { el } from './util.js';
+import { missionSelect } from './missionselect.js';
 
 export const DEFAULT_CONTROLS = [
   ['On foot', [['W A S D', 'Move'], ['Mouse', 'Look around'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['F', 'Enter / exit vehicle'], ['E', 'Talk / interact'], ['LMB', 'Punch / action']]],
@@ -108,7 +109,12 @@ export class TitleScreen {
     this._key = e => {
       if (this.root.classList.contains('vc-hidden') || this.root.classList.contains('leaving')) return;
       if (e.target?.closest?.('.vc-social')) return; // Enter on a focused link follows the link, not the menu
-      if (this.panel) { if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Backspace') { e.preventDefault(); this._closePanel(); } return; }
+      if (this.panel) {
+        // (the mission select's own buttons take Enter / Space: they are focused)
+        if (this.msel?.keys(e)) { e.preventDefault(); e.__uiHandled = true; return; }
+        if (e.code === 'Escape' || e.code === 'Backspace' || (e.code === 'Enter' && !this.msel)) { e.preventDefault(); this._closePanel(); }
+        return;
+      }
       const btns = [...this.menu.querySelectorAll('button:not([disabled])')];
       if (!btns.length) return;
       if (e.code === 'ArrowDown' || e.code === 'KeyS') { this.sel = (this.sel + 1) % btns.length; this._mark(btns); e.preventDefault(); }
@@ -120,11 +126,12 @@ export class TitleScreen {
   }
   _mark(btns) { btns.forEach((b, i) => b.classList.toggle('sel', i === this.sel)); }
 
-  show({ onStart, onContinue, onSettings, controls } = {}) {
+  show({ onStart, onContinue, onSettings, controls, missions } = {}) {
     this.controls = controls;
     const items = [
       ['Start Game', onStart],
       ['Continue', onContinue, !onContinue],
+      ['Mission Select', () => { const m = missionSelect(missions); this._openPanel('Mission Select', m.root); this.msel = m; m.focus(); }, !missions],
       ['Settings', () => (onSettings ? onSettings() : this._openPanel('Settings', '<p>Graphics, audio and controls can be changed any time from the pause menu (<kbd>Esc</kbd>) in game.</p>'))],
       ['Controls', () => this._openPanel('Controls', controlsHTML(this.controls))],
       ['Credits', () => this._openPanel('Credits', CREDITS_HTML)],
@@ -144,16 +151,18 @@ export class TitleScreen {
     const cv = this.root.querySelector('.vc-gridcv');
     if (cv && !this._gridRaf) { const loop = now => { if (this.root.classList.contains('vc-hidden')) { this._gridRaf = 0; return; } drawGrid(cv, now / 1000); this._gridRaf = requestAnimationFrame(loop); }; this._gridRaf = requestAnimationFrame(loop); }
   }
-  _openPanel(title, html) {
+  /** body: HTML, or a node */
+  _openPanel(title, body) {
     this._closePanel();
-    this.panel = el('div', 'vc-title-panel', `<h2>${title}</h2>${html}`);
+    this.panel = el('div', 'vc-title-panel', `<h2>${title}</h2>`);
+    if (typeof body === 'string') this.panel.insertAdjacentHTML('beforeend', body); else this.panel.append(body);
     const x = el('button', 'close', 'Close ✕');
     x.onclick = () => this._closePanel();
     this.panel.appendChild(x);
     this.root.appendChild(this.panel);
     this.menu.style.visibility = 'hidden';
   }
-  _closePanel() { if (this.panel) { this.panel.remove(); this.panel = null; this.menu.style.visibility = ''; } }
+  _closePanel() { if (this.panel) { this.panel.remove(); this.panel = null; this.msel = null; this.menu.style.visibility = ''; } }
   hide() {
     this._closePanel();
     this.root.classList.add('leaving');

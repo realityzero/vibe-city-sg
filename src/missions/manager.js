@@ -11,8 +11,8 @@ export class MissionFail extends Error { constructor(reason) { super(reason); th
 
 
 class Ctx {
-  constructor(mgr, mission) {
-    this.mgr = mgr; this.game = mgr.game; this.mission = mission;
+  constructor(mgr, mission, checkpoint = 'start') {
+    this.mgr = mgr; this.game = mgr.game; this.mission = mission; this.checkpoint = checkpoint;
     this.aborted = false; this.cleanups = []; this.waiters = new Set();
     this.T = THREE;
   }
@@ -28,6 +28,8 @@ class Ctx {
   until(pred, timeout = Infinity) { return this._waiter(pred, timeout); }
   onCleanup(fn) { this.cleanups.push(fn); }
   fail(reason) { this.mgr.abort(reason); throw new MissionFail(reason); }
+  /** Does this run play the phase that begins at checkpoint `id`? A run resumed at a later checkpoint skips it. */
+  plays(id) { const ids = (this.mission.checkpoints || [{ id: 'start' }]).map(x => x.id); return ids.indexOf(id) >= ids.indexOf(this.checkpoint); }
 
   // --- UI / dialogue
   objective(t, d) { this.game.ui.objective(t, d); }
@@ -179,6 +181,8 @@ class Ctx {
       g.input.enabled = true; g.input.lock();
     }
   }
+  /** seat the player behind the wheel of v, the camera behind it */
+  drive(v) { this.game.player.enterVehicleImmediate(v); this.game.cameraRig.yaw = v.yaw(); }
   // staged mission positions are already chosen with care: only nudge them if they're actually blocked
   teleport(pos, facing) { this.game.relocate(pos, facing, { pad: 0.15 }); }
   setTime(h) { this.game.sky.time = h; this.game.sky.refreshEnv(); }
@@ -212,14 +216,6 @@ export class Missions {
     else this.refreshGiver();
   }
 
-  startById(id) {
-    const m = this.list.find(x => x.id === id || String(this.list.indexOf(x) + 1) === String(id));
-    if (!m) return;
-    for (const x of this.list) { if (x === m) break; if (!this.done.includes(x.id)) this.done.push(x.id); }
-    if (m.giver) { const sw = this.game.roadnet.nearestSidewalk(m.giver.pos.x, m.giver.pos.z, 160); this.game.relocate(sw ? sw.pos : m.giver.pos, 0); }
-    this.start(m);
-  }
-
   refreshGiver() {
     if (this.giver) { this.giver.m.dispose(); this.giver = null; }
     const next = this.nextMission();
@@ -250,10 +246,10 @@ export class Missions {
     return b;
   }
 
-  async start(mission) {
+  async start(mission, checkpoint) {
     if (this.active) return;
     if (this.giver) { this.giver.m.dispose(); this.giver = null; }
-    const ctx = new Ctx(this, mission);
+    const ctx = new Ctx(this, mission, checkpoint);
     this.active = { mission, ctx };
     this.game.ui.goal(null); // (until the mission sets its first objective)
     this.game.audio?.sfx?.('mission_start');
