@@ -889,10 +889,10 @@ export class Traffic {
     c.rollV += (64 * (rollT - c.roll) - 9.6 * c.rollV) * h; c.roll += c.rollV * h;
     c.pitchV += (81 * (pitchT - c.pitch) - 9 * c.pitchV) * h; c.pitch += c.pitchV * h;
     if (!bike) { c.roll = clamp(c.roll, -room.roll, room.roll); c.pitch = clamp(c.pitch, -room.pitch, room.pitch); }
-    // the collider follows in fixedStep(): per physics step along this velocity (a frame with two steps or none would
-    // otherwise give the kinematic body 0 / 2x its real speed, and side-swipes would feel random)
     // tyres on the drawn road (through a junction, on the higher of the two roads' surfaces)
     const y = _p.y + roadSurface(c.mode === 'lane' ? c.lane.cls : Math.min(c.fromLane.cls, c.conn.lane.cls));
+    // the collider follows in fixedStep(): per physics step along this velocity (a frame with two steps or none would
+    // otherwise give the kinematic body 0 / 2x its real speed, and side-swipes would feel random)
     const kv = c.kv || (c.kv = new THREE.Vector3()), inv = 1 / Math.max(dt, 1e-3);
     kv.set((cx - c.pos.x) * inv, (y - c.pos.y) * inv, (cz - c.pos.z) * inv); c.kt = 0;
     c.pos.set(cx, y, cz);
