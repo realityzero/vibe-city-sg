@@ -10,10 +10,10 @@ import {
 const LAUPASAT = [[128, 700.1], [135.6, 727.4], [163.1, 742.6], [187.7, 733], [200.7, 711.6], [198.7, 697.4], [196.9, 685], [184.3, 677.5], [171.9, 670], [154.6, 673.7], [142, 676.4], [134.6, 689]];
 const BUDDHA = [[-498.5, 609.3], [-557.1, 577.4], [-564.2, 590.3], [-572.3, 605], [-514.1, 636.6], [-512.8, 634.3], [-502.3, 639.9], [-495.7, 627.3], [-489.3, 616.2], [-499.3, 610.7]];
 const CAVENAGH = { a: [357.4, 20.4], b: [388.1, 74.3], h: 2.2 };
+const ANDERSON = { a: [420.2, -55.2], b: [474.9, -11.5], offsets: [-6.6, 4.6, 15.8], h: 2.2 };
 // OSM ids: Masjid Jamae (Chulia) and its one mapped minaret, Thian Hock Keng and a hall mapped as a part, the Old
 // Customs House
 const JAMAE = 8595, JAMAE_MINARET = 6885, THK = 8591, THK_HALL = 6953, OLD_CUSTOMS = 8594;
-const ANDERSON = { a: [420.2, -55.2], b: [474.9, -11.5], offsets: [-6.6, 4.6, 15.8], h: 2.2 };
 
 function edgesOf(ring) {
   const r = signedArea(ring) < 0 ? ring.slice().reverse() : ring;
