@@ -1,7 +1,7 @@
 // Marina Bay Sands: three 55-storey towers (straight west leg + curved east leg), the 340 m SkyPark "ship",
 // and the rippling podium roofs. Positions derived from the OSM footprints of the towers / SkyPark.
 import {
-  THREE, U, Bucket, materials, facadeMaterial, nightGlowMaterial, extrudeProfile, frameMatrix, rng, smooth, lerp,
+  THREE, U, Bucket, materials, facadeMaterial, nightGlowMaterial, uplitMaterial, extrudeProfile, frameMatrix, rng, smooth, lerp,
   ringOf, exclusionsForBuildings, signedArea, fixWinding, extrudeFootprint, capGeometry, offsetRing, flipFaces,
 } from './common.js';
 
@@ -82,27 +82,55 @@ class Lasers {
   }
 }
 
+/** The Shoppes' stainless roof edge: a fascia round the canopy (y0..y1) whose top rises and falls along it in long
+ *  waves; both faces (its back shows above the roof) */
+function wavyFascia(B, ring, y0, y1, mat, amp = 1.1, wave = 40) {
+  const r = signedArea(ring) < 0 ? ring.slice().reverse() : ring, pos = [], nor = [];
+  let s = 0;
+  const top = s => y1 + amp * (0.5 - 0.5 * Math.cos(s / wave * Math.PI * 2));
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i], q = r[(i + 1) % r.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 1e-3) continue;
+    const nx = (q[1] - p[1]) / l, nz = -(q[0] - p[0]) / l, k = Math.max(1, Math.ceil(l / 3));
+    for (let j = 0; j < k; j++) {
+      const a = [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k], b = [p[0] + (q[0] - p[0]) * (j + 1) / k, p[1] + (q[1] - p[1]) * (j + 1) / k];
+      const ta = top(s + l * j / k), tb = top(s + l * (j + 1) / k);
+      for (const sd of [1, -1]) for (const v of [[a, y0], [b, y0], [b, tb], [a, y0], [b, tb], [a, ta]]) { pos.push(v[0][0], v[1], v[0][1]); nor.push(nx * sd, 0, nz * sd); }
+    }
+    s += l;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  B.add(mat, fixWinding(g));
+}
+
 export function buildMBS(city, quality) {
   const M = materials();
-  // hotel towers: a strong horizontal band of blue-grey glass on every floor between pale spandrels; at night most
-  // rooms lit behind their curtains, an even warm-white stripe per floor (little room-to-room variation: no scattered
-  // gold sparkle), the spandrels washed by the floodlights at their feet
-  const towerMat = facadeMaterial({ wall: 0xdfe3e4, glass: 0x3a5463, cell: [6.45, 3.47], frame: [0.0, 0.36, 0.04], lit: 0.8, vary: 0.3, curtains: 0.9, seed: 3, litIntensity: 0.85, warm: 0xffdcae, cool: 0xfff0dc, glassRough: 0.05, wallGlow: 0.16, wallGlowColor: 0xffe6c8, wallGlowY: [10, TOP, 0.35] });
+  // hotel towers: a strong horizontal band of blue-grey glass on every floor between pale spandrels, split into rooms by
+  // slim mullions; at night the light is the rooms' (a warm grid, room by room, some dark, many behind curtains) and
+  // the spandrels stay dark but for a faint wash from the floodlights at their feet: not an even cream wall. (The glass
+  // is barely a mirror: as one it gave back the warm night haze, the whole tower a cream sheen)
+  const towerMat = facadeMaterial({ wall: 0xdfe3e4, glass: 0x3a5463, cell: [4.3, 3.47], frame: [0.05, 0.36, 0.04], lit: 0.6, vary: 0.6, curtains: 0.55, seed: 3, litIntensity: 0.5, warm: 0xffcf96, cool: 0xffe9cc, glassRough: 0.1, glassMetal: 0.14, wallGlow: 0.02, wallGlowColor: 0xffe6c8, wallGlowY: [10, 70, 0.2] });
   const innerMat = facadeMaterial({ wall: 0x9aa3a8, glass: 0x2e3b42, cell: [3.0, 3.47], frame: [0.1, 0.3, 0.05], lit: 0.25, seed: 5, litIntensity: 1.6 });
   const hullMat = new THREE.MeshStandardMaterial({ color: 0xe9ebec, roughness: 0.4, metalness: 0.35 });
+  // the SkyPark's underside, washed with light from the tower tops at night (the hull reads as a lit ship's keel)
+  const keelMat = uplitMaterial(0xdfe8ff, 0.3, { y0: DECK - 2.2 - HULL, y1: DECK - 1, floor: 0.25, base: 0xe9ebec, rough: 0.4, metal: 0.35 });
   const deckMat = new THREE.MeshStandardMaterial({ color: 0xb59e80, roughness: 0.75 });
   const planter = new THREE.MeshStandardMaterial({ color: 0x4d7a35, roughness: 0.9 });
-  // SkyPark at night: a crisp line of light under the hull and a softly washed edge band, not a white-out bar
+  // SkyPark at night: crisp lines of light under the hull, a dim edge band with a bright strip along its foot
   const underGlow = nightGlowMaterial(0xf4f1ff, 1.4, { base: 0xdfe3e6, rough: 0.4 });
-  const bandGlow = nightGlowMaterial(0xfff4e6, 0.35, { base: 0xe9ebec, rough: 0.4, metal: 0.35 });
+  const bandGlow = nightGlowMaterial(0xfff4e6, 0.12, { base: 0xe9ebec, rough: 0.4, metal: 0.35 });
+  const edgeStrip = nightGlowMaterial(0xeef2ff, 1.3, { base: 0xe9ebec, rough: 0.4, metal: 0.35 });
   const roofMetal = new THREE.MeshStandardMaterial({ color: 0xe4e6e6, roughness: 0.45, metalness: 0.35 });
   const roofGlass = new THREE.MeshStandardMaterial({ color: 0x9fb3ba, roughness: 0.1, metalness: 0.7 });
-  // retail / expo glazing: tall dark panes on slim mullions with the warm mall behind them, one even glow at night
-  // (not an office grid of lit and dark rooms)
-  const podGlass = facadeMaterial({ wall: 0xa9b0b3, glass: 0x26343c, cell: [1.6, 5.5], frame: [0.03, 0.03, 0.03], lit: 1, seed: 11, warm: 0xffcf9a, cool: 0xffdcb0, litIntensity: 0.16, curtains: 0, vary: 0.12, glassMetal: 0.4 });
-  // the roof's edge over the promenade: a crisp line of light at night
-  const canopyEdge = nightGlowMaterial(0xfff2dc, 2.4, { base: 0xe4e6e6, rough: 0.45, metal: 0.35 });
+  // retail / expo glazing: tall dark panes between steel mullions with the mall behind them. At night the shopfronts
+  // of the ground floor glow shop by shop (some bright, some dim, a few dark); the floors above and the expo halls'
+  // glazing only dimly, the mullions and slabs breaking it into vertical panes (it read as one amber shed: the haze
+  // mirrored in big metallic panes as much as the light behind them)
+  const podGlass = facadeMaterial({ wall: 0x8e979b, glass: 0x26343c, cell: [2.8, 5.5], frame: [0.07, 0.05, 0.08], lit: 0.8, seed: 11, warm: 0xffcf9a, cool: 0xfff0dc, litIntensity: 0.035, curtains: 0, vary: 0.55, glassMetal: 0.14, glassRough: 0.2 });
+  const podUpper = facadeMaterial({ wall: 0x8e979b, glass: 0x222d34, cell: [2.8, 5.5], frame: [0.07, 0.05, 0.08], lit: 0.45, seed: 12, warm: 0xffd6a8, cool: 0xfff0dc, litIntensity: 0.018, curtains: 0.3, vary: 0.6, glassMetal: 0.14, glassRough: 0.2 });
+  // the roof's stainless edge over the promenade, undulating along the bay; a soft line of light under its lip
+  const canopyEdge = nightGlowMaterial(0xfff2dc, 0.45, { base: 0xdfe2e3, rough: 0.3, metal: 0.75 });
   const pavilionMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.5 });
+  const edgeMetal = new THREE.MeshStandardMaterial({ color: 0xdfe2e3, roughness: 0.28, metalness: 0.8 });
 
   const F = frameMatrix(ORIGIN[0], ORIGIN[1], AX[0], AX[1]);
   const B = new Bucket();
@@ -143,16 +171,21 @@ export function buildMBS(city, quality) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     B.add(deckMat, fixWinding(g), F);
-    // edge band: the parapet round the deck
-    const ring = outline, n = ring.length, band = [], bandN = [];
-    for (let i = 0; i < n; i++) {
-      const p = ring[i], q = ring[(i + 1) % n], du = q[0] - p[0], da = q[1] - p[1], l = Math.hypot(du, da) || 1;
-      for (const v of [[p[0], DECK - 2.2, p[1]], [q[0], DECK - 2.2, q[1]], [q[0], DECK + 1.1, q[1]], [p[0], DECK - 2.2, p[1]], [q[0], DECK + 1.1, q[1]], [p[0], DECK + 1.1, p[1]]]) { band.push(...v); bandN.push(da / l, 0, -du / l); }
-    }
-    // (outward: the ring's winding is whatever the outline's is)
-    if (signedArea(ring) < 0) for (let i = 0; i < bandN.length; i += 3) { bandN[i] *= -1; bandN[i + 2] *= -1; }
-    const gb = new THREE.BufferGeometry(); gb.setAttribute('position', new THREE.Float32BufferAttribute(band, 3)); gb.setAttribute('normal', new THREE.Float32BufferAttribute(bandN, 3));
-    B.add(bandGlow, fixWinding(gb), F);
+    // edge band: the parapet round the deck, with a strip of light along its foot
+    const ring = outline, n = ring.length;
+    const band = (y0, y1, mat) => {
+      const pos = [], nor = [];
+      for (let i = 0; i < n; i++) {
+        const p = ring[i], q = ring[(i + 1) % n], du = q[0] - p[0], da = q[1] - p[1], l = Math.hypot(du, da) || 1;
+        for (const v of [[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y0, p[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]]) { pos.push(...v); nor.push(da / l, 0, -du / l); }
+      }
+      // (outward: the ring's winding is whatever the outline's is)
+      if (signedArea(ring) < 0) for (let i = 0; i < nor.length; i += 3) { nor[i] *= -1; nor[i + 2] *= -1; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      B.add(mat, fixWinding(g), F);
+    };
+    band(DECK - 1.75, DECK + 1.1, bandGlow);
+    band(DECK - 2.2, DECK - 1.75, edgeStrip);
     // the hull under it is a boat's, not a plank's: a rounded keel HULL m under the parapet amidships, its line rising
     // to a rounded stern and sweeping up along the cantilevered prow to its tip. Rows across it at every u (a: -1..1 of the
     // half width), wound to face out and down; two lines of light run along it at night.
@@ -165,7 +198,7 @@ export function buildMBS(city, quality) {
       hi.push(a, b, b + 1, a, b + 1, a + 1);
     }
     const gh = new THREE.BufferGeometry(); gh.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3)); gh.setIndex(hi); gh.computeVertexNormals();
-    B.add(hullMat, gh, F);
+    B.add(keelMat, gh, F);
     for (const side of [-1, 1]) {
       const sp = [], a0 = Math.min(side * 0.56, side * 0.64), a1 = Math.max(side * 0.56, side * 0.64), off = v => [v[0], v[1] - 0.06, v[2]];
       for (let i = 0; i < us.length - 1; i++) {
@@ -223,11 +256,13 @@ export function buildMBS(city, quality) {
   for (const id of [SHOPPES, ...PODIUM]) {
     const b = byId.get(id); if (!b) continue;
     const r = ringOf(b), holes = (b.ho || []).map(h => { const q = []; for (let i = 0; i < h.length; i += 2) q.push([h[i], h[i + 1]]); return q; });
-    B.add(podGlass, extrudeFootprint(r, 0, PODIUM_H, { top: false }));
+    B.add(podGlass, extrudeFootprint(r, 0, 5.5, { top: false }));
+    B.add(podUpper, extrudeFootprint(r, 5.5, PODIUM_H, { top: false }));
     const roof = offsetRing(r, CANOPY);
     B.add(roofMetal, capGeometry(roof, PODIUM_H + 0.15, false, holes));
     B.add(roofMetal, capGeometry(roof, PODIUM_H - 0.45, true, holes));
-    B.add(canopyEdge, extrudeFootprint(roof, PODIUM_H - 0.45, PODIUM_H + 0.15, { top: false }));
+    wavyFascia(B, roof, PODIUM_H - 0.45, PODIUM_H + 0.15, edgeMetal);
+    B.add(canopyEdge, extrudeFootprint(offsetRing(roof, 0.04), PODIUM_H - 0.45, PODIUM_H - 0.3, { top: false }));
     // the Rain Oculus: the round void through the Shoppes' roof, lined with glass (facing into it), a pool at its foot
     for (const h of holes) {
       B.add(M.darkGlass, flipFaces(extrudeFootprint(h, 0, PODIUM_H + 0.15, { top: false })));
@@ -320,7 +355,7 @@ export function buildMBS(city, quality) {
     const rp = new Float32Array(wp.length), rf = new Float32Array(wf.length);
     for (let i = 0; i < wp.length / 9; i++) { for (const [d, s] of [[0, 0], [1, 2], [2, 1]]) { rp.set(wp.subarray((i * 3 + s) * 3, (i * 3 + s) * 3 + 3), (i * 3 + d) * 3); rf.set(wf.subarray((i * 3 + s) * 2, (i * 3 + s) * 2 + 2), (i * 3 + d) * 2); } }
     const wg2 = new THREE.BufferGeometry(); wg2.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); wg2.setAttribute('facade', new THREE.Float32BufferAttribute(rf, 2)); wg2.computeVertexNormals();
-    B.add(podGlass, wg); B.add(podGlass, wg2);
+    B.add(podUpper, wg); B.add(podUpper, wg2);
   }
 
   const meshes = B.build({ name: 'mbs' });
