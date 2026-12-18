@@ -1491,6 +1491,24 @@ export function createRoadMaterial() {
 }
 
 // ------------------------------------------------------------------ structures (bridges, seawalls, canopies)
+// Thin near detail (HDB laundry: the city builder's thinQuadGeo) has in place of a normal the way to the point it
+// collapses to, halved (shorter than a unit normal). It shrinks to that point as it goes under a pixel, a 6 cm pole
+// onto its centre line long before a shirt to its hook, rather than alias into hatching across a far facade; it is
+// shaded by its face. THIN_PXH: the height of the target being drawn, set as the near-detail meshes are drawn.
+export const THIN_PXH = { value: 1000 };
+const _dbSize = new THREE.Vector2();
+export const trackThinPixels = r => { const rt = r.getRenderTarget(); THIN_PXH.value = rt ? rt.height : r.getDrawingBufferSize(_dbSize).y; };
+const THIN_VBODY = /* glsl */`
+  vThin = 0.0;
+  if (length(objectNormal) < 0.95) {
+    vec3 off = objectNormal * 2.0, anchor = transformed + off;
+    float size = length(off) < 0.1 ? 2.0 * length(off) : 0.6;   // (a pole's thickness; a garment's size)
+    float px = -(modelViewMatrix * vec4(anchor, 1.0)).z * 2.0 / (projectionMatrix[1][1] * uThinPxH);
+    transformed = anchor - off * smoothstep(0.6, 1.6, size / px);
+    objectNormal = vec3(0.0, 1.0, 0.0); transformedNormal = normalMatrix * objectNormal; vNormal = normalize(transformedNormal);
+    vThin = 1.0;
+  }
+`;
 // A vertex colour of 2n + albedo (n = 1, 2, ...) marks a face lit at night by its piece's own lamps, n how strongly:
 // a night market stall's bulbs (n 6) and the canopy, cloth and wares under them (n 1) (world/streetpieces.js). It
 // glows albedo x n: no light objects, no program of its own. A lamp fades out as it shrinks under a pixel (it would
@@ -1499,9 +1517,12 @@ export function createStructMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   return patch(mat, {
     key: 'struct-v1',
-    uniforms: COMMON_U(),
-    vertexHead: COMMON_VHEAD, vertexBody: COMMON_VBODY,
-    fragHead: COMMON_HEAD + 'float selfLit;',
+    uniforms: { ...COMMON_U(), uThinPxH: THIN_PXH },
+    vertexHead: COMMON_VHEAD + 'varying float vThin; uniform float uThinPxH;', vertexBody: THIN_VBODY + COMMON_VBODY,
+    fragHead: COMMON_HEAD + 'float selfLit; varying float vThin;',
+    fragAfterNormal: /* glsl */`
+      { vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (vThin > 0.5) normal = faceN; }
+    `,
     fragAfterMetal: /* glsl */`
       selfLit = floor(vColor.r * 0.5);
       diffuseColor.rgb -= 2.0 * selfLit;   // (the material colour is white: diffuseColor is the vertex colour)
