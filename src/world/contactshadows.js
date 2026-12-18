@@ -26,7 +26,8 @@ export class ContactShadows {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.count = 0; mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.name = 'contactShadows';
     game.scene.add(mesh);
-    // furniture: what each geometry of the street furniture's batch covers on the ground (x, z half extents), or none
+    // furniture: what each geometry of the street furniture's batch covers on the ground (x, z extents and centre), or
+    // null for the kinds that get no blob
     const F = game.streetFurniture;
     this.pieceSize = [];
     if (F) KINDS.forEach((kind, k) => {
@@ -82,7 +83,7 @@ export class ContactShadows {
       const m = v.model; if (!m || m.kind !== 'car' || !v.root.visible) continue;
       const P = v.root.position, d2 = (P.x - cam.x) ** 2 + (P.z - cam.z) ** 2; if (d2 >= R2) continue;
       _e.setFromQuaternion(v.root.quaternion, 'YXZ');
-      this._add(P.x, P.y + 0.09, P.z, _e.y, m.dims.width * 1.2, m.dims.length * 1.08, fadeAt(d2, CARS));
+      this._add(P.x, P.y + 0.012, P.z, _e.y, m.dims.width * 1.2, m.dims.length * 1.08, fadeAt(d2, CARS)); // (on the drawn road: Vehicle.sync)
     }
     // street furniture: the pieces the furniture has instanced near the camera, gathered when it refreshes them
     const F = g.streetFurniture;
