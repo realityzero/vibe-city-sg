@@ -36,7 +36,7 @@ const CHATTER = {
   bikes: ['{pl} in pursuit on {road}, {dir}. Suspect not stopping, over.', '{pl}: suspect weaving on {road}. Request backup lah.'],
   cars: ['Patrol cars responding to {road}. Box him in, don\'t chase him into a hawker centre.', 'Fast Response Car joining on {road}. ETA one minute, maybe two if got ERP.'],
   heli: ['Air Wing overhead. We have eyes on the suspect.', 'Police helicopter on station over {d}. Spotlight ready.'],
-  roadblock: ['Roadblock up on {road}. He won\'t get through.', 'Units setting up a roadblock on {road}. Cones also deployed.'],
+  roadblock: ['Roadblock up on {road}. He won\'t get through.', 'Units setting up a roadblock on {road}. Nobody gets through, can?'],
   pit: ['Attempting PIT manoeuvre on {road}.', 'Going for the rear quarter. Hold on!'],
   box: ['Box him in! Box him in!', 'Suspect slowing on {road}. All units close in.'],
   lost: ['Lost visual near {road}. Set up a search perimeter.', 'Suspect out of sight in {d}. Search the area, check the void decks.'],
