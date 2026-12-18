@@ -1,14 +1,16 @@
-// Interior back walls for the facade shader's interior mapping: twelve shop/lobby scenes painted procedurally at load
-// (4 x 3 cells of 256 px), plus a signage strip (hospital name board + block plaques). Unlit albedo with mild baked
-// shading; the shader lights it with the room's lamp colour. Families (a shop's comes from its signboard,
-// signAtlas.js SIGN_TRADE):
-//   0 provision shop  1 kopitiam    2 office reception  3 clinic / hospital reception
-//   4 goldsmith       5 bakery      6 hardware          7 pharmacy / beauty
-//   8 medical hall    9 hair salon  10 bar              11 textiles, sarees and garlands
+// Interior back walls for the facade shader's interior mapping: thirteen shop/lobby scenes painted procedurally at
+// load (7 x 2 cells of 256 px), and a last cell of signage (hospital name board over the block plaques). Unlit albedo
+// with mild baked shading; the shader lights it with the room's lamp colour. Families (a shop's comes from its
+// signboard, signAtlas.js SIGN_TRADE):
+//   0 provision shop  1 kopitiam    2 office tower lobby (lifts)  3 clinic / hospital reception
+//   4 goldsmith       5 bakery      6 hardware                    7 pharmacy / beauty
+//   8 medical hall    9 hair salon  10 bar                        11 textiles, sarees and garlands
+//   12 banking hall / front office (a bank's, an agency's or a start-up's shop unit: no lifts in a shophouse)
 import * as THREE from 'three';
 
-// atlas layout: cells of CELL px in rows from the top, the signage strip (STRIP px) along the bottom
-export const INTERIOR = { W: 1024, H: 896, CELL: 256, ROWS: 3, STRIP: 128 };
+// atlas layout: COLS x ROWS cells of CELL px from the top left, the signage in the last (SIGNS): the board on its top
+// half, drawn squeezed to half its width (the shader stretches it back), the plaques 4 x 2 below
+export const INTERIOR = { W: 1792, H: 512, CELL: 256, COLS: 7, ROWS: 2, SIGNS: 13 };
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
@@ -38,7 +40,7 @@ export function makeInteriorAtlas() {
       rect(x, sy + rh - 4, w, 1, 'rgba(255,255,255,0.3)');
     }
   };
-  const cell = (i, draw) => { const x = (i % 4) * C, y = Math.floor(i / 4) * C; g.save(); g.beginPath(); g.rect(x, y, C, C); g.clip(); g.translate(x, y); draw(); g.restore(); };
+  const cell = (i, draw) => { const x = (i % INTERIOR.COLS) * C, y = Math.floor(i / INTERIOR.COLS) * C; g.save(); g.beginPath(); g.rect(x, y, C, C); g.clip(); g.translate(x, y); draw(); g.restore(); };
   const ceilingBand = (col = '#d8d4c8') => { rect(0, 0, C, 20, col); for (let i = 0; i < 4; i++) rect(20 + i * 62, 6, 34, 6, '#fffbe8'); };
   const floor = (col = '#8a8478') => { rect(0, 226, C, 30, col); shade(0, 226, C, 30, 0.1, 0.35); };
 
@@ -66,7 +68,7 @@ export function makeInteriorAtlas() {
     for (const tx of [20, 110, 190]) { rect(tx, 196, 48, 6, '#f4f2ee'); rect(tx + 20, 202, 6, 24, '#6a6a6a'); rect(tx - 8, 210, 12, 16, '#c0302a'); rect(tx + 44, 210, 12, 16, '#2a62b0'); }
     floor('#a8a094');
   });
-  // 2 office reception: timber feature wall with a lit logo, reception desk, plants, lift lobby
+  // 2 office tower lobby: timber feature wall with a lit logo, reception desk, plants, the lifts
   cell(2, () => {
     rect(0, 0, C, C, '#d6d2ca'); ceilingBand('#ece8e0');
     for (let x = 0; x < 150; x += 12) rect(x, 20, 11, 190, x % 24 ? '#8a6040' : '#7a5236'); // timber slats
@@ -183,19 +185,43 @@ export function makeInteriorAtlas() {
     rect(20, 186, 216, 30, '#8a6a44'); rect(20, 186, 216, 5, '#b08a5a'); rect(60, 181, 80, 6, pick(CLOTH));
     floor('#9a8a70');
   });
-  // signage strip (along the bottom): [0..512) hospital name board, [512..1024) block plaques 1..8 (4 x 2 of 128 x 64)
+  // 12 banking hall / front office: a stone wall with the brand's lit panel, the queue display, a counter of three
+  // stations with their screens and numbers, an ATM at one end, a brochure stand and a palm at the other
+  cell(12, () => {
+    rect(0, 0, C, C, '#e6e0d4'); ceilingBand('#f2efe8');
+    for (let x = 0; x < C; x += 32) rect(x, 20, 1, 150, 'rgba(120,110,95,0.25)'); // stone joints
+    rect(0, 88, C, 4, 'rgba(120,110,95,0.25)');
+    rect(70, 30, 116, 48, '#14284a'); rect(70, 74, 116, 4, '#c8a24a');
+    g.fillStyle = '#e8c45a'; g.beginPath(); g.arc(92, 52, 12, 0, 7); g.fill(); g.fillStyle = '#14284a'; g.beginPath(); g.arc(92, 52, 7, 0, 7); g.fill();
+    rect(110, 44, 64, 6, '#f2efe6'); rect(110, 56, 46, 4, '#c8d0e0'); // (the brand's name, read as bars of light)
+    rect(12, 34, 46, 30, '#111'); text('NOW', 35, 42, 8, '#f0f0f0'); text('2041 → 3', 35, 55, 9, '#ff5040');
+    rect(0, 150, C, 66, '#d8d2c6'); rect(0, 146, C, 8, '#7a5236'); rect(0, 146, C, 2, '#a07a50'); // counter, timber top
+    for (let k = 0; k < 3; k++) {
+      const x = 44 + k * 64;
+      rect(x, 110, 34, 4, '#2a2a2a'); rect(x + 15, 114, 4, 10, '#2a2a2a'); rect(x + 2, 116, 30, 18, '#26303a'); rect(x + 4, 118, 26, 14, '#5a8ab8'); // screen
+      rect(x - 6, 96, 46, 50, 'rgba(210,230,235,0.28)'); // glass screen over the counter
+      rect(x + 9, 160, 16, 12, '#14284a'); text(String(k + 1), x + 17, 166, 9, '#e8c45a');
+    }
+    rect(226, 84, 30, 132, '#8e979c'); rect(230, 96, 22, 18, '#5ab0e0'); rect(232, 120, 18, 14, '#3a3f44'); rect(230, 142, 22, 4, '#2a2e32'); // ATM
+    rect(4, 120, 22, 60, '#6a6e72'); for (let k = 0; k < 4; k++) rect(7, 124 + k * 14, 16, 10, pick(['#e8c45a', '#c8302a', '#f2f0ea', '#2a6fb0'])); // brochures
+    rect(28, 186, 14, 30, '#5a4a3a'); g.fillStyle = '#3f7a3a'; g.beginPath(); g.arc(35, 176, 15, 0, 7); g.fill();
+    floor('#cfcac0');
+  });
+  // signage (the last cell; drawn at half width): the hospital name board on its top half, block plaques 1..8 (4 x 2)
+  // on its bottom half
   {
-    const y0 = H - INTERIOR.STRIP;
-    rect(0, y0, 512, 128, '#000000');
-    g.save(); g.translate(0, y0);
+    const x0 = (INTERIOR.SIGNS % INTERIOR.COLS) * C, y0 = Math.floor(INTERIOR.SIGNS / INTERIOR.COLS) * C;
+    rect(x0, y0, C, 128, '#000000');
+    g.save(); g.translate(x0, y0); g.scale(0.5, 1);
     text('SINGAPORE', 256, 38, 44, '#ffffff', 'Helvetica, Arial, sans-serif', 'bold');
     text('GENERAL HOSPITAL', 256, 92, 44, '#ffffff', 'Helvetica, Arial, sans-serif', 'bold');
     g.restore();
     for (let k = 0; k < 8; k++) {
-      const x = 512 + (k % 4) * 128, y = y0 + Math.floor(k / 4) * 64;
-      rect(x, y, 128, 64, '#c8202a'); rect(x + 3, y + 3, 122, 58, '#b01a24');
-      text('BLOCK', x + 64, y + 18, 16, '#ffffff', 'Helvetica, Arial, sans-serif', 'bold');
-      text(String(k + 1), x + 64, y + 44, 26, '#ffffff', 'Helvetica, Arial, sans-serif', 'bold');
+      g.save(); g.translate(x0 + (k % 4) * 64, y0 + 128 + Math.floor(k / 4) * 64); g.scale(0.5, 1);
+      rect(0, 0, 128, 64, '#c8202a'); rect(3, 3, 122, 58, '#b01a24');
+      text('BLOCK', 64, 18, 16, '#ffffff', 'Helvetica, Arial, sans-serif', 'bold');
+      text(String(k + 1), 64, 44, 26, '#ffffff', 'Helvetica, Arial, sans-serif', 'bold');
+      g.restore();
     }
   }
   const tex = new THREE.CanvasTexture(cv);

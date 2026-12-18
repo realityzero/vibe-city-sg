@@ -191,13 +191,14 @@ export function createFacadeMaterial({ reflection = false } = {}) {
         float o = smoothstep(6.4 - early, 9.4 - early * 1.6, hr) * (1.0 - smoothstep(20.3 + early * 0.9, 22.9 + early * 0.6, hr));
         return mix(0.025, 0.95, o);
       }
-      // interior atlas (interiorAtlas.js): 12 back-wall scenes in 4 x 3 cells from the top of the texture, the signage
-      // strip along its bottom
-      const float CELL_V = ${INTERIOR.CELL / INTERIOR.H}, STRIP_V = ${INTERIOR.STRIP / INTERIOR.H};
+      // interior atlas (interiorAtlas.js): 13 back-wall scenes in 7 x 2 cells from the top left of the texture, the
+      // signage in the last cell (SIGNS_UV: its bottom left)
+      const float CELLS_X = ${INTERIOR.COLS}.0, CELL_U = 1.0 / CELLS_X, CELL_V = ${INTERIOR.CELL / INTERIOR.H};
+      const vec2 SIGNS_UV = vec2(${INTERIOR.SIGNS % INTERIOR.COLS}.0 * CELL_U, 1.0 - ${Math.floor(INTERIOR.SIGNS / INTERIOR.COLS) + 1}.0 * CELL_V);
       vec3 interiorCell(float i, vec2 lc, vec2 gx, vec2 gy) {
         lc = clamp(lc, vec2(0.015), vec2(0.985));
-        vec2 uv = vec2((mod(i, 4.0) + lc.x) * 0.25, 1.0 - (floor(i / 4.0) + 1.0 - lc.y) * CELL_V);
-        return textureGrad(uInterior, uv, gx * vec2(0.25, CELL_V), gy * vec2(0.25, CELL_V)).rgb;
+        vec2 uv = vec2((mod(i, CELLS_X) + lc.x) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - lc.y) * CELL_V);
+        return textureGrad(uInterior, uv, gx * vec2(CELL_U, CELL_V), gy * vec2(CELL_U, CELL_V)).rgb;
       }
       ${SIGN_GLSL}
       // the board over shop unit k of a wall (counted left to right seen from the street): the city builder deals each
@@ -453,7 +454,7 @@ ${SHOP_UNIT_SETUP}
         float shopFam = shopWall ? float(SIGN_TRADE[shopSg]) : 0.0;
         if (fFlag > 5.5) { float famH = hash12(vec2(cid.x * 3.7 + wallId * 1.9, fSeed * 53.0)); shopFam = famH < 0.65 ? 1.0 : famH < 0.85 ? 5.0 : 0.0; }   // hawker stalls: food and drinks
         // air-conditioned behind glass: offices and banks, goldsmiths, bakeries, pharmacies, salons, bars
-        bool shopOpen = false, glassFront = shopFam == 2.0 || shopFam == 4.0 || shopFam == 5.0 || shopFam == 7.0 || shopFam == 9.0 || shopFam == 10.0;
+        bool shopOpen = false, glassFront = shopFam == 12.0 || shopFam == 4.0 || shopFam == 5.0 || shopFam == 7.0 || shopFam == 9.0 || shopFam == 10.0;
         if (shopG) {
           float hr = localHour(), early = shopFam == 1.0 || shopFam == 5.0 ? 1.0 : 0.0;
           shopOpen = !unitVacant && hash12(vec2(shopK * 2.3 + wallId * 7.0, fSeed * 13.0)) < (shopFam == 10.0 ? barOpenFrac(hr) : shopOpenFrac(hr, early));
@@ -904,7 +905,7 @@ ${SHOP_UNIT_SETUP}
           float yb = fh * 0.76, pxs = camDist * 0.0011;
           vec2 sp = vec2((u - x0) / sw, (fy0 - yb) / sh);
           if (sp.x > 0.0 && sp.x < 1.0 && sp.y > 0.0 && sp.y < 1.0) {
-            float m = dot(textureGrad(uInterior, vec2(sp.x * 0.5, sp.y * STRIP_V), vec2(pxs / sw * 0.5, 0.0), vec2(0.0, pxs / sh * STRIP_V)).rgb, vec3(0.333));
+            float m = dot(textureGrad(uInterior, SIGNS_UV + vec2(sp.x * CELL_U, (1.0 + sp.y) * CELL_V * 0.5), vec2(pxs / sw * CELL_U, 0.0), vec2(0.0, pxs / sh * CELL_V * 0.5)).rgb, vec3(0.333));
             m = smoothstep(0.25, 0.75, m);
             albedo = mix(albedo, vec3(0.93), m); fMetal = mix(fMetal, 0.0, m); fRough = mix(fRough, 0.4, m);
             fEmis += vec3(0.95, 1.0, 1.0) * m * (0.03 + uNight * 2.4);
@@ -915,8 +916,8 @@ ${SHOP_UNIT_SETUP}
             vec2 pp = vec2((u - px0) / pw, (fy0 - yb - (sh - ph) * 0.5) / ph);
             if (pp.x > 0.0 && pp.x < 1.0 && pp.y > 0.0 && pp.y < 1.0) {
               float k = blk - 1.0;
-              vec2 puv = vec2(0.5 + (mod(k, 4.0) + clamp(pp.x, 0.03, 0.97)) * 0.125, (1.0 - floor(k / 4.0) + clamp(pp.y, 0.04, 0.96)) * STRIP_V * 0.5);
-              vec3 pc = textureGrad(uInterior, puv, vec2(pxs / pw * 0.125, 0.0), vec2(0.0, pxs / ph * STRIP_V * 0.5)).rgb;
+              vec2 puv = SIGNS_UV + vec2((mod(k, 4.0) + clamp(pp.x, 0.03, 0.97)) * CELL_U * 0.25, (1.0 - floor(k / 4.0) + clamp(pp.y, 0.04, 0.96)) * CELL_V * 0.25);
+              vec3 pc = textureGrad(uInterior, puv, vec2(pxs / pw * CELL_U * 0.25, 0.0), vec2(0.0, pxs / ph * CELL_V * 0.25)).rgb;
               albedo = pc; fMetal = 0.0; fRough = 0.45;
               fEmis += pc * (0.02 + uNight * 0.9);
             }
