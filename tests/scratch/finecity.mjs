@@ -58,7 +58,7 @@ log('kiosks', JSON.stringify(kiosk));
 const useKiosk = async () => {
   await page.evaluate(() => { const g = __game, k = window.__k; g.player.teleport(new (g.player.position.constructor)(k.fx + (k.fx - k.x) * 4, 0, k.fz + (k.fz - k.z) * 4), Math.atan2(-(k.x - k.fx), -(k.z - k.fz))); g.cameraRig.yaw = g.player.facing; });
   await page.waitForTimeout(800);
-  await page.evaluate(() => { const g = __game, k = window.__k; g.player.teleport(new (g.player.position.constructor)(k.fx, 0, k.fz), Math.atan2(-(k.x - k.fx), -(k.z - k.fz))); g.cameraRig.yaw = g.player.facing + Math.PI * 0.85; });
+  await page.evaluate(() => { const g = __game, k = window.__k; g.player.teleport(new (g.player.position.constructor)(k.fx, 0, k.fz), Math.atan2(-(k.x - k.fx), -(k.z - k.fz))); g.cameraRig.yaw = g.player.facing; }); // (behind him, the screen ahead)
   await page.waitForSelector('.vc-choice', { timeout: 8000 });
   await page.waitForTimeout(600);
 };
