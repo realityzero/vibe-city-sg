@@ -34,6 +34,9 @@ export const C = {
   chessBoard: lin(0xd8b27a), chessLine: lin(0x5a3a1a), chessRed: lin(0xb82a22), chessBlack: lin(0x1e1e1e),
   tent: [[0x2f5fa8, 0xf2f2ee], [0xd84a7a, 0xf8f0e0]].map(p => p.map(lin)), cloth: lin(0xf4f2ec), tentChair: [0x1f56b8, 0xc8202a].map(lin),
   grate: lin(0x3a3c3e), shelterRoof: lin(0x5f7a70),
+  bin: [0x2f6a3e, 0x6f7477].map(lin), bollard: lin(0x5c6166), band: lin(0xe8c22a), granite: lin(0xa8a49c), mulch: lin(0x4a3a2c),
+  // night market canopies: red, blue, yellow and green, striped with white
+  pasar: [[0xc8202a, 0xf2f0ea], [0x1f56b8, 0xf2f0ea], [0xf2c230, 0xc8202a], [0x2b8f3e, 0xf2f0ea]].map(p => p.map(lin)),
 };
 
 // ---------------------------------------------------------------- geometry writer
@@ -316,6 +319,43 @@ export const PIECE = {
       K.quad(qx, y0 - 0.16, qz, px, y0 - 0.16, pz, px, y0, pz, qx, y0, qz, col); // the valance
     }
   },
+  // a litter bin: green (or grey) drum with a domed lid and a steel ash-top
+  bin(K, h) {
+    const col = pick(C.bin, h);
+    K.prism(0, 0, 0, 0.8, 0.25, 0.27, 8, col, false);
+    K.prism(0, 0, 0.8, 0.94, 0.28, 0.17, 8, col);
+    K.prism(0, 0, 0.94, 0.98, 0.13, 0.13, 6, C.steel);
+  },
+  // a steel bollard with a reflective band, between a plaza and the kerb
+  bollard(K) {
+    K.prism(0, 0, 0, 0.82, 0.085, 0.08, 6, C.bollard, false);
+    K.prism(0, 0, 0.62, 0.7, 0.087, 0.087, 6, C.band, false);
+    K.prism(0, 0, 0.82, 0.88, 0.08, 0.04, 6, C.bollard);
+  },
+  // the raised bed round a plaza tree: a 2.6 m granite kerb people sit on, mulch and ground cover inside
+  treeBed(K, h) {
+    const s = 1.3, t = 0.16, y = 0.45;
+    K.box(0, 0, s - t, s, y, t, C.granite); K.box(0, 0, -s + t, s, y, t, C.granite);
+    K.box(s - t, 0, 0, t, y, s - 2 * t, C.granite); K.box(-s + t, 0, 0, t, y, s - 2 * t, C.granite);
+    const e = s - 2 * t;
+    K.quad(-e, y - 0.06, e, e, y - 0.06, e, e, y - 0.06, -e, -e, y - 0.06, -e, C.mulch);
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + h * 3, r = e * 0.62; K.prism(Math.cos(a) * r, Math.sin(a) * r, y - 0.06, y + 0.3, 0.32, 0.12, 5, pick(C.shrub, h * 3 + k)); }
+  },
+  // a night-market stall: a 3 x 3 m canopy on four poles over a trestle of wares, a stool behind it
+  pasar(K, h) {
+    const [a, b] = pick(C.pasar, h), s = 1.5, y0 = 2.25, y1 = 2.75, P = k => C.produce[Math.floor(h * 13 + k * 2.3) % C.produce.length];
+    for (const [x, z] of [[s, s], [-s, s], [-s, -s], [s, -s]]) K.box(x * 0.97, 0, z * 0.97, 0.03, y0, 0.03, C.steel);
+    const corners = [[s, s], [-s, s], [-s, -s], [s, -s]];
+    for (let k = 0; k < 4; k++) {
+      const [px, pz] = corners[k], [qx, qz] = corners[(k + 1) % 4], col = k % 2 ? b : a;
+      K.tri(qx, y0, qz, px, y0, pz, 0, y1, 0, col);
+      K.tri(px, y0 - 0.01, pz, qx, y0 - 0.01, qz, 0, y1 - 0.02, 0, col.map(v => v * 0.55));
+      K.quad(qx, y0 - 0.22, qz, px, y0 - 0.22, pz, px, y0, pz, qx, y0, qz, col);
+    }
+    K.box(0, 0, 0.75, 1.3, 0.76, 0.45, C.cloth);
+    for (let k = 0; k < 4; k++) { const x = -0.95 + k * 0.63; K.box(x, 0.76, 0.75, 0.26, 0.12, 0.3, pick(C.crate, h + k * 0.3)); K.box(x, 0.88, 0.75, 0.22, 0.05, 0.26, P(k)); }
+    K.prism(0.4, -0.7, 0, 0.44, 0.16, 0.13, 6, pick(C.stool, h * 5));
+  },
   // 7 x 4 m: pull-up bars, parallel bars, a sit-up bench and a waist-twister
   fitness(K, h) {
     const post = pick([C.play[2], C.play[1], C.play[3]], h);
@@ -332,7 +372,8 @@ export const PIECE = {
 
 // colour variants per kind (h = (v + 0.5) / n); the order is the kind's index in the placement records
 export const VARIANTS = { kopitiam: 10, umbrella: 4, planter: 6, bench: 1, bikes: 3, cart: 3, pot: 6, stoneTable: 2, condenser: 1, playground: 4, fitness: 3, goods: 6,
-  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 6, fan: 3, trays: 2 };
+  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 6, fan: 3, trays: 2, bin: 2, bollard: 1, treeBed: 3,
+  pasar: 4 };
 export const KINDS = Object.keys(VARIANTS);
 
 // who sits where (world/scenes.js seats people there): per kind, [x, z] of each seat in the piece's frame (they face

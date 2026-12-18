@@ -12,6 +12,11 @@
 import { Kit, C, KINDS, hash, pick, linkway } from '../streetpieces.js';
 
 const KIND = Object.fromEntries(KINDS.map((k, i) => [k, i]));
+// trees by type (world/vegetation.js KINDS): rain tree, angsana and tembusu on the squares; on the estate greens those,
+// flame of the forest and yellow flame, and a coconut palm now and then
+const SQUARE_TREES = [0, 2, 3], ESTATE_TREES = [0, 0, 2, 3, 3, 1, 7, 4];
+// clearances past a carriageway's kerb, a service road's edge and a footway's line: furniture, and a tree on a verge
+const KERB = [4.0, 1.8, 2.4], VERGE = [2.5, 1.5, 2.0];
 const HALL_FITTINGS = new Set(['stall', 'fan', 'trays']);
 
 // ---------------------------------------------------------------- placement
@@ -37,7 +42,8 @@ export function buildStreetscape(ctx) {
   for (const [kind, x, z, yaw, h] of ctx.placed) put(kind, x, z, yaw, h, kind === 'barTable' ? 1.0 : 0, false);
 
   // carriageways keep the sidewalk line beside them (hw + 2 m) and a little more clear; footways keep their line clear
-  const roadsClear = (x, z, pad) => {
+  // (`kerb`: how far past a carriageway's, a service road's and a footway's edge or line, before pad)
+  const roadsClear = (x, z, pad, kerb = KERB) => {
     const gx = Math.floor(x / RG), gz = Math.floor(z / RG);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const l = roadGrid.get((gx + dx) * 100003 + gz + dz); if (!l) continue;
@@ -46,8 +52,22 @@ export function buildStreetscape(ctx) {
         const ax = r.p[i * 2], az = r.p[i * 2 + 1], vx = r.p[i * 2 + 2] - ax, vz = r.p[i * 2 + 3] - az, L2 = vx * vx + vz * vz || 1;
         const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
         const d = Math.hypot(x - ax - vx * t, z - az - vz * t);
-        const need = r.c < 7 ? r.w / 2 + 4.0 : r.c === 7 ? r.w / 2 + 1.8 : 2.4;
+        const need = r.c < 7 ? r.w / 2 + kerb[0] : r.c === 7 ? r.w / 2 + kerb[1] : kerb[2];
         if (d < need + pad) return false;
+      }
+    }
+    return true;
+  };
+  // nothing but road `own` near (x, z): no junction, side road, crossing or footpath meeting its kerb there
+  const kerbOnly = (x, z, own) => {
+    const gx = Math.floor(x / RG), gz = Math.floor(z / RG);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const l = roadGrid.get((gx + dx) * 100003 + gz + dz); if (!l) continue;
+      for (let k = 0; k < l.length; k += 2) {
+        const r = city.roads[l[k]], i = l[k + 1]; if (r === own) continue;
+        const ax = r.p[i * 2], az = r.p[i * 2 + 1], vx = r.p[i * 2 + 2] - ax, vz = r.p[i * 2 + 3] - az, L2 = vx * vx + vz * vz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
+        if (Math.hypot(x - ax - vx * t, z - az - vz * t) < (r.c < 8 ? r.w / 2 + 6 : 2.5)) return false;
       }
     }
     return true;
@@ -74,13 +94,14 @@ export function buildStreetscape(ctx) {
     return false;
   };
   // free ground of radius r: land, nothing built or planted, no road, no landmark plaza
-  const free = (x, z, r) => {
+  // (`kerb`, `pad`: how far off the roads, see roadsClear)
+  const free = (x, z, r, kerb = KERB, pad = r) => {
     if (maskAt(x, z) < 200 || occAt(x, z) >= 110) return false;
     for (let k = 0; k < 8; k++) {
       const a = k * Math.PI / 4, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       if (occAt(px, pz) >= 110 || maskAt(px, pz) < 200) return false;
     }
-    return roadsClear(x, z, r) && !landmark(x, z, r);
+    return roadsClear(x, z, pad, kerb) && !landmark(x, z, r);
   };
   // ...and a walking strip along the facades (shop doors, lobbies) left clear
   const offWalls = (x, z, d) => {
@@ -171,10 +192,9 @@ export function buildStreetscape(ctx) {
   // nothing built or planted in the way and no carriageway crossed (footways are fine: the linkway shelters one)
   const linkClear = (ax, az, bx, bz) => {
     const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 1.5);
-    for (let k = 0; k <= n; k++) {
-      const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
-      if (occAt(x, z) >= 110 || maskAt(x, z) < 200 || !roadsClear(x, z, -3.5) || landmark(x, z, 0)) return false;
-    }
+    // (the grid lookups along all of it first: most ways that fail meet something there, before any road is measured)
+    for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; if (occAt(x, z) >= 110 || maskAt(x, z) < 200) return false; }
+    for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; if (!roadsClear(x, z, -3.5) || landmark(x, z, 0)) return false; }
     return true;
   };
   // closest pair of points between two outlines (vertex of one to edge of the other)
@@ -244,43 +264,50 @@ export function buildStreetscape(ctx) {
     if (tt) { put('tent', tt[0], tt[1], yaw, ht < 0.26 ? 0.25 : 0.75, 0, false); occMark(tt[0], tt[1], 5.5); obstacle(tt[0], tt[1], yaw, 0, 0, 3.4, false); }
   }
 
-  // ---- big squares (~400 m² and more of plaza or forecourt paving, sidewalks apart): trees in grates on a grid,
-  // benches under some of them, planters between, a shelter in the larger ones. The squares are the paving pass's
-  // cells, flood-filled.
+  // ---- big squares (~400 m² and more of plaza or forecourt paving, sidewalks apart), dressed the Singapore way: a tree
+  // every 13 m (rain trees, angsana or tembusu, in grates or raised granite beds people sit on) at least 3.5 m in from
+  // the paving's edge, paired benches back to back under some with a bin by them, planters between, a shelter in the
+  // larger ones and a night market's rows of stalls in some of the largest (world/streetfurniture.js puts those out after
+  // dark); bollards along the kerb in front of them (below). The squares are the paving pass's cells, flood-filled.
+  const sq = new Uint8Array(NI * NJ);
+  const paving = (x, z) => { const b = maskAt(x, z, 2); return (b >= 250 || (b >= 140 && b < 190)) && maskAt(x, z) >= 200; };
   {
-    const sq = new Uint8Array(NI * NJ), cells = [], DI = [1, -1, 0, 0], DJ = [0, 0, 1, -1];
+    const cells = [], DI = [1, -1, 0, 0], DJ = [0, 0, 1, -1];
     const cx0 = i => M.xmin + (i + 0.5) * S, cz0 = j => M.zmin + (j + 0.5) * S;
     for (let j = 0; j < NJ; j++) for (let i = 0; i < NI; i++) {
-      const x = cx0(i), z = cz0(j), b = maskAt(x, z, 2);
-      // (1 forecourt, 5 plaza; | 2 once visited)
-      if ((b >= 250 || (b >= 140 && b < 190)) && maskAt(x, z) >= 200 && occAt(x, z) < 110) sq[j * NI + i] = b >= 250 ? 5 : 1;
+      const x = cx0(i), z = cz0(j);
+      // (1 forecourt, 5 plaza; | 2 once visited, | 8 part of a big square)
+      if (paving(x, z) && occAt(x, z) < 110) sq[j * NI + i] = maskAt(x, z, 2) >= 250 ? 5 : 1;
     }
-    const inSq = (i, j) => i >= 0 && j >= 0 && i < NI && j < NJ && sq[j * NI + i] > 0;
+    // (r m in from the edge of the paving, nothing built there)
+    const inside = (x, z, r) => { for (let k = 0; k < 8; k++) { const px = x + Math.cos(k * Math.PI / 4) * r, pz = z + Math.sin(k * Math.PI / 4) * r; if (!paving(px, pz) || occAt(px, pz) === 255) return false; } return true; };
     for (let c0 = 0; c0 < sq.length; c0++) {
       if (!sq[c0] || sq[c0] & 2) continue;
       cells.length = 0; sq[c0] |= 2; cells.push(c0);
-      let plaza = 0;
       for (let k = 0; k < cells.length; k++) {
         const i = cells[k] % NI, j = (cells[k] - i) / NI;
-        if (sq[cells[k]] & 4) plaza++;
         for (let d = 0; d < 4; d++) { const ni = i + DI[d], nj = j + DJ[d], n = nj * NI + ni; if (ni >= 0 && nj >= 0 && ni < NI && nj < NJ && sq[n] && !(sq[n] & 2)) { sq[n] |= 2; cells.push(n); } }
       }
       if (cells.length < 10) continue;
-      // one species and one grid phase per square, a tree every 13 m on a plaza (20 m on a forecourt); trees only
-      // where the square goes on all round them
-      const i0 = cells[0] % NI, j0 = (cells[0] - i0) / NI, hs = cellHash(i0, j0, 7), G = plaza * 2 > cells.length ? 2 : 3;
-      const oi = Math.floor(hs * G), oj = Math.floor(hash(i0, j0) * G), type = hs < 0.35 ? 1 : 4;
+      for (const c of cells) sq[c] |= 8;
+      // one species, one kind of bed and one grid phase per square
+      const i0 = cells[0] % NI, j0 = (cells[0] - i0) / NI, hs = cellHash(i0, j0, 7), oi = Math.floor(hs * 2), oj = Math.floor(hash(i0, j0) * 2);
+      const type = SQUARE_TREES[Math.floor(hs * SQUARE_TREES.length)], bed = cellHash(i0, j0, 11) < 0.5;
       let mx = 0, mz = 0;
       for (const c of cells) {
         const i = c % NI, j = (c - i) / NI, x = cx0(i), z = cz0(j), hc = cellHash(i, j, 9);
         mx += x / cells.length; mz += z / cells.length;
-        if (!inSq(i + 1, j) || !inSq(i - 1, j) || !inSq(i, j + 1) || !inSq(i, j - 1)) continue;
-        if ((i + oi) % G === 0 && (j + oj) % G === 0) {
-          if (!offWalls(x, z, 3) || !free(x, z, 1.8)) continue;
-          ctx.plant(x, z, type, 0.62 + hc * 0.2, hc * 6.283);
-          put('grate', x, z, 0, 0, 0, false);
-          if (hc < 0.45) { const a = Math.floor(hc * 40) * Math.PI / 2, bx = x + Math.sin(a) * 1.9, bz = z + Math.cos(a) * 1.9; if (free(bx, bz, 0.9)) put('bench', bx, bz, a, 0, 0.8, true); }
-        } else if ((i + oi) % G === 1 && (j + oj) % G === 1 && hc < 0.3 && offWalls(x, z, 2.5) && free(x, z, 1.3)) put('planter', x, z, Math.round(hc * 13) * Math.PI / 2, hash(x + 5, z), 0.85, true);
+        if ((i + oi) % 2 === 0 && (j + oj) % 2 === 0) {
+          if (!inside(x, z, 3.5) || !offWalls(x, z, 3) || !free(x, z, 1.8)) continue;
+          // under some, benches back to back across the tree (facing out) and a bin at the end of one: their ground is
+          // looked at before the tree claims what's round it
+          const a = Math.floor(hc * 40) * Math.PI / 2, d = bed ? 2.0 : 1.9, ux = Math.sin(a), uz = Math.cos(a), bx = x + ux * d + uz * 1.3, bz = z + uz * d - ux * 1.3;
+          const seats = hc < 0.3 && free(x + ux * d, z + uz * d, 0.9) && free(x - ux * d, z - uz * d, 0.9), bin = seats && hc < 0.2 && free(bx, bz, 0.5);
+          ctx.plant(x, z, type, (type === 0 ? 0.5 : 0.62) + hc * 0.16, hc * 6.283);
+          put(bed ? 'treeBed' : 'grate', x, z, Math.floor(hc * 8) * Math.PI / 2, hc, bed ? 1.45 : 0, bed);
+          if (seats) { put('bench', x + ux * d, z + uz * d, a, 0, 0.8, true); put('bench', x - ux * d, z - uz * d, a + Math.PI, 0, 0.8, true); }
+          if (bin) put('bin', bx, bz, a, hash(bx, bz), 0.35, true);
+        } else if ((i + oi) % 2 === 1 && (j + oj) % 2 === 1 && hc < 0.3 && offWalls(x, z, 2.5) && free(x, z, 1.3)) put('planter', x, z, Math.round(hc * 13) * Math.PI / 2, hash(x + 5, z), 0.85, true);
       }
       if (cells.length < 36) continue;
       // a shelter near the middle of the square (the cells nearest it tried first)
@@ -291,6 +318,98 @@ export function buildStreetscape(ctx) {
         put('shelter', x, z, 0, 0, 0, false); occMark(x, z, 3);
         for (const sx of [-1.9, 1.9]) for (const sz of [-1.3, 1.3]) obstacle(x, z, 0, sx, sz, 0.3, true);
         break;
+      }
+      // a night market down the square's long axis (every big square, most of the large ones): two rows of stalls
+      // facing each other across a 3.4 m aisle (a pushcart at the ends), on the paving left free
+      if (cells.length < 60 || (cells.length < 90 && hash(mx, mz) > 0.6)) continue;
+      let sxx = 0, szz = 0, sxz = 0;
+      for (const c of cells) { const i = c % NI, j = (c - i) / NI, dx = cx0(i) - mx, dz = cz0(j) - mz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+      const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ax = Math.cos(th), az = Math.sin(th), yaw = Math.atan2(ax, az);
+      let stalls = 0;
+      for (let k = -6; k <= 6 && stalls < 14; k++) for (const side of [-1, 1]) {
+        const x = mx + ax * k * 3.3 - az * side * 3.4, z = mz + az * k * 3.3 + ax * side * 3.4, face = yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+        if (!inside(x, z, 2.2) || !rectFree(x, z, face, 1.6, 1.6)) continue;
+        put('pasar', x, z, face, hash(x, z), 1.6, false); stalls++;
+      }
+      if (stalls >= 4) for (const e of [-1, 1]) { const x = mx + ax * e * 25, z = mz + az * e * 25; if (inside(x, z, 2) && free(x, z, 1.1)) put('cart', x, z, yaw, hash(x, z) * 0.99, 1.0, true); }
+    }
+  }
+  // ---- bollards along the kerb where a big square comes up to the carriageway (every 2.4 m, clear of junctions,
+  // crossings and footpaths)
+  {
+    const big = (x, z) => { const i = Math.floor((x - M.xmin) / S), j = Math.floor((z - M.zmin) / S); return i >= 0 && j >= 0 && i < NI && j < NJ && (sq[j * NI + i] & 8) > 0; };
+    for (const r of city.roads) {
+      if (r.c > 5 || r.b || r.y) continue;
+      const hw = r.w / 2;
+      for (let i = 0; i + 3 < r.p.length; i += 2) {
+        const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, L = Math.hypot(dx, dz);
+        if (L < 6) continue;
+        const ux = dx / L, uz = dz / L;
+        for (const side of [-1, 1]) {
+          const nx = -uz * side, nz = ux * side;
+          for (let t = 3; t < L - 3; t += 2.4) {
+            const x = ax + ux * t + nx * (hw + 0.5), z = az + uz * t + nz * (hw + 0.5);
+            if (!big(x + nx * 4.5, z + nz * 4.5) || !big(x + nx * 7, z + nz * 7) || occAt(x, z) >= 110 || landmark(x, z, 1) || !kerbOnly(x, z, r)) continue;
+            put('bollard', x, z, 0, 0, 0.15, true);
+          }
+        }
+      }
+    }
+  }
+
+  // ---- estates: a covered linkway from each block's void deck out to its bus stop, the road or the car park (the
+  // HDB's sheltered way home), then mature trees on a jittered ~12 m grid over the greens between the blocks
+  {
+    const stops = city.pois.filter(p => p.k === 'bus_stop');
+    // the nearest carriageway point within r of (x, z): { x, z, hw, d } (service roads too: they reach the car parks)
+    const nearestRoad = (x, z, r) => {
+      let best = null; const gx = Math.floor(x / RG), gz = Math.floor(z / RG), n = Math.ceil(r / RG);
+      for (let dx = -n; dx <= n; dx++) for (let dz = -n; dz <= n; dz++) {
+        const l = roadGrid.get((gx + dx) * 100003 + gz + dz); if (!l) continue;
+        for (let k = 0; k < l.length; k += 2) {
+          const rd = city.roads[l[k]], i = l[k + 1]; if (rd.c > 7 || rd.c === 6) continue;
+          const ax = rd.p[i * 2], az = rd.p[i * 2 + 1], vx = rd.p[i * 2 + 2] - ax, vz = rd.p[i * 2 + 3] - az, L2 = vx * vx + vz * vz || 1;
+          const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2)), px = ax + vx * t, pz = az + vz * t, d = Math.hypot(x - px, z - pz);
+          if (d < r && (!best || d < best.d)) best = { x: px, z: pz, hw: rd.w / 2, d };
+        }
+      }
+      return best;
+    };
+    for (const b of B) {
+      // where to: the bus stop (behind its shelter), else the road (onto the pavement), else the car park's edge
+      let tx = 0, tz = 0, back = 0, best = null;
+      for (const st of stops) { const d = Math.hypot(st.x - b.cx, st.z - b.cz); if (d < 90 && (!best || d < best.d)) best = { x: st.x, z: st.z, d }; }
+      if (best) { const rd = nearestRoad(best.x, best.z, 14); if (rd) { tx = rd.x; tz = rd.z; back = rd.hw + 4.2; } else best = null; }
+      if (!best) { const rd = nearestRoad(b.cx, b.cz, 80); if (rd) { tx = rd.x; tz = rd.z; back = rd.hw + 1.2; best = rd; } }
+      if (!best) continue;
+      // straight out from the nearest face, or slid along the kerb until it passes between the roadside trees
+      const c0 = closest(b.ring, [[tx, tz]]), px = -(tz - c0.az), pz = tx - c0.ax, pl = Math.hypot(px, pz) || 1;
+      let c = null, L = 0, ux = 0, uz = 0;
+      for (const slide of [0, 3, -3, 6, -6, 9, -9]) {
+        const qx = tx + px / pl * slide, qz = tz + pz / pl * slide, cc = closest(b.ring, [[qx, qz]]), dx = qx - cc.ax, dz = qz - cc.az, D = Math.hypot(dx, dz);
+        if (D - back < 8 || D - back > 70) continue;
+        const vx = dx / D, vz = dz / D;
+        if (linkClear(cc.ax + vx * 3.5, cc.az + vz * 3.5, cc.ax + vx * (D - back), cc.az + vz * (D - back))) { c = cc; L = D - back; ux = vx; uz = vz; break; }
+      }
+      if (!c) continue;
+      const sx = c.ax - ux * 0.1, sz = c.az - uz * 0.1;
+      ctx.setTag('s.linkway');
+      linkway(K.at(ctx.chunk(sx + ux * L / 2, sz + uz * L / 2).structNear, sx, 0, sz, Math.atan2(ux, uz)), L + 0.1, pick(C.linkRoof, hash(b.cx, b.cz)));
+      for (let t = 0; t <= L; t += 2.5) occMark(sx + ux * t, sz + uz * t, 1.6);
+      counts.linkway = (counts.linkway || 0) + 1;
+    }
+    for (const g of groups.values()) {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const b of g) for (const [x, z] of b.ring) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+      const G = 12.5;
+      for (let gz = Math.floor((z0 - 30) / G); gz <= Math.floor((z1 + 30) / G); gz++) for (let gx = Math.floor((x0 - 30) / G); gx <= Math.floor((x1 + 30) / G); gx++) {
+        const h = cellHash(gx, gz, 21); if (h > 0.8) continue;
+        const x = (gx + 0.5) * G + (cellHash(gx, gz, 22) - 0.5) * 5, z = (gz + 0.5) * G + (cellHash(gx, gz, 23) - 0.5) * 5;
+        // on the green (land, not paved), clear of the blocks' walls and everything planted or put out, on the verges
+        // of the roads and paths
+        if (maskAt(x, z, 2) >= 140 || !offWalls(x, z, 5) || !free(x, z, 1.6, VERGE, 0)) continue;
+        ctx.plant(x, z, ESTATE_TREES[Math.floor(h / 0.8 * ESTATE_TREES.length)], 0.85 + cellHash(gx, gz, 24) * 0.3, h * 7.9);
+        counts.estateTree = (counts.estateTree || 0) + 1;
       }
     }
   }
