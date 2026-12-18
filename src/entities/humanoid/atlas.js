@@ -223,7 +223,7 @@ export function getAtlas() {
   if (atlasTex) return atlasTex;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = ATLAS_SIZE;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   rng = 12345;
   paintPlain(ctx); paintHawaii(ctx); paintFloral(ctx); paintTourist(ctx); paintBatik(ctx);
   paintDenim(ctx); paintHair(ctx); paintSkin(ctx); paintStripes(ctx); paintKnit(ctx);

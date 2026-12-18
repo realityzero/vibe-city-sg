@@ -102,7 +102,7 @@ function canvasTex(c, { srgb = true, aniso = 8 } = {}) {
 // street names: 2048x1024, 8 x 21 cells of 256x48 (blue plate, white border, white text)
 const NAME_W = 256, NAME_H = 48, NAME_COLS = 8, NAME_ROWS = 21;
 function nameAtlas(names) {
-  const c = document.createElement('canvas'); c.width = NAME_W * NAME_COLS; c.height = 1024; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = NAME_W * NAME_COLS; c.height = 1024; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#1b3f8f'; g.fillRect(0, 0, c.width, c.height);
   names.forEach((n, i) => {
     const x = (i % NAME_COLS) * NAME_W, y = Math.floor(i / NAME_COLS) * NAME_H;
@@ -119,7 +119,7 @@ function nameAtlas(names) {
 // row per direction (straight first, then left, right) of arrow + road name
 const DIR_W = 256, DIR_H = 192, DIR_COLS = 8, DIR_ROWS = 6, DIR_TH = DIR_H * DIR_ROWS;
 function dirAtlas(signs) {
-  const c = document.createElement('canvas'); c.width = 2048; c.height = DIR_TH; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 2048; c.height = DIR_TH; const g = c.getContext('2d', { willReadFrequently: true });
   signs.forEach((rows, i) => {
     const x = (i % DIR_COLS) * DIR_W, y = Math.floor(i / DIR_COLS) * DIR_H;
     g.fillStyle = '#1b3f8f'; g.fillRect(x, y, DIR_W, DIR_H);
@@ -143,7 +143,7 @@ const nameUV = i => [(i % NAME_COLS) * NAME_W / 2048, 1 - (Math.floor(i / NAME_C
 // road decals: 1024x512, 4 x 4 cells of 256x128 (alpha-tested white/yellow paint, tactile tiles, grates)
 const DEC = { zigzag: 0, lookRight: 1, lookLeft: 2, tactile: 3, slow: 4, grate: 5, busStop: 6, yzig: 7, busLane: 8, busLaneRed: 9 };
 function decalAtlas() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d', { willReadFrequently: true });
   const cell = i => [(i % 4) * 256, Math.floor(i / 4) * 128];
   const paint = '#f1f1ec', yellow = '#e8b512';
   const zig = (i, col) => { const [x, y] = cell(i); g.strokeStyle = col; g.lineWidth = 16; g.lineJoin = 'miter'; g.beginPath(); for (let k = 0; k <= 4; k++) g.lineTo(x + 6 + k * 61, y + (k % 2 ? 30 : 98)); g.stroke(); };
@@ -171,7 +171,7 @@ function decalAtlas() {
 // pedestrian guard railing (galvanised): one 1.25 m period = post + 8 balusters between a top and a bottom rail,
 // repeated along each run through the per-instance UV scale
 function railTex() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#c9cdd0';
   g.fillRect(0, 4, 256, 10); g.fillRect(0, 104, 256, 7); g.fillRect(0, 0, 14, 128);
   for (let k = 1; k <= 8; k++) g.fillRect(Math.round(k * 256 / 9) - 2, 14, 5, 90);
@@ -182,7 +182,7 @@ const decUV = (i, w = 1, h = 1) => [(i % 4) * 0.25, 1 - (Math.floor(i / 4) + 1) 
 // traffic signs: 1024x128, 8 cells of 128x128
 const SIGN = { s40: 0, s50: 1, s60: 2, s70: 3, s80: 4, ped: 5, keepLeft: 6, noEntry: 7 };
 function signAtlas() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#9aa0a4'; g.fillRect(0, 0, 1024, 128);
   [40, 50, 60, 70, 80].forEach((v, i) => {
     const x = i * 128 + 64; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, 64, 60, 0, 7); g.fill();

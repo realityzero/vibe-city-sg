@@ -2,6 +2,9 @@
 // once into a 2D canvas (atlases, signs, liveries) or built as a typed array (ground wear, light field), uploaded,
 // and never touched again — yet the canvas backing stores alone were ~260 MB (on iOS they are IOSurfaces in the
 // GPU process, counted against the same memory budget that gets the tab killed).
+// Those canvases are painted with getContext('2d', { willReadFrequently: true }): Safari then keeps them in the
+// page's memory, freed the moment they are emptied, rather than as GPU-process IOSurfaces, which WebKit's surface pool
+// holds on to for a while after release — ~60 MB of them still there when play starts, the tab's memory peak.
 //
 // three.js calls texture.onUpdate(texture) right after every upload; a prototype accessor makes that hook run for
 // every texture. On upload the source is shrunk (canvas -> 0x0, ImageBitmap closed, typed array dropped) and

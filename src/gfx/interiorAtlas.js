@@ -15,7 +15,7 @@ function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10139
 export function makeInteriorAtlas() {
   const { W, H, CELL: C } = INTERIOR;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   const R = rng(20261024);
   const pick = a => a[Math.floor(R() * a.length)];
   const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };

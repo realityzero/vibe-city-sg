@@ -130,6 +130,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Arrays nothing reads again are freed on the spot with `freeNow` (`ArrayBuffer.transfer(0)`), not left for a garbage
   collector that runs late while the load is busy: the builder's chunks once copied into the batches, the physics
   meshes once Rapier has them, the city's attributes and data-texture sources once uploaded.
+- Texture-source canvases are painted with `willReadFrequently`: Safari keeps those in the page's memory (freed when
+  emptied) instead of as IOSurfaces in the GPU process, where WebKit's surface pool holds released ones for a while —
+  ~60 MB of them were still there at the hand-over to play, the tab's peak. Canvases on screen (radar, map) and the
+  radar's base map, drawn into them every frame, stay accelerated.
 - Convolution reverbs exist only while something plays through them (`LazyReverb`): WebKit keeps ~7 MB per second of
   stereo impulse response per `ConvolverNode`, playing or not.
 - Nothing 3D is drawn under the opaque loading screen. The warm-up upload pass keeps the lights in (no 0-light twin of

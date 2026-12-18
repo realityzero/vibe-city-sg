@@ -31,7 +31,7 @@ function colorGeo(geo, hex) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
 }
 function adTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d', { willReadFrequently: true });
   const ads = [['#ff3fa4', 'KOPI.AI', 'knows your order\nbefore you do'], ['#2fe6ff', 'CHOPECHAIN', 'tissue packets\nare over'], ['#ffd23f', 'DURIANDASH', '15 min. by drone.\nsorry neighbours'], ['#7dff6a', 'WEHUSTLE', 'hot desks\ncold brew'], ['#ff6a3d', 'SNATCH', 'rides. food.\nvibes.']];
   const [col, title, sub] = ads[Math.floor(Math.random() * ads.length)];
   const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#120822'); gr.addColorStop(1, col); g.fillStyle = gr; g.fillRect(0, 0, 256, 512);
@@ -51,7 +51,7 @@ const XWAY = {
   'Kallang Paya Lebar Expressway': [['KPE', 'Tampines · Paya Lebar'], ['KPE', 'City · ECP']],
 };
 function signTexture(code, text) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#0b6b3a'; g.fillRect(0, 0, 512, 192);
   g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 8, 496, 176);
   let x = 30;

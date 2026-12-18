@@ -458,7 +458,7 @@ export function palmGeometry(x, y, z, h = 6, R = Math.random) {
 // ---------------------------------------------------------------- textures
 export function canvasTexture(w, h, draw, { repeat = true, srgb = true, aniso = 8 } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const ctx = c.getContext('2d', { willReadFrequently: true }); draw(ctx, w, h);
   const t = new THREE.CanvasTexture(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;

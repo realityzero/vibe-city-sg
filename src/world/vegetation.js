@@ -1039,7 +1039,7 @@ function roadLean(types, pos, city) {
 const PETAL = { flameForest: [[0.62, 0.05, 0.02], 7.5], yellowFlame: [[0.75, 0.55, 0.05], 5.6], tabebuia: [[0.85, 0.45, 0.6], 5.2] };
 function petalTexture() {
   const S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'); setSeed(4711);
+  const g = c.getContext('2d', { willReadFrequently: true }); setSeed(4711);
   for (let i = 0; i < 9000; i++) {
     // radial density: a soft disc with a ragged rim, thinning out past the crown edge
     const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.75) * 0.5 * (0.82 + 0.18 * Math.sin(a * 5 + 1.3));

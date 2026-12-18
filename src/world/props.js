@@ -181,7 +181,7 @@ export class Props {
       this.tlLamps.push({ m, col: new THREE.Color(cols[k]) });
     }
     // pedestrian aspects: standing red man (top), walking green man (bottom)
-    const pc = document.createElement('canvas'); pc.width = 128; pc.height = 64; const g = pc.getContext('2d');
+    const pc = document.createElement('canvas'); pc.width = 128; pc.height = 64; const g = pc.getContext('2d', { willReadFrequently: true });
     const man = (ox, walk) => {
       g.fillStyle = '#fff'; g.beginPath(); g.arc(ox + 32, 12, 6, 0, 7); g.fill();
       g.lineCap = 'round'; g.strokeStyle = '#fff'; g.lineWidth = 7;

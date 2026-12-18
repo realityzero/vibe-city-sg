@@ -56,7 +56,7 @@ let _poolTex = null;
 export function poolTexture() {
   if (_poolTex) return _poolTex;
   const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, 'rgba(255,240,210,1)'); gr.addColorStop(0.4, 'rgba(255,230,190,0.45)'); gr.addColorStop(1, 'rgba(255,220,180,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
@@ -68,7 +68,7 @@ const _blurTex = {};
 function blurTexture(blades) {
   if (_blurTex[blades]) return _blurTex[blades];
   const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
   gr.addColorStop(0, 'rgba(255,255,255,0.0)'); gr.addColorStop(0.12, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.32)');
   gr.addColorStop(0.9, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.97, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
