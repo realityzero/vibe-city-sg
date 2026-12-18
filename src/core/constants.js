@@ -1,4 +1,5 @@
 export const WATER_LEVEL = -1.4;
+export const PONTOON_DECK = WATER_LEVEL + 0.5; // the deck of the bay's floating pontoons (landmarks/collyer.js)
 export const LAT0 = 1.287, LON0 = 103.849;
 export const KX = 111292.0, KZ = 110574;
 /** lat/lon -> world [x, z] (x east, z south) */
