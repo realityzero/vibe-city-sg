@@ -29,7 +29,7 @@ uniform sampler2D uHF; uniform vec4 uHFRect; uniform float uHFOn; uniform vec3 u
 float hfH(vec2 xz) { return texture2D(uHF, (xz - uHFRect.xy) * uHFRect.zw).r; }
 // sun visibility from the height field (1 lit, 0 shadowed), soft with distance along the ray
 float hfSunVis(vec3 p, vec3 n, vec3 L) {
-  if (L.y < 0.02) return 1.0;
+  if (L.y < 0.02 || dot(n, L) <= 0.0) return 1.0; // (a surface facing away from the sun takes no sun to shadow)
   // a wall starts its ray clear of its own building: the texels a bilinear tap blends reach 2.5 m either way, and the
   // raster's staircase along a wall that isn't axis-aligned came back as saw-teeth of self-shadow on the facade; the
   // penumbra is wider there too (neighbours' staircased roof edges)
