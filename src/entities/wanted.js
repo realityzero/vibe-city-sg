@@ -61,6 +61,7 @@ class PoliceUnit {
     this.seenT = 99;              // s since this unit last saw him
     this.dist = 1e9; this.slowT = 0; this.stuck = 0; this.reverseT = 0; this.yieldT = Math.random() * 0.5;
     this.ob = { x: pos.x, z: pos.z, r: bike ? 0.6 : 1.2 }; // (traffic waits for it)
+    this.ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   }
   /** steer at this.aim (inside the fixed step, from the simulated body) */
   chase(h) {
@@ -81,7 +82,8 @@ class PoliceUnit {
     if (thr > 0.3 && v.speed < 1) this.stuck += h; else this.stuck = Math.max(0, this.stuck - h);
     if (this.stuck > 1.6) { this.reverseT = 1.3; this.stuck = 0; }
     if (this.reverseT > 0) { this.reverseT -= h; thr = 0; brk = 1; steer = -steer; }
-    v.setDriverControls({ throttle: thr, brake: brk, steer, handbrake: this.hold && dist < 2 && sp < 2 }, h);
+    const c = this.ctl; c.throttle = thr; c.brake = brk; c.steer = steer; c.handbrake = this.hold && dist < 2 && sp < 2;
+    v.setDriverControls(c, h);
   }
   dispose() { const i = this.game.vehicles.indexOf(this.v); if (i >= 0) this.game.vehicles.splice(i, 1); this.v.dispose(); }
   /** a wreck stays where it is (Game.cleanupVehicles lets it go once far behind) */
@@ -427,7 +429,9 @@ export class Wanted {
     if (!a) return null;
     const startLane = a.lane, startS = a.s, goals = this.goals(tx, ty, tz);
     if (!goals.size) return null;
-    const gS = new Map(), came = new Map(), closed = new Set(), hf = [], hl = [];
+    // (the search state is kept between plans and cleared: a plan a frame would otherwise churn maps of ~1000 lanes)
+    const A = this._astar ||= { gS: new Map(), via: new Map(), prev: new Map(), closed: new Set(), hf: [], hl: [], chain: [] }, gS = A.gS, via = A.via, prev = A.prev, closed = A.closed, hf = A.hf, hl = A.hl;
+    gS.clear(); via.clear(); prev.clear(); closed.clear(); hf.length = 0; hl.length = 0;
     const end = l => { const P = l.path, k = P.n - 1; return Math.hypot(P.x(k) - tx, P.z(k) - tz); };
     const push = (l, f) => { let i = hf.length; hf.push(f); hl.push(l); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hl[i] = hl[p]; i = p; } hf[i] = f; hl[i] = l; };
     const pop = () => {
@@ -446,15 +450,17 @@ export class Wanted {
       for (const x of cur.next) {
         if (closed.has(x.lane) || Math.abs(x.turn) > 2.6) continue;
         const g2 = gc + x.path.length;
-        if (g2 < (gS.get(x.lane) ?? Infinity)) { gS.set(x.lane, g2); came.set(x.lane, { from: cur, x }); push(x.lane, g2 + end(x.lane)); }
+        if (g2 < (gS.get(x.lane) ?? Infinity)) { gS.set(x.lane, g2); via.set(x.lane, x); prev.set(x.lane, cur); push(x.lane, g2 + end(x.lane)); }
       }
     }
     if (!found) return null;
     // the polyline: this lane from here, each connector, each lane to its junction, the last one as far as the target
-    const chain = []; for (let l = found; l !== startLane;) { const c = came.get(l); chain.unshift(c); l = c.from; }
+    // (the connector into each lane on the way, back from the goal)
+    const chain = A.chain; chain.length = 0;
+    for (let l = found; l !== startLane; l = prev.get(l)) chain.push(via.get(l));
     const pts = [[x, z]], add = (P, s0, s1) => { for (let i = 0; i < P.n; i++) { const s = P.arc(i); if (s > s0 && s < s1) pts.push([P.x(i), P.z(i)]); } };
     let lane = startLane, from = startS + 2;
-    for (const c of chain) { add(lane.path, from, lane.s1); add(c.x.path, -1, 1e9); lane = c.x.lane; from = lane.s0; }
+    for (let k = chain.length - 1; k >= 0; k--) { const x = chain[k]; add(lane.path, from, lane.s1); add(x.path, -1, 1e9); lane = x.lane; from = lane.s0; }
     const gs = goals.get(found);
     add(lane.path, from, gs);
     lane.path.sample(gs, _p);

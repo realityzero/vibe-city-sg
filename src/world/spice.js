@@ -93,6 +93,7 @@ function flagTexture() {
   });
 }
 const FLAG_W = 16, FLAG_H = 10.7, FLAG_NX = 12, FLAG_NY = 8;
+const ROTORS = [[0, -6.2, 5.7, 1], [1, 5.8, 6.4, -1]]; // the Chinook's hubs: [instance, z, y, spin]
 const NDP_AT = 18.75;                                                     // hour the rehearsal starts (Saturdays)
 const SHOW = { jump: 22, fireworks: 92, end: 125 };                        // s into it: the Red Lions jump, fireworks, done
 const BAY = new THREE.Vector3(1120, 0, -260);                             // the Float @ Marina Bay (fireworks over the water)
@@ -325,10 +326,13 @@ export class LocalSpice {
       const { p, yaw } = k;
       this.heli.setMatrixAt(0, _m.compose(p, _q.setFromEuler(_e.set(0.05, yaw, 0, 'YXZ')), _s.set(1, 1, 1))); this.heli.instanceMatrix.needsUpdate = true;
       this.rot += dt * 22;
-      for (const [i, z, dir] of [[0, -6.2, 1], [1, 5.8, -1]]) { _v.set(0, z > 0 ? 6.4 : 5.7, z).applyEuler(_e.set(0.05, yaw, 0, 'YXZ')).add(p); this.rotors.setMatrixAt(i, _m.compose(_v, _q.setFromEuler(_e.set(0.05, yaw + this.rot * dir, 0, 'YXZ')), _s)); }
+      for (const [i, z, y, dir] of ROTORS) { _v.set(0, y, z).applyEuler(_e.set(0.05, yaw, 0, 'YXZ')).add(p); this.rotors.setMatrixAt(i, _m.compose(_v, _q.setFromEuler(_e.set(0.05, yaw + this.rot * dir, 0, 'YXZ')), _s)); }
       this.rotors.instanceMatrix.needsUpdate = true;
       this.waveFlag(p, yaw);
-    }
+      // its twin rotors thudding overhead (the helicopter engine sound, placed on it)
+      const snd = this._snd ||= { rpm: 1, throttle: 0.75, speed: 32, position: null }; snd.position = p;
+      (this.rotorSound ||= g.audio?.createEngine?.({ type: 'heli' }))?.update(snd);
+    } else if (this.rotorSound) { this.rotorSound.dispose(); this.rotorSound = null; }
     this.updateJumpers(dt, run);
     // fireworks over the Float to close the rehearsal
     if (run >= SHOW.fireworks && g.ambient?.fw && (this.fwT -= dt) <= 0) { this.fwT = rnd(0.25, 0.6); g.ambient.fw.launch(_w.set(BAY.x + rnd(-120, 120), rnd(110, 190), BAY.z + rnd(-80, 80))); }
@@ -391,6 +395,7 @@ export class LocalSpice {
     for (const J of this.jumpers) P.remove(J.p);
     this.jumpers = []; this.jumped = false;
     this.ndp.visible = false;
+    this.rotorSound?.dispose(); this.rotorSound = null;
   }
 
   update(dt) {
