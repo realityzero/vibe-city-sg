@@ -859,9 +859,15 @@ ${SHOP_UNIT_SETUP}
             fRough = 0.45; fMetal = 0.0;
           }
         }
-        // feature lighting at night: a few towers wash their crown, others run coloured LED bands along the slabs
-        float fk = fract(fSeed * 5.3);
-        if (fStyle < 0.5 && fTop > 140.0 && cell.y > nFloors - 1.5 && fk > 0.45 && fk < 0.6) fEmis += mix(vec3(0.5, 0.7, 1.0), vec3(1.0, 0.85, 0.6), fract(fSeed * 9.1)) * uNight * 0.35;
+        // feature lighting at night: a few towers wash their crown with floodlights from its foot, in warm white or a
+        // brand colour (brightest low down and fading up it, the frame lit more than the glass: a lit crown, not a
+        // flat white cap); others run coloured LED bands along the slabs
+        float fk = fract(fSeed * 5.3), crownY = (fTop - vWall.y) / (fh * 2.5);
+        if (fStyle < 1.5 && fTop > 120.0 && crownY < 1.0 && fk > 0.45 && fk < (fTop > 180.0 ? 0.75 : 0.6)) {   // (twice as often on the tallest)
+          float k = fract(fSeed * 9.1);
+          vec3 wash = k < 0.45 ? vec3(1.0, 0.78, 0.52) : k < 0.7 ? vec3(0.55, 0.75, 1.0) : k < 0.85 ? vec3(0.3, 0.9, 0.82) : vec3(1.0, 0.42, 0.68);
+          fEmis += wash * smoothstep(1.0, 0.85, crownY) * (0.1 + 0.9 * crownY * crownY) * (1.0 - 0.6 * win) * uNight * 0.24;
+        }
         if (fStyle < 1.5 && fTop > 110.0 && fk > 0.88 && cell.y > nFloors * 0.7) {
           float k = floor(fract(fSeed * 17.0) * 5.0);
           vec3 led = k < 1.0 ? vec3(0.1, 0.75, 1.0) : k < 2.0 ? vec3(1.0, 0.18, 0.65) : k < 3.0 ? vec3(1.0, 0.7, 0.25) : k < 4.0 ? vec3(0.25, 1.0, 0.5) : vec3(0.55, 0.3, 1.0);
