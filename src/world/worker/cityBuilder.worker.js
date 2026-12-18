@@ -79,21 +79,28 @@ function packNormal(o, x, y, z, M) {
   }
   o.p4(qx, qn(y, M), qz, 0);
 }
+// Colours (linear) leave as normalized 16-bit RGBA, alpha 1: 8 bytes a vertex instead of 12, in steps of 1/65535 —
+// far finer than an 8-bit output level, even in the darkest shade. Roof colours reach 1.15 (pale roofs' per-cut shades),
+// so roofs leave theirs halved and the roof materials' colour is 2 (City). Main-thread geometry drawn with the city's
+// materials packs its colours the same way (City cityColors), or those programs would compile twice.
+const qc = x => Math.round(x <= 0 ? 0 : x >= 1 ? 65535 : x * 65535);
 class Geo {
   constructor(layout) {
     this.layout = layout; this.b = {}; for (const k in layout) this.b[k] = new Buf(); this.idx = new IBuf(); this.vc = 0;
     this.nM = F32_NORMALS ? 0 : layout === WALL_LAYOUT ? 32767 : 127; // normals' packing scale (0: floats)
     if (this.nM) this.b.normal = new Buf(256, this.nM > 127 ? Int16Array : Int8Array);
+    if (layout.color) { this.b.color = new Buf(256, Uint16Array); this.cS = layout === ROOF_LAYOUT ? 0.5 : 1; }
   }
   nrm(x, y, z) { if (this.nM) packNormal(this.b.normal, x, y, z, this.nM); else this.b.normal.p3(x, y, z); }
+  col(c) { const s = this.cS; this.b.color.p4(qc(c[0] * s), qc(c[1] * s), qc(c[2] * s), 65535); }
   // v: object of arrays per attribute name (the general form; the hot paths use the positional writers below)
-  vert(v) { for (const k in this.layout) { if (k === 'aRec') this.b.aRec.p1(recIndex(v.aF1, v.aF2)); else if (k === 'normal') this.nrm(v.normal[0], v.normal[1], v.normal[2]); else this.b[k].pa(v[k]); } return this.vc++; }
+  vert(v) { for (const k in this.layout) { if (k === 'aRec') this.b.aRec.p1(recIndex(v.aF1, v.aF2)); else if (k === 'normal') this.nrm(v.normal[0], v.normal[1], v.normal[2]); else if (k === 'color') this.col(v.color); else this.b[k].pa(v[k]); } return this.vc++; }
   /** WALL_LAYOUT vertex: position, normal n[3], colour col[3], aWall (u, v), facade record (f1, f2) */
-  wv(x, y, z, n, col, u, v, f1, f2) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); B.aWall.p2(u, v); B.aRec.p1(recIndex(f1, f2)); return this.vc++; }
+  wv(x, y, z, n, col, u, v, f1, f2) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); this.col(col); B.aWall.p2(u, v); B.aRec.p1(recIndex(f1, f2)); return this.vc++; }
   /** SIMPLE_LAYOUT vertex */
-  sv(x, y, z, n, col) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); return this.vc++; }
+  sv(x, y, z, n, col) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); this.col(col); return this.vc++; }
   /** ROOF_LAYOUT vertex: normal as scalars, aRoof r[4] */
-  rv(x, y, z, nx, ny, nz, col, r) { const B = this.b; B.position.p3(x, y, z); this.nrm(nx, ny, nz); B.color.p3(col[0], col[1], col[2]); B.aRoof.p4(r[0], r[1], r[2], r[3]); return this.vc++; }
+  rv(x, y, z, nx, ny, nz, col, r) { const B = this.b; B.position.p3(x, y, z); this.nrm(nx, ny, nz); this.col(col); B.aRoof.p4(r[0], r[1], r[2], r[3]); return this.vc++; }
   /** ROAD_LAYOUT vertex: aRoad (r0..r3), aLanes (l0..l3), aJunc (j0..j3) */
   dv(x, y, z, nx, ny, nz, r0, r1, r2, r3, l0, l1, l2, l3, j0, j1, j2, j3) { const B = this.b; B.position.p3(x, y, z); this.nrm(nx, ny, nz); B.aRoad.p4(r0, r1, r2, r3); B.aLanes.p4(l0, l1, l2, l3); B.aJunc.p4(j0, j1, j2, j3); return this.vc++; }
   tri(a, b, c) { this.idx.p3(a, b, c); TC[TAG] = (TC[TAG] || 0) + 1; }
@@ -102,7 +109,7 @@ class Geo {
     const o = { attributes: {}, index: this.idx.out(), count: this.vc };
     for (const k in this.layout) {
       const b = this.b[k];
-      if (k === 'normal' && this.nM) o.attributes[k] = { array: b.out(), itemSize: 4, normalized: true };
+      if ((k === 'normal' && this.nM) || k === 'color') o.attributes[k] = { array: b.out(), itemSize: 4, normalized: true };
       else o.attributes[k] = { array: b.out(), itemSize: this.layout[k] };
     }
     return o;

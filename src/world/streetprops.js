@@ -6,6 +6,7 @@ import { U } from '../gfx/globals.js';
 import { mergeStatic } from '../gfx/mergeStatic.js';
 import { FILTER } from '../physics/physics.js';
 import { DISTRICTS } from '../ui/districts.js';
+import { cityColors } from './city.js';
 
 const CHINATOWN = /^(Pagoda Street|Temple Street|Smith Street|Trengganu Street|Sago Street|Mosque Street|Erskine Road|Club Street|Ann Siang Road|Keong Saik Road|Bukit Pasoh Road)$/;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
@@ -154,7 +155,7 @@ export class StreetProps {
         }
       }
       const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); lg.setAttribute('color', cityColors(col));
       const ls = new THREE.Mesh(lg, game.city.mats.structPlain);
       ls.receiveShadow = true; ls.name = 'lanternWire';
       scene.add(ls);

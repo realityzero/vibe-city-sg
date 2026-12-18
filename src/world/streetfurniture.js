@@ -7,6 +7,7 @@
 // and fitness corners show from further away than a stool.
 import * as THREE from 'three';
 import { Kit, PIECE, VARIANTS, KINDS } from './streetpieces.js';
+import { cityColors } from './city.js';
 
 const CELL = 64, NEAR = 150, FAR = 420, CAP = 1500;
 // (seen from further off: playgrounds, fitness corners, tents and hawker stalls, whose lit boards hang from afar)
@@ -22,7 +23,7 @@ class Collector {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('color', cityColors(this.c));
     g.setIndex(this.i);
     return g;
   }

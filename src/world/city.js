@@ -30,6 +30,17 @@ function toGeometry(g, freeOnUpload = true) {
   return geo;
 }
 
+/** colour attribute (linear rgb, 3 per vertex) for geometry drawn with the city's materials, packed as the builder
+ *  packs its own (normalized 16-bit RGBA, cityBuilder.worker.js): an unpacked one would compile their programs again */
+export function cityColors(rgb) {
+  const n = rgb.length / 3, a = new Uint16Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) { const x = rgb[i * 3 + c]; a[i * 4 + c] = Math.round(x <= 0 ? 0 : x >= 1 ? 65535 : x * 65535); }
+    a[i * 4 + 3] = 65535;
+  }
+  return new THREE.BufferAttribute(a, 4, true);
+}
+
 export class City {
   constructor(scene) {
     this.scene = scene;
@@ -40,6 +51,8 @@ export class City {
     // cheap stand-ins for the half-res water reflection (see setReflectionMaterials)
     this.mats.wallsRefl = createFacadeMaterial({ reflection: true });
     this.mats.roofsRefl = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0 });
+    // (roof colours leave the builder halved, to fit 16-bit normalized: see cityBuilder.worker.js)
+    this.mats.roofs.color.setScalar(2); this.mats.roofsRefl.color.setScalar(2);
     this.mats.foot.polygonOffsetFactor = -1; this.mats.foot.polygonOffsetUnits = -3;
     // the facade and structure materials for plain meshes (near detail, landmark walls, lantern wires): the batches keep
     // their own, so neither switches between the batched and the plain program variant every frame
@@ -133,7 +146,8 @@ export class City {
 
   // facade parameter records -> RGBA32F texture the facade shaders read per vertex (materials.js FACADE_REC). Walls a
   // landmark rebuilds with the facade shader (Clarke Quay's godowns) bring records of their own: appended after the
-  // builder's, their geometry's aRec (an index into its own records) moved on to match before it is uploaded.
+  // builder's, their geometry's aRec (an index into its own records) moved on to match before it is uploaded, their
+  // colours packed as the builder's.
   _facadeRecords(recs, facades = []) {
     const total = facades.reduce((n, f) => n + f.records.length, recs.length);
     const texels = total / 4, H = Math.max(1, Math.ceil(texels / FACADE_REC_W));
@@ -143,6 +157,7 @@ export class City {
       data.set(f.records, o);
       const a = f.geometry.attributes.aRec.array, base = o / 8;
       for (let i = 0; i < a.length; i++) a[i] += base;
+      f.geometry.setAttribute('color', cityColors(f.geometry.attributes.color.array));
       o += f.records.length;
     }
     const t = new THREE.DataTexture(data, FACADE_REC_W, H, THREE.RGBAFormat, THREE.FloatType);
