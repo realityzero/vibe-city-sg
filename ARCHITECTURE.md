@@ -216,9 +216,11 @@ for a while, so allocation *churn* during the load matters as well as what stays
   lane, and traffic whose way crosses or joins it waits at the line. Beyond 140 / 200 m from the camera a car is driven
   every 2nd / 3rd frame. Traffic lives around the **camera** (`Traffic.viewer`, like the crowd) and is spent where it
   looks: the quota (`target` x an hourly curve: rush hours full, a lull after midnight) appears in view beyond 170 m or
-  behind a building (one sight test a tick), just off the edges of the view ahead, or near the camera; cars left behind
-  it out of sight are let go first. A camera cut or `Game.relocate` fills the new view at once, with queues at red lights
-  and buses standing at their stops. Big roads get more of it (per-class spawn chance); expressways flow in platoons.
+  behind a building (one sight test a tick), out of view on lanes that run into the picture (so the lights in front of
+  the camera keep their queues), or near the camera; cars out of sight whose way doesn't lead into the picture are let
+  go first. A camera cut or `Game.relocate` fills the new view at once, with queues at red lights and buses standing at
+  their stops. Spawns are tried per lane-metre (a road gets traffic by its lanes and length), weighted by class (big
+  roads carry it) and towards the foreground (half the weight 120 m out); expressways flow in platoons.
   Past `farFrom` (110 m on Low, 220 m on High) from the camera and 100 m from the player a car is a **far stand-in**: no
   physics body, drawn as a painted box with a glasshouse and lamps scaled to its type (two instanced draws for all of
   them, sharing the wheels' material); it still drives the lane graph. Buses (kerb lanes) pull up at the StreetProps
@@ -231,10 +233,14 @@ for a while, so allocation *churn* during the load matters as well as what stays
   turn from above); `tests/scratch/overlaps.mjs` classifies every overlapping pair (same lane, merge, roads alongside,
   junction conflict, fresh spawn...) and lists who long-waiting cars wait for;
   `tests/mobile/trafficcpu.mjs` times `Traffic.update` at phone settings.
-- **Boats** (`world/boats.js`): ten river taxis loop the Singapore River (to starboard of its middle, turning at
-  Robertson Quay) and Marina Bay, one more and a DUCKtours amphibious bus circle an inner bay loop, ships lie at anchor
-  in the strait. Loops are Catmull-Rom through the channel middle with bend speeds; boats keep their distance, stop for
-  the player's craft or a swimmer (and nudge it aside after 5 s), are kinematic bodies, and push an additive wake.
+- **Boats** (`world/boats.js`): 22 river taxis loop the Singapore River (to starboard of its middle, turning at
+  Robertson Quay) and Marina Bay, six more and a DUCKtours amphibious bus circle an inner bay loop, eight lie at the
+  Clarke Quay and Boat Quay steps (berths found along the bank at load, fixed colliders), two dragon-boat crews train
+  inside the inner loop by day, the Spectra show's barge lies off the Event Plaza after dark (lit in the lasers' colours
+  at 20:00 and 21:00: one draw shared with the dragon boats, which are home by then; each comes or goes out of the
+  picture), and ships lie at anchor in the strait. Loops are Catmull-Rom through the channel middle with bend speeds;
+  boats keep their distance, stop for the player's craft or a swimmer (and nudge it aside after 5 s), are kinematic
+  bodies, and push an additive wake.
   `tests/scratch/boatroutes.mjs` checks every loop sample and anchorage against the water mask and sails the fleet.
 - The follow camera uses frame-rate independent smoothing, a softer vertical follow and a fast-but-not-instant pull-in.
   Thin occluders between it and Tommy (trunks, lamp posts, traffic-light poles: `core/occluders.js`, from the tree /
@@ -310,11 +316,15 @@ for a while, so allocation *churn* during the load matters as well as what stays
   tables and umbrellas near food and shopfronts, planters, benches, shared bikes, pushcarts, potted plants by
   five-foot-way piers and wares in front of the shops, condensers on shophouse back walls, stone (xiangqi) tables,
   bicycles and benches in HDB void decks, a playground and fitness corner per estate and now and then a wake's or a
-  wedding's tent, trees in grates (planted for it), benches, planters and shelters on squares of ~400 m² and more. It
-  keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m), trees and landmark
-  clearings. The pieces (`world/streetpieces.js`) are one `BatchedMesh` with the city's structure material, instanced
-  within 150 m of the camera (420 m for playgrounds, tents and hawker stalls): one draw call plus its shadow. Linkways
-  between HDB blocks are chunk `structNear` geometry.
+  wedding's tent. Squares of ~400 m² and more of plaza or forecourt paving get a tree every 13 m (rain tree, angsana or
+  tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
+  planters between, a shelter in the larger ones, bollards along the kerb where they meet a carriageway, and in some of
+  the largest a night market's two rows of stalls (shown 18:30-23:30 by `StreetFurniture`, where the crowd gathers
+  stallholders and shoppers). Estates get mature trees on a jittered ~12 m grid over the greens between the blocks
+  and a covered linkway from each block to its bus stop or the road. It keeps clear of buildings, carriageways and their
+  sidewalk lines (hw + 4 m), footway lines (2.4 m), trees and landmark clearings. The pieces (`world/streetpieces.js`)
+  are one `BatchedMesh` with the city's structure material, instanced within 150 m of the camera (420 m for playgrounds,
+  tents and hawker stalls): one draw call plus its shadow. Linkways are chunk `structNear` geometry.
 - `TreeColliders.trunkNear` also answers for furniture (people walk round it); sturdy pieces get low colliders.
 - Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls under a hipped roof
   (columns round the outline, a ceiling of tube lights, a tiled floor: facade flag 6) with back-to-back rows of stalls,
@@ -333,6 +343,15 @@ for a while, so allocation *churn* during the load matters as well as what stays
   beyond `popDist`, or behind a building by a ray) and recycled as soon as they're out of sight beyond that ring.
   Density per m² of view is the same on every preset (80 people / 75 m on Low, 150 / ~100 m on High); a camera cut
   or `Game.relocate` fills the new view at once. Scenes (`world/scenes.js`) also activate around the camera.
+- District x hour: on top of the hourly curve, 2.5x the people in Chinatown and the quays at night and in Raffles
+  Place / the CBD at lunch (1.5x at the commutes, 1.6x Kampong Glam and Bugis at night), 2x within 120 m of a food
+  centre or an MRT exit at meal times; estates stay calm (`RUSH`, `_boost`).
+- **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, 1.2x as many people again,
+  walking the vetted walkways with no AI (one instanced draw of a ~300-triangle body with the crowd's material and
+  clock: no program of its own, no shadow, marked moving for TAA), placed where the camera sees them (a sight ray each)
+  and let go once out of the picture or hidden (one re-test a frame). A walker coming in past the view radius becomes
+  one of the street crowd (same look, pace and step) if it has room, else turns back; a street walker going out past
+  its keep radius becomes a far one. Walkways are vetted out to that range (nearest first, same budget).
 - `entities/walkways.js`: what's walkable — road sidewalks plus OSM footways / pedestrian streets, each line vetted
   lazily around the viewer (~0.35 ms a frame) with the parts inside buildings, in water or on a carriageway cut
   away (a divided road's sidewalk line runs down the other carriageway). Open paving (ground mask B ≥ 220, off the carriageway) gets
