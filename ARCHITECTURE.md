@@ -21,7 +21,8 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 
 ## Data (public/data)
 - `city.json` — `{meta, buildings[], roads[], graph{nodes,edges}, trees[], rail[], pois[]}`
-  - building: `{id, p:[x0,z0,x1,z1,...] outer ring, ho?:[[...]] holes, h:height, m?:minHeight, s:style, l:levels, c?:wallColor int, rc?:roofColor int, r?:roofShape, rh?:roofHeight, n?:name, pt?:1 if building:part}`
+  - building: `{id, p:[x0,z0,x1,z1,...] outer ring, ho?:[[...]] holes, h:height, m?:minHeight, s:style, l:levels, c?:wallColor int, rc?:roofColor int, r?:roofShape, rh?:roofHeight, n?:name, hn?:HDB block number (OSM addr:housenumber, e.g. "119B"), pt?:1 if building:part}`
+    (a `building:part` takes its outline's HDB / condo class: `tools/build-city.mjs`)
   - style ids: glass 0, office 1, resi 2, hdb 3, shophouse 4, lowrise 5, civic 6, parking 7, canopy 8, industrial 9, station 10
   - road: `{p:[...], c:class(0 motorway..5 residential,7 service,8 pedestrian,9 footway), w:width, lf?, lb? lanes fwd/back, o?:oneway, b?:bridge, y?:[elev per vertex], cv?:covered, n?:name, x?:crossing}`
   - bridge decks (`tools/bridge-decks.mjs`): spans that meet are one structure whatever their OSM `layer`; each wants a
@@ -332,8 +333,18 @@ for a while, so allocation *churn* during the load matters as well as what stays
   fixed tables (some choped with tissue packets), fans and tray returns inside (`worker/hawkerhall.js` lays them out;
   they're street furniture). Each stall's lightbox, photo menus and NEA sticker are near-detail facade quads (style 15)
   sampling the sign atlas's food pool (`gfx/signAtlas.js`), lit while it trades. Long shophouse walls are rows of
-  ~5.5 m units in their own pastels; shophouses let as hotels or offices still trade at street level. A terrace's
-  gable roof is split on the same grid, a roof per unit with a plastered firewall between.
+  ~5.5 m units, each its own shop: its pastel (stepping through a warm/cool cycle, so no two neighbours match), 2-3
+  window bays, arched or square, its own cornice, its board, the trade behind the board (`SIGN_TRADE` picks one of
+  twelve interiors: kopitiam, provision shop, medical hall, salon, bar, textiles...) and its hours; ~8% stand empty
+  behind a roller shutter. Separately mapped units get a palette colour their neighbours don't have. Signboards come
+  from district pools (`SIGN_POOLS`: Clarke Quay / Boat Quay bars and F&B, Chinatown trades, Kampong Glam and Little
+  India, the CBD): the city builder deals each shop wall a run through its pool (`signCode` in the facade record's
+  third float) whose boards clash least with those already dealt within six units, and Clarke Quay's godowns deal
+  theirs round each block. Shophouses let as hotels or offices still trade at street level. A terrace's gable roof is
+  split on the same grid, a roof per unit with a plastered firewall between.
+- HDB blocks: gables (facade flag 5) colour-blocked under an accent band carrying the block's number in fat
+  signwriting (OSM `hn`, else invented); tall blocks have wider bays with a windowless shelter column every third bay;
+  lift motor rooms over the lift cores and the water tank on the middle one (flag 7) crown the roof.
 - Chinatown's lantern strings (`world/streetprops.js`) are strung only where rays from the street find a facade on
   both sides, and never through a street tree's crown. Every building outline (and each landmark footprint) is stamped
   into the builder's occupancy grid before trees are planted, so no crown grows through a roof.
