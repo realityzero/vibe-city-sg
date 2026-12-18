@@ -11,6 +11,7 @@ import { FILTER } from '../physics/physics.js';
 import { clearLine } from '../core/visibility.js';
 import { VEHICLE_SPECS, pickTrafficType, TrafficRenderer } from './vehicles/index.js';
 import { Parking } from '../world/parking.js';
+import { roadSurface } from '../world/roadnet.js';
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _t = new THREE.Vector3(), _k = new THREE.Vector3(), _q = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _sphere = new THREE.Sphere(new THREE.Vector3(), 3), _m4 = new THREE.Matrix4();
@@ -213,7 +214,7 @@ export class Traffic {
   /** a parked car at a Parking spot: no AI, a body only near the player */
   park(spot) {
     const spec = VEHICLE_SPECS[spot.type];
-    _p.set(spot.x, 0, spot.z);
+    _p.set(spot.x, spot.y, spot.z);
     const far = this._isFar(_p, true);
     const car = {
       id: carIds++, type: spot.type, color: spot.color, spec, body: null, collider: null, far, lane: null, s: 0, mode: 'lane', conn: null, cs: 0,
@@ -887,9 +888,11 @@ export class Traffic {
     c.pitchV += (81 * (pitchT - c.pitch) - 9 * c.pitchV) * h; c.pitch += c.pitchV * h;
     // the collider follows in fixedStep(): per physics step along this velocity (a frame with two steps or none would
     // otherwise give the kinematic body 0 / 2x its real speed, and side-swipes would feel random)
+    // tyres on the drawn road (through a junction, on the higher of the two roads' surfaces)
+    const y = _p.y + roadSurface(c.mode === 'lane' ? c.lane.cls : Math.min(c.fromLane.cls, c.conn.lane.cls));
     const kv = c.kv || (c.kv = new THREE.Vector3()), inv = 1 / Math.max(dt, 1e-3);
-    kv.set((cx - c.pos.x) * inv, (_p.y - c.pos.y) * inv, (cz - c.pos.z) * inv); c.kt = 0;
-    c.pos.set(cx, _p.y, cz);
+    kv.set((cx - c.pos.x) * inv, (y - c.pos.y) * inv, (cz - c.pos.z) * inv); c.kt = 0;
+    c.pos.set(cx, y, cz);
     const slope = Math.asin(clamp(_d.y, -0.3, 0.3)), kq = c.kq || (c.kq = new THREE.Quaternion());
     kq.setFromEuler(_e.set(slope, c.yaw, 0, 'YXZ'));
     if (bike) _q.setFromEuler(_e.set(slope, c.yaw, c.roll, 'YXZ')); else _q.copy(kq);

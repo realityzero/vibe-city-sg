@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FILTER, PoseInterp } from '../physics/physics.js';
 import { WATER_LEVEL } from '../core/constants.js';
 import { VEHICLE_SPECS, createVehicleModel } from './vehicles/index.js';
+import { roadSurface } from '../world/roadnet.js';
 
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
@@ -90,6 +91,12 @@ export class Vehicle {
     this.ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     this.thrIn = 0; this.revIn = 0; this.hbIn = 0; this.revHold = 0; this.support = 0; this.yawSign = 1;
     this._f = new THREE.Vector3(); this._r = new THREE.Vector3(); this._u = new THREE.Vector3(); this._w = new THREE.Vector3(); this._a = new THREE.Vector3();
+  }
+
+  /** how far above the physics ground the road under the car is drawn (0 off a ground-level carriageway) */
+  _roadLift() {
+    const p = this.root.position, n = this.game.roadnet?.nearestLane(p.x, p.z, 2.5);
+    return n && n.dist < 1.9 && !n.lane.edge.y ? roadSurface(n.lane.cls) : 0;
   }
 
   get position() { return this.root.position; }
@@ -233,6 +240,11 @@ export class Vehicle {
 
   sync(dt) {
     this.pose.apply(this.root, this.game.physics.alpha);
+    // the physics ground is level at 0 and the city draws its ground-level roads a few centimetres above it (decks are
+    // solid at their drawn height): the body sits on the drawn asphalt, not with its tyres sunk into it
+    if ((this._liftT = (this._liftT || 0) - dt) <= 0) { this._liftT = 0.1; this._liftTo = this._roadLift(); }
+    this._lift = (this._lift ?? this._liftTo) + (this._liftTo - (this._lift ?? this._liftTo)) * Math.min(1, dt * 12);
+    this.root.position.y += this._lift;
     const wheels = this.model.wheels, pivots = this.model.wheelPivots;
     if (wheels) {
       const two = wheels.length === 2;

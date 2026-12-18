@@ -247,7 +247,7 @@ export class TrafficRenderer {
     if (n < L.length / 2) { const idx = []; for (let i = 0; i < L.length; i += 2) idx.push(i); idx.sort((a, b) => L[a] - L[b]); const S = idx.slice(0, n).flatMap(i => [L[i], L[i + 1]]); L.length = 0; L.push(...S); }
     for (let k = 0; k < n; k++) {
       const d = L[k * 2], car = L[k * 2 + 1];
-      _l.makeTranslation(0, 0.13, (car.T.A.headlights?.[0]?.z ?? -2) - 6.5); // roads render ~8 cm above the car origin
+      _l.makeTranslation(0, 0.05, (car.T.A.headlights?.[0]?.z ?? -2) - 6.5); // (cars ride on the drawn road surface)
       _w.multiplyMatrices(car.m, _l);
       this.pools.setMatrixAt(k, _w);
       const f = 1 - THREE.MathUtils.smoothstep(d, 70, 110);
