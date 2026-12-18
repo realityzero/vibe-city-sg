@@ -3,7 +3,7 @@
 // is spoken in and its key (src/audio/vokey.js). Pure data modules are imported and expanded (barks, radio, pitch
 // content for every startup idea); the rest is parsed from source (call arguments, object literals, const tables).
 // kind: story (mission dialogue, Ctx.say — voiced), phone (Ctx.phone calls), bark (pedestrian barks — voiced),
-// bubble (speech-bubble text of game.bark), radio (DJs, idents, VCPR talk — voiced), minigame, claudia, npc, announce,
+// bubble (speech-bubble text of game.bark), street (game.bark calls with a line of their own), radio (DJs, idents, VCPR talk — voiced), minigame, claudia, npc, announce,
 // dynamic (built at runtime from variables: listed with the template, not keyed unless the values are finite).
 // voicedNow: whether the current runtime speaks it (the rest is subtitle/UI text a voice could take over).
 import fs from 'node:fs';
@@ -219,6 +219,45 @@ for (const f of fs.readdirSync(path.join(ROOT, 'src/missions')).filter(f => f.en
 {
   const file = 'src/world/ambient.js', s = rd(file);
   for (const c of calls(s, /subtitle\(/g)) for (const st of strings(s, c.a, c.b).slice(0, 1)) add({ role: 'mrt', kind: 'announce', text: st.value.replace(/^"|"$/g, ''), src: `${file}:${lineOf(s, c.at)}` });
+}
+
+// ---- 9. street lines: game.bark(kind, pos, cd, { text, voice }) with a line of its own (spice, chases, side jobs) ----
+// The bubble shows the line; it's spoken in the caller's voice role, else the first two of the bark kind's roles.
+// text: a literal, a ternary of literals, pick([...]), pick(NAME) / NAME[i] (the nearest const NAME above the call, else
+// the module's),
+// obj.prop (every `prop: '…'` in the file, voiced by the same object's `voice` prop), or a '%s' template filled
+// with the supercar names (a crowd admiring the player's car). Music cues (♪) are sound, not speech.
+{
+  const { BARK_VOICE } = await imp('src/audio/barks.js');
+  const { VEHICLE_SPECS } = await imp('src/entities/vehicles/specs.js');
+  const supercars = Object.values(VEHICLE_SPECS).filter(s => !s.kind && s.maxSpeed >= 66).map(s => s.name);
+  const constBefore = (src, name, at) => { let m, last = null; const re = new RegExp(`const ${name}\\s*=\\s*`, 'g'); while ((m = re.exec(src))) if (!last || m.index < at) last = m; if (!last) return null; const i = last.index + last[0].length; try { return Function(`return (${src.slice(i, matchEnd(src, i))})`)(); } catch { return null; } };
+  const files = d => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(`${d}/${e.name}`) : e.name.endsWith('.js') ? [`${d}/${e.name}`] : []);
+  for (const file of ['src/world', 'src/missions', 'src/entities'].flatMap(files)) {
+    const s = rd(file);
+    for (const c of calls(s, /\bbark(?:\?\.)?\(/g)) {
+      const args = s.slice(c.a, c.b), kind = /^\s*'(\w+)'/.exec(args)?.[1];
+      const tm = /\btext:\s*/.exec(args); if (!kind || !tm) continue;
+      const ti = c.a + tm.index + tm[0].length;
+      let te = ti; for (let depth = 0; te < c.b; te++) { const ch = s[te]; if (ch === '"' || ch === "'" || ch === '`') { te = strAt(s, te).end - 1; continue; } if ('([{'.includes(ch)) depth++; else if (')]}'.includes(ch)) { if (!depth--) break; } else if (ch === ',' && !depth) break; }
+      const expr = s.slice(ti, te).trim(), voice = /\bvoice:\s*'(\w+)'/.exec(args)?.[1];
+      const where = `${file}:${lineOf(s, c.at)}`;
+      let texts = [], voiceOf = () => voice;
+      const named = /^(?:pick\()?([A-Z][A-Z_]+)\b/.exec(expr), prop = /^\w+\.(\w+)$/.exec(expr);
+      if (named) texts = constBefore(s, named[1], c.at) || [];
+      else if (prop) {
+        const vm = /\bvoice:\s*(\w+)\.(\w+)/.exec(args);
+        for (const m of s.matchAll(new RegExp(`\\{[^{}]*\\b${prop[1]}:\\s*'([^']+)'[^{}]*\\}`, 'g'))) { texts.push(m[1]); }
+        if (vm) { const by = new Map([...s.matchAll(new RegExp(`\\{[^{}]*\\b${prop[1]}:\\s*'([^']+)'[^{}]*\\b${vm[2]}:\\s*'(\\w+)'`, 'g'))].map(m => [m[1], m[2]])); voiceOf = t => by.get(t); }
+      } else texts = strings(expr, 0, expr.length).filter(x => !x.dyn && x.value.length > 3 && x.value !== '%s').map(x => x.value);
+      if (/\.replace\('%s'/.test(expr)) texts = texts.flatMap(t => t.includes('%s') ? supercars.map(n => t.replace('%s', n)) : [t]);
+      for (const t of texts) {
+        if (typeof t !== 'string' || /[♪♫]/.test(t)) continue;
+        const v = voiceOf(t);
+        for (const role of v ? [v] : (BARK_VOICE[kind] || ['male', 'female']).slice(0, 2)) add({ role, kind: 'street', voicedNow: true, text: t, src: where });
+      }
+    }
+  }
 }
 
 // ---- write + summary ------------------------------------------------------------------------------------------------

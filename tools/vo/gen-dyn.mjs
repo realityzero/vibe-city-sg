@@ -11,6 +11,10 @@ import { VOICE_CAST } from '../../src/audio/cast.js';
 import { voKey } from '../../src/audio/vokey.js';
 import * as D from '../../src/missions/vodyn.js';
 import { allOrders, nameTerms, englishParts, LINES, reactionLines } from '../../src/ui/minigames/kopi-lingo.js';
+import { chatterClips } from '../../src/entities/chatter.js';
+import { radioClipSet } from '../../src/missions/citytalk.js';
+import { VEHICLE_SPECS } from '../../src/entities/vehicles/specs.js';
+import { DISTRICTS } from '../../src/ui/districts.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const EDGE = process.env.EDGE_TTS || (fs.existsSync(ROOT + 'tools/vo/.venv/bin/edge-tts') ? ROOT + 'tools/vo/.venv/bin/edge-tts' : '/tmp/vc-tts/bin/edge-tts');
@@ -36,6 +40,10 @@ function speakable(t) {
     .replace(/\bWehustle\b/g, 'WeHustle')
     .replace(/(^|\s)-([OC])\b/g, '$1$2').replace(/\b(\w+)\/(\w+)\b/g, '$1 or $2').replace(/\b[A-Z]{4,}\b/g, w => w[0] + w.slice(1).toLowerCase()).replace(/—/g, ', ').replace(/\s+,/g, ',').replace(/\s+/g, ' ').trim();
 }
+
+// on air (police radio, news bulletins): initialisms spelled, round figures said
+const speakAir = t => speakable(t).replace(/\b(TP|ETA|ERP|KPI|LTA|CBD|SPF)\b/g, w => w.split('').join('.') + '.').replace(/\bPIT\b/g, 'pit')
+  .replace(/\b(\d+)K\b/g, '$1 thousand').replace(/\b(\d+)M\b/g, '$1 million').replace(/\.\./g, '.');
 
 // ---- the finite sets
 const L = new Map(); // key -> { key, role, text, speak, kind, kbps }
@@ -86,6 +94,13 @@ for (const [role, t] of [['priya', 'I\'m watching my burn rate.'], ['chad', 'Do 
   ['chad', 'Bro. This is better than Blue Bottle.'], ['ken', 'Tommy, this is the best thing that\'s happened to me all week.'], ['priya', 'Precise. I like precise.'], ['auntiemei', 'Good. Now go back to your startup.'],
   ['priya', 'Retention. Real retention. Good.']]) add('story', role, t, speakable(t.replace(/\bTOMMY\b/g, 'Tommy')), 48);
 
+// SPF control's chase chatter (every road of the lane graph, every vehicle) and City Talk's news bulletins; 24 kbps for
+// the police radio (band-limited to a radio's 300-3400 Hz anyway)
+const districts = [...new Set(DISTRICTS.map(d => d.name))];
+const roads = [...new Set(JSON.parse(fs.readFileSync(ROOT + 'public/data/city.json', 'utf8')).graph.edges.map(e => e.n).filter(Boolean))].sort();
+for (const t of chatterClips(roads, [...new Set(Object.values(VEHICLE_SPECS).map(v => v.name))], districts)) add('police', 'spf', t, speakAir(t), 24);
+for (const t of radioClipSet(districts)) add('citytalk', 'newsdesk', t, speakAir(t), 32);
+
 // lines another generator already voices (story cast / edge manifests) are left to it
 const others = new Set(['manifest.story.json', 'manifest.edge.json'].flatMap(f => fs.existsSync(OUT + f) ? Object.keys(JSON.parse(fs.readFileSync(OUT + f, 'utf8')).lines || {}) : []));
 for (const k of [...L.keys()]) if (others.has(k)) L.delete(k);
@@ -105,7 +120,8 @@ const run = (cmd, args) => new Promise((res, rej) => {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function render(l) {
   const c = VOICE(l.role); if (!c) throw new Error('no voice for ' + l.role);
-  const sig = `${c.voice}|${c.rate}|${c.pitch}|${c.volume}|${l.kbps}|${l.speak}`;
+  const post = VOICE_CAST[l.role]?.post || '';
+  const sig = [c.voice, c.rate, c.pitch, c.volume, l.kbps, ...(post ? [post] : []), l.speak].join('|');
   const file = `${l.key}.mp3`;
   if (!force && man.lines[l.key]?.sig === sig && fs.existsSync(OUT + file)) return 'cached';
   // Edge's output is kept (by voice + text) so re-encoding at another bitrate / loudness doesn't call Edge again
@@ -121,7 +137,9 @@ async function render(l) {
   // kopi clips are joined back to back at runtime: keep only a hair of silence at their ends
   const tail = l.kind === 'kopi' ? 0.03 : 0.12;
   const lufs = l.kind === 'kopi' ? -18 : -16;
-  const af = `silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-48dB:start_silence=${tail},areverse,loudnorm=I=${lufs}:TP=-1.5:LRA=11`;
+  // post 'radio': a two-way radio's band, squashed and a little driven (SPF control)
+  const band = post === 'radio' ? 'highpass=f=320,highpass=f=320,lowpass=f=3300,lowpass=f=3300,acompressor=threshold=0.1:ratio=8:attack=2:release=60:makeup=3,asoftclip=type=atan,' : '';
+  const af = `silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-48dB:start_silence=${tail},areverse,${band}loudnorm=I=${lufs}:TP=-1.5:LRA=11`;
   await run('ffmpeg', ['-y', '-v', 'error', '-i', raw, '-af', af, '-ac', '1', '-ar', '24000', '-b:a', `${l.kbps}k`, OUT + file]);
   const d = parseFloat(await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', OUT + file]));
   man.lines[l.key] = { f: [file], d: [Math.round(d * 1000) / 1000], e: 'edge', voice: c.voice, role: l.role, t: l.text, kind: l.kind === 'story' ? 'story' : 'dyn-' + l.kind, sig };

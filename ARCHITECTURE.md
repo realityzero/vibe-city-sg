@@ -285,8 +285,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   `readRenderTargetPixelsAsync` (no stall) into the card's canvas; the card animates in CSS. ~2 ms main thread and ~90
   draw calls on that one frame at phone settings (`tests/scratch/clipcost.mjs`).
 - The city remembers (`missions/citytalk.js`): big fines, viral clips, Ah Beng races, crashing into the Merlion (or
-  another landmark), river jumps, arrests and the side jobs come back 8-25 s later as a DJ line on the car radio (a
-  subtitle in the station's colour) or a text from a contact — templates per event and district, text only.
+  another landmark), river jumps, arrests and the side jobs come back 8-25 s later as a news bulletin on the car radio
+  (voiced by one newsreader on every station through the radio chain, the music dipped under it; a subtitle in the
+  station's colour) or a text from a contact — templates per event and district. The bulletin is clips played back to
+  back (`playSeq` with `radio`), the district in its own sentence, figures rounded, so the voice-over set is finite.
 - Fine City (`missions/finecity.js`): a fine comes off the cash at once, into debt if need be (`addMoney` pays a debt
   back first; the hospital only takes what there is). Demerit points live on `progress.licence` (saved; the HUD's
   meter under the cash, hidden at 0); at `SUSPEND_AT` (24) the licence is suspended and an enforcement camera within
@@ -306,8 +308,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   across every lane 180-280 m along his road, officers at the kerb, placed out of view; traffic queues at it). One
   line of sight is tested a frame; out of everyone's sight for 4 s (after a 12 s grace on each new star) the search
   starts: the area (`Wanted.area`, 60 + 25 per star m round the last sighting) flashes on the radar, the stars blink,
-  units comb it; out of it for 4 + 2 per star s and the stars clear. SPF control's chatter is a subtitle (road names
-  from the lane graph). `tests/scratch/chase.mjs` drives a chase with Claudia at the wheel.
+  units comb it; out of it for 4 + 2 per star s and the stars clear. SPF control's chatter is voiced and subtitled
+  (`entities/chatter.js`: clips per road of the lane graph, heading, vehicle and district, through a radio band). `tests/scratch/chase.mjs` drives a chase with Claudia at the wheel.
 - Side jobs (`missions/goviral.js`, `getaway.js`) run through the mission framework with `side: true` (replayable,
   counted in `progress.side`, not in the story): Go Viral (1M views in 3 minutes, the REC pill as the objective bar,
   three creators' set pieces) and the Fine City Getaway (Raffles Quay to SGH with zero fines: `FineCity.enforce`, slow

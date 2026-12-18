@@ -120,7 +120,7 @@ export class DragRace {
     const g = this.game;
     if (this.t > 14 || this.redLeft(this.lane) < 3) return this.finish(null); // couldn't get there in time
     if (!this.drv.done || this.beng.speed > 0.5) return;
-    g.bark('admire', this.beng.position, 2, { text: pick(ASK) });
+    g.bark('admire', this.beng.position, 2, { text: pick(ASK), voice: 'ahbeng' });
     this.state = 'ask'; this.t = 0; this.revT = 0;
     g.ui.raceLights({ title: 'Ah Beng wants to race', sub: g.touch?.on ? 'Tap <b>FLASH</b> to take him on' : 'Flash your lights — <b>L</b> — to take him on' });
   }
@@ -135,7 +135,7 @@ export class DragRace {
       return;
     }
     if (this.redLeft(this.lane) < 2.5 || this.car.speed > 2) {
-      g.bark('admire', this.beng.position, 2, { text: 'Chicken lah!' });
+      g.bark('admire', this.beng.position, 2, { text: 'Chicken lah!', voice: 'ahbeng' });
       this.finish(null);
     }
   }
@@ -150,7 +150,7 @@ export class DragRace {
     const g = this.game, left = this.redLeft(this.lane);
     this.revs(dt);
     if (project(this.lane, this.car.position.x, this.car.position.z) > this.lane.s1 + 0.5) {
-      g.bark('admire', this.beng.position, 2, { text: 'Eh, jump start! Cheat lah!' });
+      g.bark('admire', this.beng.position, 2, { text: 'Eh, jump start! Cheat lah!', voice: 'ahbeng' });
       return this.finish(false, 'Jump start');
     }
     const lit = left <= 0 ? 4 : left <= 1 ? 3 : left <= 2 ? 2 : left <= 3 ? 1 : 0;
@@ -186,7 +186,7 @@ export class DragRace {
       g.addMoney(PRIZE);
       g.hype?.bump(0.01, 'Your street race went viral on TikTok');
       g.ui.stunt.show({ title: 'Ah Beng Defeated', lines: [`${LENGTH} m: ${this.t.toFixed(2)} s`], reward: PRIZE });
-      g.bark('admire', this.beng.position, 2, { text: pick(WON) });
+      g.bark('admire', this.beng.position, 2, { text: pick(WON), voice: 'ahbeng' });
       g.ui.raceLights(null);
     } else if (won === false) {
       g.ui.raceLights({ title: why || 'Ah Beng wins', sub: `"${pick(LOST)}"` });

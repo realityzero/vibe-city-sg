@@ -21,15 +21,20 @@ node tools/vo/coverage.mjs         # every line the game can say has a take? (ex
 - **Keys** use the original line text (subtitle markup and punctuation are ignored); what the voice *says* goes through
   `speakable()` in `gen-edge.mjs` (acronyms spelled, money read out, emoji and stage directions dropped, shouted caps
   said as words).
-- **Takes**: street barks get three voices per role (`<key>_a/_b/_c.mp3`), speech-bubble barks two.
+- **Takes**: street barks get three voices per role (`<key>_a/_b/_c.mp3`), speech-bubble barks two, and a `game.bark`
+  call's own line (`street`: Ah Beng, the NS boys, the karung guni, the getai, the creators, the foot chase) one or two
+  in the caller's voice role (else the first two roles of the bark kind).
 - **Post**: silence trimmed, 15 ms fade-in, EBU R128 loudness (-16 LUFS dialogue/radio, -18 NPCs, -19 barks), mono
-  24 kHz mp3 (48 kbps; barks 40, NPC filler 32).
+  24 kHz mp3 (48 kbps; barks 40, NPC filler and street lines 32). A role with `post: 'radio'` in the cast (SPF control)
+  is rendered through a two-way radio's band (300-3400 Hz, compressed, soft-clipped) at 24 kbps.
 - **Cache**: `tools/vo/edge-cache.json` holds a hash of voice+prosody+spoken text per file; re-running only renders
   what changed. The endpoint rate-limits — the generator keeps 3 requests in flight and backs off on errors.
 - **Runtime-built lines** (user counts, deal terms, clock times, spawn counts, place names, kopi orders) are made finite
   in `src/missions/vodyn.js` and `src/ui/minigames/kopi-lingo.js`: the subtitle keeps the exact figure, the voice says
   a finite form (users to the nearest 50, times to the quarter hour, term sheets as amount / pre-money / board clips,
-  kopi orders as one clip per term). A spoken form can be several sentences played back to back (`playSeq`): the
+  kopi orders as one clip per term; SPF control's chase chatter in `src/entities/chatter.js` as clips per road, heading,
+  vehicle and district; City Talk's news bulletins in `src/missions/citytalk.js` with the district in its own sentence
+  and fines and views rounded the way a newsreader says them). A spoken form can be several sentences played back to back (`playSeq`): the
   varying sentence is rendered per value, the fixed ones once. `gen-dyn.mjs` enumerates the same builders (32 kbps;
   Edge's raw output is cached in `/tmp/vc-tts/dyn` so re-encoding doesn't call Edge again).
 - `tools/vo/script.json` also lists `dynamic` templates (the subtitles built from runtime values); `coverage.mjs`

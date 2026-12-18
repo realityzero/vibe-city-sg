@@ -119,7 +119,7 @@ treads water. **WASD** front crawl, **Shift** faster, swim into a low edge (or *
   motorcycles, two the patrol cars, three the Air Wing (searchlight at night) and roadblocks across the road ahead.
   Units drive the road network to you (traffic pulls over for the siren), then PIT your rear quarter or box you in
   when you slow. Break their line of sight and the stars blink while a search area flashes on the radar: get out of
-  it and stay out to lose them. SPF control's radio chatter runs as subtitles. Busted = S$500 fine.
+  it and stay out to lose them. SPF control's radio chatter is voiced (road names and all). Busted = S$500 fine.
 - **Fine City:** speed and red-light cameras, hospital horns and jaywalking cost money (into debt if you're broke)
   and demerit points (the licence meter under your cash). 24 points suspend your licence: every enforcement camera
   that sees you driving then calls the police. AXS kiosks by the MRT exits reinstate it (composition fee and a

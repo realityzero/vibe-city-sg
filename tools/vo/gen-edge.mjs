@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const OUT = path.join(ROOT, 'public/vo'), TMP = '/tmp/vc-tts/work';
 const EDGE = process.env.EDGE_TTS || '/tmp/vc-tts/bin/edge-tts';
 const args = process.argv.slice(2), opt = n => { const i = args.indexOf('--' + n); return i < 0 ? null : args[i + 1] ?? true; };
-const KINDS = (opt('kinds') || 'bark,bubble,radio,minigame,claudia,npc,announce').split(','); // phone calls + mission dialogue: VO-CAST
+const KINDS = (opt('kinds') || 'bark,bubble,street,radio,minigame,claudia,npc,announce').split(','); // phone calls + mission dialogue: VO-CAST
 const LIMIT = +(opt('limit') || Infinity), DRY = !!opt('dry'), CONC = +(opt('conc') || 3);
 fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync(TMP, { recursive: true });
 
@@ -55,15 +55,15 @@ function speakable(t) {
 export { speakable };
 
 // ---- casting --------------------------------------------------------------------------------------------------------
-const TAKES = { bark: 3, bubble: 2 };
+const TAKES = { bark: 3, bubble: 2, street: 2 };
 function voicesFor(l) {
   const c = VOICE_CAST[l.role] || VOICE_CAST.male;
   if (l.kind === 'radio' && l.station && DJ_BY_STATION[l.station]) return [DJ_BY_STATION[l.station]];
   const n = TAKES[l.kind] || 1;
   return [c.edge, ...(c.takes || [])].slice(0, n);
 }
-const BITRATE = { bark: '40k', bubble: '40k', npc: '32k' };
-const LOUD = { bark: -19, bubble: -19, npc: -18 };
+const BITRATE = { bark: '40k', bubble: '40k', street: '32k', npc: '32k' };
+const LOUD = { bark: -19, bubble: -19, street: -19, npc: -18 };
 
 // ---- process helpers -------------------------------------------------------------------------------------------------
 const run = (cmd, a) => new Promise((res, rej) => { const p = spawn(cmd, a, { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; p.stderr.on('data', d => { err += d; }); p.on('close', code => code === 0 ? res() : rej(new Error(`${cmd} ${code}: ${err.slice(-300)}`))); });

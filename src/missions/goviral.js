@@ -3,8 +3,8 @@
 // films counts (near misses, jumps, drifts past people, a supercar parked up among them: world/juice.js), and three
 // content creators wait at set pieces around the bay for the big clips — close shaves on Fullerton Road, a drift
 // through the Collyer Quay junction, the supercar park-up at the Sands drop-off. Clips that keep coming make the
-// algorithm push you (reach ×1.25, ×1.5 … ×2.5 while they come within 20 s of each other). Text only: Chad's texts, the
-// creators' bubbles and their clip cards (world/bystander.js).
+// algorithm push you (reach ×1.25, ×1.5 … ×2.5 while they come within 20 s of each other). Chad texts; the creators
+// cheer in their bubbles (voiced) and post their clip cards (world/bystander.js).
 import { CROWD_ANIM as A } from '../entities/humanoid/index.js';
 import { districtAt } from '../ui/districts.js';
 
@@ -80,7 +80,7 @@ export const GO_VIRAL = {
       pc.done = true; pc.beacon.remove();
       g.audio?.sfx?.('checkpoint');
       g.hype.clip(pc.views * (0.9 + Math.random() * 0.2), { kind: pc.kind, tag: pc.tag, pos: P.position, by: pc.ped || { pos: pc.spot, yaw: 0, hs: 1 }, handle: pc.who });
-      g.bark('admire', pc.ped ? pc.ped.pos : pc.spot, 0, { text: pc.cheer });
+      g.bark('admire', pc.ped ? pc.ped.pos : pc.spot, 0, { text: pc.cheer, voice: pc.variant });
       if (pc.id !== 'park') g.juice.film(P.position, pc.kind, true, true); // (a park-up brings the crowd round by itself)
       const left = pieces.filter(q => !q.done);
       if (left.length) g.ui.help(`<b>${pc.who}</b> posted it. ${left.length} creator${left.length > 1 ? 's' : ''} left on your radar.`, 4000);
