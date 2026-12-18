@@ -1508,8 +1508,9 @@ float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w)
       // pavings, 3 the water's edge; edgeD metres from the edge; edgeW the pixel's half-width across it). Read
       // everywhere, not only where the filtered mask varies across the pixel quad: the GPU's filter weights come in
       // steps, so such a test comes and goes in rings near every class border (a dot lattice over sidewalks and plazas)
+      // (no pitch turf from the filtered mask: its mips put pitch-coloured squares round every lawn edge; pitches
+      // come from the crisp classes up close, and far off a lawn and a pitch are both mown turf)
       vec3 cv = vec3(smoothstep(0.36, 0.42, g + edgeN), 0.0, b > 0.4 && g < 0.55 ? smoothstep(0.44, 0.5, b + edgeN) : 0.0);
-      cv.y = cv.x * (1.0 - smoothstep(0.42, 0.62, g + edgeN));
       float bc = b, edgeK = 0.0, edgeD = 9.0, edgeW = 0.01;
       bool wet = !outside && m.r < 0.627;
       if (!outside) {
@@ -1576,15 +1577,21 @@ float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w)
           bh += (gt.g - 0.5) * 0.008 * gnear;
         }
         grass = mix(grass, grass * vec3(0.8, 1.15, 0.7), smoothstep(0.7, 0.8, vnoise(wp * 0.9 + 5.0)) * 0.5);
-        vec3 pitch = mix(vec3(0.08, 0.2, 0.04), vec3(0.11, 0.26, 0.05), step(0.5, fract(wp.x * 0.1)));
+        // mowing stripes, 5 m bands (box-filtered: an even average once they're sub-pixel), a few percent either way:
+        // always on a pitch (its turf a shade greener than the lawn round it, not a block of brighter tiles), on a lawn
+        // where a slow noise says it was mown that way
+        float stripe = aaPulse(wp.x * 0.1, 0.5);
+        vec3 pitch = grass * vec3(1.02, 1.12, 0.98) * (0.94 + 0.12 * stripe);
         vec3 dirt = mix(vec3(0.17, 0.12, 0.08), vec3(0.12, 0.13, 0.06), n1);
         col = mix(dirt, grass, smoothstep(0.3, 0.6, n1 + 0.25));
         // (woods darker than lawn and a pitch's brighter turf fade across the filtered mask: switching per 2 m texel drew
         // squares wherever a stray pitch or woods texel sits in a lawn)
         vec3 lawn = grass * mix(0.75, 1.0, smoothstep(0.74, 0.97, g + edgeN * 1.5));
+        lawn *= 1.0 + (stripe - 0.5) * 0.1 * smoothstep(0.56, 0.7, vnoise(wp * 0.011 + 17.0));
         col = mix(col, mix(lawn, pitch, cv.y / max(gv, 1e-3)), gv);
         // a verge along a kerb: a dark contact line, then patches of trodden earth for a hand's width
-        if (edgeK < -0.5) col = mix(mix(col, vec3(0.1, 0.075, 0.05) * (0.8 + 0.4 * n1), bandF(edgeD, 0.0, 0.25, edgeW) * smoothstep(0.35, 0.75, vnoise(wp * 2.7)) * 0.5), vec3(0.02, 0.016, 0.012), bandF(edgeD, 0.0, 0.035, edgeW));
+        // (the patches fade out by 40 m: their 2.7/m noise frays the edge into a saw-tooth once it's sub-pixel)
+        if (edgeK < -0.5) col = mix(mix(col, vec3(0.1, 0.075, 0.05) * (0.8 + 0.4 * n1), bandF(edgeD, 0.0, 0.25, edgeW) * smoothstep(0.35, 0.75, vnoise(wp * 2.7)) * 0.5 * (1.0 - smoothstep(25.0, 40.0, camD))), vec3(0.02, 0.016, 0.012), bandF(edgeD, 0.0, 0.035, edgeW));
       }
       // paving channel
       if (pavW > 0.0) {
