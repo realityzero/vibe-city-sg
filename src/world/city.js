@@ -4,6 +4,7 @@ import { createFacadeMaterial, createRoofMaterial, createRoadMaterial, createStr
 import { REFLECT_LAYER } from './water.js';
 import { nextTask } from '../core/nextTask.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from './groundmask.js';
+import { freeNow } from '../gfx/geomrelease.js';
 
 const SHORE_TILE = 32; // texels a side of a tile of the waterline's edge distances kept on the CPU (see waterEdge)
 
@@ -11,9 +12,10 @@ const NOBATCH = typeof location !== 'undefined' && new URLSearchParams(location.
 
 // City geometry lives on the GPU only: nothing reads it on the CPU after upload (line of sight and collisions use
 // the physics world), so every array is dropped once uploaded. Indices are swapped for an empty array of the same
-// type rather than null: BatchedMesh reads index.array.BYTES_PER_ELEMENT every frame.
-function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
-function emptyIndex() { this.array = new this.array.constructor(0); }
+// type rather than null: BatchedMesh reads index.array.BYTES_PER_ELEMENT every frame. The arrays are the city's own
+// (the builder's output, the batches'), so their memory goes at once (freeNow), not at the next collection.
+function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; freeNow(this.array); this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
+function emptyIndex() { freeNow(this.array); this.array = new this.array.constructor(0); }
 function toGeometry(g, freeOnUpload = true) {
   const geo = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
@@ -200,6 +202,9 @@ export class City {
         const bm = this.batches[name];
         chunk.inst[name] = bm.addInstance(bm.addGeometry(geo));
         chunk.vis[name] = true; chunk.tris[name] = c[name].index.length / 3; chunk.sphere[name] = geo.boundingSphere;
+        // (copied into the batch: the chunk's own arrays go now, not with the whole build's at the next collection)
+        for (const a of Object.values(c[name].attributes)) freeNow(a.array);
+        freeNow(c[name].index);
       }
       // street-level detail: ordinary meshes, drawn for nearby chunks only (see update)
       for (const name of ['wallsNear', 'structNear']) {

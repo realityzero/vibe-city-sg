@@ -12,6 +12,7 @@
 // ?keepsrc turns it all off for A/B runs. A texture whose source was released must never be re-uploaded: version
 // bumps after the release are reported in the console.
 import * as THREE from 'three';
+import { freeNow } from './geomrelease.js';
 
 const OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).has('keepsrc');
 let freed = 0, count = 0;
@@ -57,6 +58,7 @@ function release(t) {
     // skeleton bones) and some of ours are rewritten and re-uploaded
     if (!t.userData?.releaseSource) return;
     bytes = d.data.byteLength;
+    freeNow(d.data); // (made for the texture alone: its memory goes now, not at the next collection)
   } else return; // cube faces, arrays of images, unknown: leave alone
   const stub = { width: w, height: h, depth, __released: true };
   for (const s of all.length ? all : [t.source]) s.data = stub;

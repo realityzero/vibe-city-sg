@@ -127,6 +127,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Static textures drop their canvases / bitmaps after upload (`gfx/texrelease.js`); static geometry drops its arrays
   (`gfx/geomrelease.js`) and stores unit normals as normalized `Int8x4` (also the worker's output). Vehicle atlases go
   to the GPU at half size on Low (`setAtlasGpuScale`) — what a ~630 px wide phone render samples anyway.
+- Arrays nothing reads again are freed on the spot with `freeNow` (`ArrayBuffer.transfer(0)`), not left for a garbage
+  collector that runs late while the load is busy: the builder's chunks once copied into the batches, the physics
+  meshes once Rapier has them, the city's attributes and data-texture sources once uploaded.
 - Convolution reverbs exist only while something plays through them (`LazyReverb`): WebKit keeps ~7 MB per second of
   stereo impulse response per `ConvolverNode`, playing or not.
 - Nothing 3D is drawn under the opaque loading screen. The warm-up upload pass keeps the lights in (no 0-light twin of
