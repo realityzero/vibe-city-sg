@@ -1,6 +1,7 @@
-// Pause menu: Map / Brief / Stats / Settings / Controls tabs.
+// Pause menu: Map / Brief / Stats / Secrets / Missions / Settings / Controls tabs.
 import { MapView } from './map.js';
 import { controlsHTML } from './screens.js';
+import { missionSelect } from './missionselect.js';
 import { el, escapeHtml, fmtInt } from './util.js';
 
 export const DEFAULT_SETTINGS = {
@@ -30,7 +31,7 @@ const SCHEMA = [
   { key: 'subtitles', label: 'Subtitles', type: 'toggle' },
 ];
 
-const TABS = [['map', 'Map'], ['brief', 'Brief'], ['stats', 'Stats'], ['secrets', 'Secrets'], ['settings', 'Settings'], ['controls', 'Controls']];
+const TABS = [['map', 'Map'], ['brief', 'Brief'], ['stats', 'Stats'], ['secrets', 'Secrets'], ['missions', 'Missions'], ['settings', 'Settings'], ['controls', 'Controls']];
 
 export class PauseMenu {
   constructor(parent, ui) {
@@ -54,13 +55,14 @@ export class PauseMenu {
     this.isOpen = false;
     window.addEventListener('keydown', e => {
       if (!this.isOpen) return;
+      if (this._last === 'missions' && this.msel?.keys(e)) { e.preventDefault(); e.__uiHandled = true; return; }
       if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); e.__uiHandled = true; this.opts?.onResume ? this.opts.onResume() : this.close(); }
     }, true);
   }
 
   /**
    * @param {{onResume?:Function,onQuit?:Function,settings?:object,onSettingsChange?:Function,stats?:object,
-   *          map?:{x,z,heading,blips,route}, tab?:string, controls?:Array}} opts
+   *          map?:{x,z,heading,blips,route}, tab?:string, controls?:Array, missions?:object}} opts (missions: see ui/missionselect.js)
    */
   open(opts = {}) {
     this.opts = opts;
@@ -78,11 +80,12 @@ export class PauseMenu {
     quick.classList.toggle('vc-hidden', !opts.actions?.length);
     this.root.classList.remove('vc-hidden');
     this.isOpen = true;
-    this._renderBrief(); this._renderStats(); this._renderSecrets(); this._renderSettings();
+    this._renderBrief(); this._renderStats(); this._renderSecrets(); this._renderSettings(); this._renderMissions();
     this.tabsEl.querySelector('[data-tab="secrets"]').classList.toggle('vc-hidden', !opts.secrets);
+    this.tabsEl.querySelector('[data-tab="missions"]').classList.toggle('vc-hidden', !opts.missions);
     this.panes.controls.innerHTML = `<h3>Controls</h3>${controlsHTML(opts.controls || this.ui.controls)}`;
     let t = opts.tab || this._last || 'map';
-    if (t === 'secrets' && !opts.secrets) t = 'map';
+    if (!opts[t] && (t === 'secrets' || t === 'missions')) t = 'map';
     this.tab(t);
   }
   close() {
@@ -125,6 +128,11 @@ export class PauseMenu {
     if (!entries.length) h += '<div class="st"><span>Days in Singapore</span><b>1</b></div>';
     for (const [k, v] of entries) h += `<div class="st"><span>${escapeHtml(k)}</span><b>${typeof v === 'number' ? fmtInt(v) : escapeHtml(v)}</b></div>`;
     this.panes.stats.innerHTML = h + '</div>';
+  }
+  _renderMissions() {
+    this.msel = this.opts.missions && missionSelect(this.opts.missions);
+    this.panes.missions.innerHTML = '<h3>Mission select</h3>';
+    if (this.msel) this.panes.missions.appendChild(this.msel.root);
   }
   _renderSecrets() {
     const list = this.opts.secrets || [];

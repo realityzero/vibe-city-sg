@@ -21,8 +21,27 @@ Production build: `npm run build && npm run preview` (http://127.0.0.1:4173).
 Chrome/Edge/Arc on a recent laptop recommended. Built for Apple M1/M2: it paces itself to a steady 60 fps (also on
 120 Hz ProMotion screens), starts base M1/M2 GPUs at a lower pixel budget and adapts resolution if frames start to slip.
 
-Useful URL flags: `?q=low|medium|high|ultra` · `?skipTitle&newgame` · `?mission=1..8` (jump to a mission) ·
-`?freeroam=8` (all missions done) · `?t=21.5` (time of day) · `?rain=1` · `?stats` (fps / draw calls).
+Useful URL flags: `?q=low|medium|high|ultra` · `?skipTitle&newgame` · `?checkpoint=m4:chase` (start at a mission
+checkpoint, see below) · `?mission=1..8` (a mission's start) · `?freeroam=8` (all missions done) · `?t=21.5` (time of
+day) · `?rain=1` · `?stats` (fps / draw calls).
+
+Mission select: the title screen's **Mission Select** and the pause menu's **Missions** tab start any story mission, a
+checkpoint inside one, a side job or free roam. The story, money and time of day are set as they would be at that
+point. Checkpoint runs don't touch your saved game unless you turn on "Save over my game". By URL:
+
+| Mission | Checkpoints |
+| --- | --- |
+| 1 The Lion City | `m1` cold open · `m1:ken` meet Ken at Lau Pa Sat |
+| 2 Vibe Coding | `m2` WeHustle · `m2:code` the vibe-coding minigame |
+| 3 Chope! | `m3` Clarke Quay · `m3:rush` the lunch rush, in the Stinger |
+| 4 Poached | `m4` Lance calls · `m4:chase` the chase |
+| 5 Demo Day | `m5` WeHustle · `m5:drive` the timed drive, in the Infernus |
+| 6 The Pitch | `m6` Sands Expo · `m6:pitch` the pitch minigame |
+| 7 Street Circuit | `m7` the grid · `m7:lap2` lap 2 |
+| 8 Term Sheet | `m8` the SkyPark · `m8:deal` the term sheet |
+| Side jobs, free roam | `go_viral` · `getaway` · `freeroam` (story complete) · `freeroam:3` (three missions passed) |
+
+Add `&skipTitle` to go straight in without the press-start screen (play-tests).
 
 Regenerate the map from OpenStreetMap: `node tools/fetch-osm.mjs && node tools/build-city.mjs`.
 
