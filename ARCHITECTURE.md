@@ -255,6 +255,27 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - The city remembers (`missions/citytalk.js`): big fines, viral clips, Ah Beng races, crashing into the Merlion (or
   another landmark), river jumps, arrests and the side jobs come back 8-25 s later as a DJ line on the car radio (a
   subtitle in the station's colour) or a text from a contact — templates per event and district, text only.
+- Fine City (`missions/finecity.js`): a fine comes off the cash at once, into debt if need be (`addMoney` pays a debt
+  back first; the hospital only takes what there is). Demerit points live on `progress.licence` (saved; the HUD's
+  meter under the cash, hidden at 0); at `SUSPEND_AT` (24) the licence is suspended and an enforcement camera within
+  32 m of the player at the wheel gives a wanted star. Story missions and the autopilot never fine (`free()`); the cold
+  open's speed trap is a warning letter; under `enforce` (the Getaway) the points are the job's business. AXS kiosks
+  (`missions/axs.js`, one by an MRT entrance every 650 m, merged static, a collider each, Services lists and updates
+  them) open on walking up to the screen: a Corrective Work Order writes off debt (3 h skip), reinstatement costs the
+  composition and two Basic Theory Test questions. `tests/scratch/finecity.mjs` plays debt → suspension → star →
+  kiosk.
+- Police (`entities/wanted.js`): stars bring units (`FORCE`: Traffic Police motorcycles `bike_police` at one star,
+  patrol cars from two, at most 4 on a phone, 6 elsewhere), spawned out of view 110-260 m off on a lane heading his
+  way. Beyond 45 m (or out of sight) a unit drives an A* lane-graph route to where he is going (lanes and junction
+  connectors, replanned every ~2 s, one unit a frame) with PathDriver's `follow` gap behind traffic; each unit is a
+  `traffic.obstacles` entry, and `Traffic.yieldTo` moves the car ahead over a lane for the siren. Close and in sight
+  it steers straight at him: a PIT (line up on his rear quarter, turn in) when alongside at speed, a box-in (front,
+  back, sides) once he slows below 4 m/s. At 3+ stars the Air Wing and, every ~24 s, a roadblock (patrol cars angled
+  across every lane 180-280 m along his road, officers at the kerb, placed out of view; traffic queues at it). One
+  line of sight is tested a frame; out of everyone's sight for 4 s (after a 6 s grace on each new star) the search
+  starts: the area (`Wanted.area`, 60 + 25 per star m round the last sighting) flashes on the radar, the stars blink,
+  units comb it; out of it for 4 + 2 per star s and the stars clear. SPF control's chatter is a subtitle (road names
+  from the lane graph). `tests/scratch/chase.mjs` drives a chase with Claudia at the wheel.
 - Side jobs (`missions/goviral.js`, `getaway.js`) run through the mission framework with `side: true` (replayable,
   counted in `progress.side`, not in the story): Go Viral (1M views in 3 minutes, the REC pill as the objective bar,
   three creators' set pieces) and the Fine City Getaway (Raffles Quay to SGH with zero fines: `FineCity.enforce`, slow
@@ -270,6 +291,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   "Save over my game". URLs: `?checkpoint=m4:chase` (also `m4`, `4`, `poached:chase`, `go_viral`, `getaway`,
   `freeroam`, `freeroam:3`); `?mission=N` and `?freeroam=N` are the same thing. Add `skipTitle` to skip the press-start
   gate (automation). `tests/scratch/checkpoints.mjs --url ...` starts every checkpoint on the phone profile.
+- Mission 4's set piece (`story.js` `footChase`): rammed off the road, the scout bails out with the laptop and runs
+  along the pavements (the walkway graph, always the way on that leads furthest from Tommy, straight across at street
+  crossings while traffic waits), knocking walkers aside; a marker rides over him. Caught within 1.7 m on foot (3.2 m
+  by car), he goes down and drops the laptop; past 90 m he's gone. `?checkpoint=m4:foot` starts it.
 - New game: mission 1 opens cold (`missions/coldopen.js`): sunset on the Esplanade Drive bridge, a tracking shot of the
   Infernus, a radio ident and the title card, then the camera blends into the chase view and the car cruises on until
   the player touches the controls. Time holds at sunset until Ken: once the sun stops casting shadows every lit
@@ -368,10 +393,20 @@ for a while, so allocation *churn* during the load matters as well as what stays
   stunts and hits get filmed — event `'filmed' { count, pos, kind }` for anything that wants "filmed by N people".
 - `world/streetlife.js`: the director stages one small scene every 20-40 s in view 25-60 m ahead (otters on a
   promenade, junglefowl crossing — traffic waits —, a jaywalking delivery rider, two uncles arguing with onlookers
-  filming, NS boys booked out at an MRT exit), recruiting people already there; critters are two instanced draws per
-  species, only while out. The 4 pm storm (`Weather.downpour`, most afternoons 15:30-16:30) takes over: people with no
+  filming, NS boys booked out at an MRT exit, an e-scooter rider weaving down the pavement — walkers jump aside —, the
+  karung guni uncle pushing his cart and sounding his horn), recruiting people already there or bringing newcomers in
+  from out of sight; critters, scooters and carts are instanced (`Prop`: one draw each, only while out). The 4 pm
+  storm (`Weather.downpour`, most afternoons 15:30-16:30) takes over: people with no
   umbrella to open run for cover (a sight-only ceiling above, else the wall), a kerb floods (one alpha-mapped sheet)
   and splashes whoever stands by it when the player drives through. `tests/scratch/spicelife.mjs` frames all of it.
+- `world/spice.js` (owned by Scenes): "no durians" signs at every MRT entrance (merged static, lit at night); the
+  Hungry Ghost getai, nightly from 19:30 at the nearest HDB estate (void-deck tables, playgrounds) with a clear 14 m
+  square — one assembly moved there while nobody sees it: stage, lit backdrop, two blinking bulb sets, stools with the
+  front row empty, posed audience, a singer, joss paper burning in two bins from the FX pools; NDP rehearsal Saturdays
+  (`day % 7 === 0`, counting midnights) from 18:45 on its own clock: a Chinook flying a cloth-simulated state flag
+  across the bay, six Red Lions (crowd people under instanced canopies, smoke trails) onto the Padang, fireworks.
+  Everything shares the crowd props' vertex-colour material or the signs' map + emissiveMap program.
+  `tests/scratch/spicefest.mjs` frames each of them.
 - Seating (`world/scenes.js`): posed members of the crowd at the builder's tables around the camera (diners at hawker
   centres and kopitiams by the hour, uncles over the void-deck xiangqi boards, wakes and weddings), the hawker behind
   each trading stall and a queue at each centre's famous one; within a budget (70 people on the phone), filled out of
@@ -422,7 +457,8 @@ src/ui/                     HUD, radar, map, menus, dialogue, phone, stunt/taxi/
 src/ui/minigames/           vibe-coding IDE, pitch, negotiation, kopi, chope rampage, Singlish quiz
 src/missions/               mission framework (manager.js), story (8 missions), side activities, taxi, stunts,
                             cheats, services (respray/save/food/Claudia texts), claudia.js ("/" prompt),
-                            firstdrive.js (mission 1's staged beats), finecity.js (cameras + fines), dragrace.js
+                            firstdrive.js (mission 1's staged beats), finecity.js (cameras, fines, the licence),
+                            axs.js (AXS kiosks), dragrace.js
                             (Ah Beng at night red lights), side jobs goviral.js / getaway.js, citytalk.js (the radio
                             and texts mention what you did), checkpoints.js (start at any mission / phase)
 tools/vo/                   offline voice-over pipeline (Edge neural TTS -> public/vo), coverage check
