@@ -1204,15 +1204,17 @@ export function createRoadMaterial() {
         float far2 = 1.0 - smoothstep(70.0, 160.0, camD);
         float bd = abs(fract(laneF + 0.5) - 0.5) * 3.3;
         float jw = bd - 0.16 - (vnoise(vec2(along * 0.18, laneI)) - 0.5) * 0.1;
-        float seal = (1.0 - smoothstep(0.018, 0.03 + fwidth(jw), abs(jw))) * step(0.58, vnoise(vec2(along * 0.035, laneI + 7.0))) * smoothstep(0.25, 0.6, age);
+        float seal = aaLine(jw, 0.024) * step(0.58, vnoise(vec2(along * 0.035, laneI + 7.0))) * smoothstep(0.25, 0.6, age);
         float tcell = floor(along / 9.0), htc = hash12(vec2(tcell, w + laneI * 0.1));
         float ta = along - tcell * 9.0 - 4.5 - (vnoise(vec2(s * 0.9, tcell)) - 0.5) * 0.7;
-        float trans = (1.0 - smoothstep(0.012, 0.022 + fwidth(ta), abs(ta))) * step(0.8, htc) * step(abs(s + (fract(htc * 7.3) - 0.5) * hw), hw * 0.45) * smoothstep(0.35, 0.7, age);
+        float trans = aaLine(ta, 0.017) * step(0.8, htc) * step(abs(s + (fract(htc * 7.3) - 0.5) * hw), hw * 0.45) * smoothstep(0.35, 0.7, age);
         float hc = abs(vnoise(wp * 1.6) - 0.5);
         float hair = (1.0 - smoothstep(0.0, fwidth(hc) * 1.3, hc)) * (1.0 - smoothstep(0.5, 1.4, edge)) * smoothstep(0.5, 0.8, vnoise(wp * 0.12 + 3.0)) * smoothstep(0.3, 0.7, age);
+        // (bitumen a shade under the darkest asphalt and barely glossier: a black, glossy line took the sky's blue at a
+        // glance down the road — a blue squiggle painted on the expressway)
         float sealed = max(seal, trans) * far2;
-        albedo = mix(albedo, vec3(0.018, 0.018, 0.02), sealed * 0.85);
-        rgh -= sealed * 0.45; bh += sealed * 0.0015;
+        albedo = mix(albedo, vec3(0.028, 0.028, 0.03), sealed * 0.85);
+        rgh -= sealed * 0.08; bh += sealed * 0.0015;
         albedo *= 1.0 - 0.45 * hair * far2;
         // lane-wide reinstatement patches: fresh black asphalt, or an older patch a shade off the road round it (its
         // grain kept), cut a little out of true and edged with a glossy band of tar sealant
@@ -1226,7 +1228,7 @@ export function createRoadMaterial() {
           float seam = inP * (1.0 - aaBand(pa, a0 + 0.06, a1 - 0.06) * aaBand(pl, l0 + 0.018, l1 - 0.018));
           vec3 pcol = fract(hp * 3.3) > 0.45 ? vec3(0.03, 0.03, 0.033) * (0.9 + 0.2 * n2) : albedo * vec3(0.84, 0.85, 0.88);
           albedo = mix(albedo, pcol, inP * 0.92);
-          albedo = mix(albedo, vec3(0.012), seam * 0.75); rgh -= seam * 0.3;
+          albedo = mix(albedo, vec3(0.022), seam * 0.75); rgh -= seam * 0.1;
           bh += inP * 0.003;
         }
         // long utility-trench reinstatement
