@@ -28,7 +28,7 @@ const VIEWS = [
   ['car-rear', 'vehicle', [3.0, 1.6, 5.5]],
 ];
 
-async function render(url, extra) {
+async function render(url, extra, tag) {
   const h = await launch(engine, { exclusive: false, device: { viewport: { width: +W, height: +H }, deviceScaleFactor: +(DPR || 1), isMobile: !!DPR && +DPR > 1, hasTouch: !!DPR && +DPR > 1 } });
   if (process.argv.includes('--trees')) await h.page.addInitScript(() => { window.__keepTrees = 1; });
   await h.page.addInitScript(() => {
@@ -63,7 +63,7 @@ async function render(url, extra) {
       } else g.cameraRig.override = { position: new V(...p), lookAt: new V(...l), snap: true, fov: 62 };
     }, [p, l]);
     await h.page.waitForTimeout(2200);
-    const f = `${OUT}/${name}-${extra || 'base'}${url === URL_B && URL_B !== URL_A ? '-b' : ''}.png`;
+    const f = `${OUT}/${name}-${extra || 'base'}${tag}.png`; // (B always tagged: the same build and variant twice is a control)
     await h.page.locator('#game').screenshot({ path: f });
     shots.push(f);
   }
@@ -72,7 +72,7 @@ async function render(url, extra) {
   return shots;
 }
 
-const sa = await render(URL_A, A), sb = await render(URL_B, B);
+const sa = await render(URL_A, A, ''), sb = await render(URL_B, B, '-b');
 // diff in a browser page (no image libraries needed)
 const h = await launch('chromium', { exclusive: false, device: { viewport: { width: 400, height: 300 } } });
 let worst = Infinity;
