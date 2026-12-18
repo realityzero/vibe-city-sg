@@ -159,7 +159,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   view converges to the canvas resolution's detail; in motion, for moving things and where there is no history the
   weights widen to the rendered pixel (an anti-aliased spatial upscale). The canvas gets the history sharpened (FSR 1
   RCAS), never fed back.
-  Bloom and tone mapping see the jittered frame. Cars and people have no motion vectors: their materials write a stencil mark (`markMoving`:
+  Bloom and tone mapping see the jittered frame. The facade shader filters window grids, signboards and block numbers
+  for the canvas pixel, not the rendered one (`U.pixelFoot`: `PIXEL_FOOT` in the AA helpers of `gfx/shaderlib.js`,
+  the sign atlas gradients): the upscaler gathers the jittered samples into it. Cars and people have no motion vectors: their materials write a stencil mark (`markMoving`:
   vehicles/material.js, humanoid.js, crowd.js, boats.js; render state, no new program), turned into a mark texture
   each frame — moving things take the frame's own upscale plus half of last frame's same pixel, and only if a moving
   thing was there; the static world refuses history where one stood (the history's alpha remembers), so nothing

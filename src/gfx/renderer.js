@@ -320,6 +320,8 @@ export class Renderer {
       this.bloom.intensity = (this._bloomI ?? 1) * THREE.MathUtils.lerp(0.2, 0.52, n);
       this.bloom.luminanceMaterial.uniforms.bloomMax.value = THREE.MathUtils.lerp(1e4, 8, n);
     }
+    // procedural detail is filtered for the displayed pixel: under temporal upscaling, a fraction of a rendered one
+    U.pixelFoot.value = this.taa?.enabled && this.taa.temporal ? this.width / this.canvas.width : 1;
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
 }

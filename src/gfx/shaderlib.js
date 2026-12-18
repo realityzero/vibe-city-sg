@@ -17,14 +17,19 @@ float fbm5(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += 
 // aaPulse: share of the pixel footprint covered by the stripes [k, k + w) of period 1 along x, box-filtered — crisp up
 // close, their average where they get thinner than a pixel, so slats, louvres, mullions and grilles never alias into
 // moiré. aaBox: the window [lo, hi] of every unit cell in cell space p, filtered the same way along each axis.
+// PIXEL_FOOT: the footprint in rendered pixels; a shader that defines it as U.pixelFoot filters for the displayed pixel
+// (under temporal upscaling a fraction of a rendered one: the upscaler gathers the jittered samples into it).
 export const AA = /* glsl */`
+#ifndef PIXEL_FOOT
+#define PIXEL_FOOT 1.0
+#endif
 float aaPulse(float x, float w) {
-  float f = max(fwidth(x), 1e-4);
+  float f = max(fwidth(x) * PIXEL_FOOT, 1e-4);
   vec2 e = vec2(x - 0.5 * f, x + 0.5 * f);
   vec2 I = floor(e) * w + min(fract(e), w);
   return (I.y - I.x) / f;
 }
 float aaBox(vec2 cellP, vec2 lo, vec2 hi) { return aaPulse(cellP.x - lo.x, max(hi.x - lo.x, 0.0)) * aaPulse(cellP.y - lo.y, max(hi.y - lo.y, 0.0)); }
-float aaStep(float edge, float x) { float w = max(fwidth(x), 1e-4) * 0.75; return smoothstep(edge - w, edge + w, x); }
-float aaBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-4) * 0.75; return smoothstep(lo - w, lo + w, x) * (1.0 - smoothstep(hi - w, hi + w, x)); }
+float aaStep(float edge, float x) { float w = max(fwidth(x) * PIXEL_FOOT, 1e-4) * 0.75; return smoothstep(edge - w, edge + w, x); }
+float aaBand(float x, float lo, float hi) { float w = max(fwidth(x) * PIXEL_FOOT, 1e-4) * 0.75; return smoothstep(lo - w, lo + w, x) * (1.0 - smoothstep(hi - w, hi + w, x)); }
 `;
