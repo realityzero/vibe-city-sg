@@ -1,9 +1,9 @@
 // GPU-process allocators (IOAccelerator, IOSurface, owned unmapped) over a cold start (WebKit, iPhone 12 profile, the
 // low-memory signal every second as iphone.mjs --pressure) beside what the page does: internal resolution, WebGL
 // buffer / texture / renderbuffer bytes, canvas size, game state.
-//   node tests/scratch/gputrace.mjs <url> [seconds after worldReady] [--nopressure | --cycle] [--nobasedraw] [--finish]
-// --cycle sends the signal's end too; --nobasedraw never draws the radar's whole-city base map into another canvas;
-// --finish waits for the GPU after every large buffer upload.
+//   node tests/scratch/gputrace.mjs <url> [seconds after worldReady] [--nopressure | --cycle] [--nobasedraw | --cpubase] [--finish]
+// --cycle sends the signal's end too; --nobasedraw never draws the radar's whole-city base map into another canvas,
+// --cpubase paints it in page memory (willReadFrequently); --finish waits for the GPU after every large buffer upload.
 import { launch, pagePids, footprint, GPU_ACCOUNTING } from '../mobile/lib.mjs';
 import { execFile } from 'child_process';
 const url = process.argv[2], AFTER = +(process.argv[3] || 30);
@@ -12,6 +12,10 @@ await h.page.addInitScript(GPU_ACCOUNTING);
 if (process.argv.includes('--nobasedraw')) await h.page.addInitScript(() => {
   const P = CanvasRenderingContext2D.prototype, o = P.drawImage;
   P.drawImage = function (src, ...a) { if (src?.width > 2048) return; return o.call(this, src, ...a); };
+});
+if (process.argv.includes('--cpubase')) await h.page.addInitScript(() => {
+  const o = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (t, opts) { return o.call(this, t, t === '2d' && this.width > 2048 ? { ...opts, willReadFrequently: true } : opts); };
 });
 if (process.argv.includes('--finish')) await h.page.addInitScript(() => {
   const P = WebGL2RenderingContext.prototype;
