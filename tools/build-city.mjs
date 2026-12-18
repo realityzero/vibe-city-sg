@@ -339,6 +339,15 @@ for (const b of order) {
   else if (height <= 17 && area < 700 && lv <= 4 && !kiosk && !['hotel', 'office', 'hospital', 'school'].includes(btype)) style = STYLE.shophouse;
   else if (height <= 20) style = STYLE.lowrise;
   else style = rand() < 0.5 ? STYLE.office : (height > 40 ? STYLE.glass : STYLE.office);
+  // a building:part (Simple 3D Buildings) tags only its shape: what the building is, its outline says. An HDB block or a
+  // condo mapped in parts was drawn as glass or office towers (the tallest condos are glass towers anyway). Applied after
+  // the chain: the seeded draws stay in step.
+  const ot = b.isPart && b.outline ? b.outline.t : null;
+  if (ot && height > 16 && style !== STYLE.hdb && /hdb/i.test(ot.residential || '')) style = STYLE.hdb;
+  else if (ot && height > 18 && height < 100 && (style === STYLE.glass || style === STYLE.office) && ['yes', 'residential', 'apartments'].includes(btype)
+    && ['residential', 'apartments'].includes(ot.building)) style = STYLE.resi;
+  // HDB block number (addr:housenumber, the number painted on its gables), the outline's for a part
+  const hn = style === STYLE.hdb ? t['addr:housenumber'] || ot?.['addr:housenumber'] : null;
 
   const o = {
     id: bid++,
@@ -353,6 +362,7 @@ for (const b of order) {
   if (rcol >= 0) o.rc = rcol;
   if (roofShape) { o.r = roofShape; o.rh = r1(roofH); }
   if (t.name) o.n = t.name;
+  if (hn && /^\d{1,3}[A-Z]?$/.test(hn)) o.hn = hn;
   if (b.isPart) o.pt = 1;
   buildings.push(o);
   // building apron paving in the mask
