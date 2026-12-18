@@ -19,6 +19,17 @@ await page.waitForFunction(() => window.__game?.worldReady && __game.state === '
 const T0 = Date.now(), log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s]`, ...a);
 const shot = async n => { const f = `${OUT}/${SET}-${n}.png`; await page.screenshot({ path: f, timeout: 90000 }).then(() => log('shot', f), e => log('shot failed', f, e.message.split('\n')[0])); };
 await page.evaluate(() => { const g = __game; g.timeScale = 0; window.__p0 = g.R.renderer.info.programs.length; g.ui.hud.setVisible(true); });
+// (which draw compiled a program, if any did: the object chain and the pass)
+await page.evaluate(() => {
+  const r = __game.R.renderer, sm = r.shadowMap, so = sm.render.bind(sm), orig = r.renderBufferDirect.bind(r);
+  let pass = 'main'; window.__who = [];
+  sm.render = (...a) => { pass = 'shadow'; try { return so(...a); } finally { pass = 'main'; } };
+  r.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+    const n = r.info.programs.length, res = orig(camera, scene, geometry, material, object, group);
+    if (r.info.programs.length > n) { const chain = []; for (let o = object; o && chain.length < 4; o = o.parent) chain.push(o.name || o.type); __who.push(`${pass} ${material.type} target=${!!r.getRenderTarget()} ${chain.join(' < ')}`); }
+    return res;
+  };
+});
 const res = {};
 // the player on foot at (x, z) looking towards (tx, tz); the follow camera behind
 const stand = (x, z, tx, tz, t) => page.evaluate(([x, z, tx, tz, t]) => { const g = __game, V = g.player.position.constructor; if (t != null) { g.sky.time = t; g.sky.refreshEnv(); } const yaw = Math.atan2(-(tx - x), -(tz - z)); g.relocate(new V(x, 0, z), yaw); g.cameraRig.yaw = yaw; g.cameraRig.override = null; }, [x, z, tx, tz, t]);
@@ -125,7 +136,7 @@ if (want('ndp')) {
   res.ndp = true;
 }
 const progs = await page.evaluate(() => __game.R.renderer.info.programs.length - window.__p0);
-log(JSON.stringify(res), 'new programs', progs);
+log(JSON.stringify(res), 'new programs', progs, await page.evaluate(() => JSON.stringify(window.__who)));
 const ok = (!want('karungGuni') || res.karungGuni) && (!want('pmd') || res.pmd) && (!want('getai') || res.getai) && (!want('ndp') || res.jumpers > 0) && progs === 0 && !errs.length;
 console.log(ok ? 'PASS' : 'FAIL', 'spicefest', SET, 'errors:', errs.length, errs.slice(0, 5));
 await h.browser.close();
