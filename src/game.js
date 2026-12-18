@@ -306,7 +306,7 @@ export class Game {
     this.landmarks = landmarks;
     await this.mark('landmarks');
     const clearings = (landmarks?.clearings || []).map(({ x, z, r }) => ({ x, z, r })); // (no street furniture on a landmark's plaza)
-    const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], facades: landmarks?.facades, placed: landmarks?.furniture, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
+    const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], crowned: landmarks?.crowned || [], facades: landmarks?.facades, placed: landmarks?.furniture, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
     console.log('city', JSON.stringify(stats));
     await this.mark('city built (worker gone)');
     await physP;
