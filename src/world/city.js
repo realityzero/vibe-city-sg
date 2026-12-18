@@ -98,8 +98,9 @@ export class City {
   }
 
   /** facades: walls a landmark draws with the facade shader ({ geometry, records }, see _facadeRecords); placed: street
-   *  furniture a landmark sets out itself ([kind, x, z, yaw, h], world/worker/streetscape.js) */
-  build({ exclusions = [], clearings = [], paint = [], facades = [], placed = [], onProgress }) {
+   *  furniture a landmark sets out itself ([kind, x, z, yaw, h], world/worker/streetscape.js); crowned: towers a landmark
+   *  tops with its own crown (no procedural one) */
+  build({ exclusions = [], clearings = [], paint = [], crowned = [], facades = [], placed = [], onProgress }) {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL('./worker/cityBuilder.worker.js', import.meta.url), { type: 'module' });
       worker.onmessage = e => {
@@ -119,7 +120,7 @@ export class City {
         }
       };
       worker.onerror = e => reject(e);
-      worker.postMessage({ type: 'build', cityUrl: new URL('/data/city.json', location.href).href, groundUrl: new URL('/data/ground.png', location.href).href, exclusions, clearings, paint, placed, chunkSize: 300, f32normals: new URLSearchParams(location.search).has('f32normals') });
+      worker.postMessage({ type: 'build', cityUrl: new URL('/data/city.json', location.href).href, groundUrl: new URL('/data/ground.png', location.href).href, exclusions, clearings, paint, crowned, placed, chunkSize: 300, f32normals: new URLSearchParams(location.search).has('f32normals') });
     });
   }
 

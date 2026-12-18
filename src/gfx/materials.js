@@ -406,7 +406,16 @@ ${SHOP_UNIT_SETUP}
         bool condo = fStyle > 1.5 && fStyle < 2.5 && !ground;
         bool balc = condo && fract(fSeed * 5.1) < 0.8 && mod(cid.x + floor(fract(fSeed * 3.3) * 4.0), 3.0 + step(0.5, fract(fSeed * 13.1))) < 1.0 + step(0.45, fract(fSeed * 7.7));
         if (balc) { lo = vec2(0.03, 0.07); hi = vec2(0.97, 0.97); }
-        float win = aaBox(cell, lo, hi);
+        // the window grid filtered per axis: each fades to its own average where its period goes sub-pixel, so a curtain
+        // wall's floor bands (glazing between spandrels) outlast its columns by the floor-to-column ratio, 2-3x further
+        // (and floors a little later still: box-filtered bands hold up under the TAA's jitter)
+        vec2 fw = vec2(fwidth(vWall.x) / cw, fwidth(cell.y));   // (cell.x jumps between terrace units)
+        vec2 farA = smoothstep(vec2(0.2, 0.25), vec2(0.6, 0.75), fw);
+        float far = max(farA.x, farA.y);
+        float farLit = smoothstep(0.3, 1.1, max(fw.x, fw.y));
+        vec2 winA = vec2(aaPulse(cell.x - lo.x, hi.x - lo.x), aaPulse(cell.y - lo.y, hi.y - lo.y));
+        vec2 winF = mix(winA, hi - lo, farA);
+        float win = winA.x * winA.y;
         if (cell.y > nFloors - 0.02 || cell.y < 0.0) win = 0.0;
         if (hdbVoid) win *= step(hash12(vec2(cid.x, fSeed * 13.0)), 0.42); // open passages through the void deck
         // arched openings (civic windows, shophouse fronts that face no street)
@@ -417,25 +426,40 @@ ${SHOP_UNIT_SETUP}
           float inArch = 1.0 - smoothstep(r - 0.05, r + 0.05, length(q));
           if (cf.y > archY) win *= inArch;
         }
-        vec2 fw = vec2(fwidth(vWall.x) / cw, fwidth(cell.y));   // (cell.x jumps between terrace units)
-        float far = smoothstep(0.2, 0.6, max(fw.x, fw.y));
-        float farLit = smoothstep(0.3, 1.1, max(fw.x, fw.y));
-        float cover = (hi.x - lo.x) * (hi.y - lo.y);
-        win = mix(win, cover * step(cell.y, nFloors) * step(0.0, cell.y), far);
+        win = mix(win, winF.x * winF.y * step(cell.y, nFloors) * step(0.0, cell.y), far);
 
         float h = hash13(vec3(cid, fSeed * 97.0 + wallId));
         float h2 = hash13(vec3(cid.yx + 17.0, fSeed * 31.0 + wallId * 3.0));
         bool resi = fStyle > 1.5 && fStyle < 4.5;
+        bool homes = resi || ground;   // lit window by window
         float litFrac = resi ? uResiLit : uOfficeLit;
         // occupancy differs per building: one tower still glowing at 23:00, its neighbour nearly dark
         litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.3, 1.75, fract(fSeed * 41.3))), 0.0, 1.0);
         if (ground) litFrac = max(litFrac, 0.6 * uNight);
-        // offices light whole open-plan floor zones (a few stray desks on dark floors); homes window by window
-        float zone = floor(cid.x / 5.0);
-        float hf = hash12(vec2(cid.y * 1.37 + zone * 17.3, fSeed * 61.0 + wallId));
-        bool floorOn = hf < litFrac * 1.08;
-        // (stray desks on dark floors only after dusk: lit against a sunlit tower they read as specks of noise)
-        bool lit = resi || ground ? h2 < litFrac : (floorOn ? h2 < 0.9 : h2 < 0.04 * uNight);
+        // Lit windows come in levels of detail, each the mean of the one below, so a far skyline reads as some floors lit
+        // and never as confetti: the window; its floor's tenancy; a block of 6 floors; the building. A block's share
+        // varies about the building's (homes' less: they don't light by the floor)
+        float blkLit = 0.0, span = 0.0;
+        bool spanOn = false, lit = false;
+        if (litFrac > 0.0) {   // (nothing lit by day: skipped)
+          float blkF = mod(cid.y, 6.0), blkY = cid.y - blkF;
+          vec2 hB = hash22(vec2(blkY * 0.37, fSeed * 59.0));   // (the block's share; the order of its floors)
+          blkLit = clamp(litFrac * mix(homes ? 0.75 : 0.35, homes ? 1.25 : 1.65, hB.x), 0.0, 1.0);
+          // offices light a tenant's whole floor or its span of 6-12 bays, in cool white; a block's lit floors run together
+          // (a firm on consecutive floors, lit all round the tower): each floor's rank in the block is a rotation of
+          // 0..5, and a span is lit with a chance that ramps down over two ranks from the block's share (mean = that share)
+          if (!homes) {
+            vec2 hS = hash22(vec2(cid.y * 1.37, fSeed * 61.0 + wallId));   // (the floor's span width and offset)
+            float spanW = 6.0 + floor(hS.x * 7.0);
+            span = floor((cid.x + spanW * hS.y) / spanW);
+            float rank = mod(blkF * (hB.y < 0.5 ? 1.0 : 5.0) + floor(fract(hB.y * 7.0) * 6.0), 6.0);
+            spanOn = rank + 2.0 * hash12(vec2(span * 7.7 + cid.y * 1.31, fSeed * 17.0 + wallId)) < blkLit * 6.0 + 0.5 * min(blkLit * 6.0, 1.0);
+          }
+          // (stray desks on dark floors only after dusk: lit against a sunlit tower they read as specks of noise)
+          if (!homes) lit = spanOn ? h2 < 0.96 : h2 < 0.04 * uNight;
+          // homes: a flat's 2-3 bays light together, a room or two of it dark (not window-by-window confetti)
+          else lit = h2 < 0.85 && hash12(vec2(floor(cid.x / (2.0 + step(0.5, fract(fSeed * 31.0)))) * 5.3 + cid.y * 1.7, fSeed * 29.0 + wallId)) < blkLit * 1.18;
+        }
 
         // ---- non-window wall details per style
         if (fStyle < 0.5) {
@@ -495,9 +519,14 @@ ${SHOP_UNIT_SETUP}
             back = mix(back, vec3(0.28, 0.17, 0.1), door);
             back = mix(back, vec3(0.12), gate * 0.6);
             albedo = mix(albedo, back * (0.6 + 0.4 * smoothstep(0.97, 0.6, cf.y)), corr);
+            // the corridor's tube lights burn all night on every storey: up close a tube over each flat's door and its
+            // light on the doors and the ceiling; far off, one fluorescent strip a storey (the corridor's share of the
+            // pixel, box-filtered on the continuous storey coordinate: never moire, never gone)
             vec2 lq = vec2((cf.x - 0.62) * cw, (cf.y - 0.93) * fh);
-            fEmis += vec3(0.85, 0.95, 1.0) * (1.0 - smoothstep(0.25, 0.32, abs(lq.x))) * (1.0 - smoothstep(0.03, 0.05, abs(lq.y))) * (0.2 + uNight * 3.0) * corr * (1.0 - far);
-            fEmis += vec3(0.6, 0.65, 0.7) * uNight * 0.08 * corr;
+            float tube = (1.0 - smoothstep(0.25, 0.32, abs(lq.x))) * (1.0 - smoothstep(0.03, 0.05, abs(lq.y)));
+            vec3 corrE = (tube * (0.2 + uNight * 3.0) + back * (0.15 + 0.6 * smoothstep(0.5, 0.95, cf.y)) * uNight) * corr;
+            float strip = aaPulse(cell.y - 0.42, 0.55) * step(1.0, cell.y) * step(cell.y, nFloors);
+            fEmis += vec3(0.85, 0.95, 1.0) * mix(corrE, vec3(0.14 * uNight * strip), far);
           } else {
             // AC ledges / planter bands at every floor, stair core with breeze blocks
             albedo = mix(albedo, pastel, tone);
@@ -587,6 +616,9 @@ ${SHOP_UNIT_SETUP}
             vec3 Tw = vec3(-N.z, 0.0, N.x);
             vec2 tl = (vec2(hash12(cid + fSeed * 11.0), hash12(cid.yx + fSeed * 23.0)) - 0.5) * 0.012;
             fNTilt = (viewMatrix * vec4(Tw * tl.x + vec3(0.0, tl.y, 0.0), 0.0)).xyz * (1.0 - far);
+            // far off, the panels' tilts and the mullions' shadow lines are sub-pixel and a curtain wall is one smooth sheet
+            // of glass: it mirrors the sky a little more, so it still reads as glass, not as a grey slab
+            fSpecOcc = mix(1.0, 1.0 + 0.6 * far, win);
           } else if (fStyle > 9.5) {
             gAlb = vec3(0.05, 0.07, 0.08); gMetal = 0.3; gRough = 0.08; transmit = 0.8;
           } else {
@@ -598,16 +630,29 @@ ${SHOP_UNIT_SETUP}
             win *= 1.0 - aaPulse(vWall.x / 1.6 + 0.03, 0.06);
           }
           // ---- interior (lit room, interior mapping when close)
-          vec3 roomBase = mix(vec3(0.55, 0.5, 0.42), vec3(0.75, 0.75, 0.78), h);
+          // (an office floor is one open plan under one ceiling grid: its windows differ far less than a home's rooms)
+          float hv = resi ? h : 0.4 + 0.2 * h;
+          vec3 roomBase = mix(vec3(0.55, 0.5, 0.42), vec3(0.75, 0.75, 0.78), hv);
           if (resi) roomBase = mix(vec3(0.62, 0.5, 0.38), vec3(0.7, 0.66, 0.6), h);
-          // colour temperature: offices mix cool 4000-5000K and warm 3000K floors; HDB homes half cool fluorescent
-          float warmF = hash12(vec2(cid.y + zone * 3.1, fSeed * 13.0 + 5.0));
-          vec3 lampCol = resi ? (hdb && h > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
-                              : (warmF < 0.25 + 0.25 * fract(fSeed * 3.3) ? vec3(1.0, 0.78, 0.52) : mix(vec3(0.74, 0.85, 1.0), vec3(0.88, 0.94, 1.0), warmF));
-          // per-window on/off up close; fades to the floor/zone average where windows are sub-pixel (no sparkle)
-          float floorLit = resi || ground ? step(hash12(vec2(cid.y, fSeed * 61.0 + wallId)), min(1.0, litFrac * 1.15)) * 0.75 + litFrac * 0.25 : (floorOn ? 0.85 : 0.04 * uNight);
-          float litAmt = mix(lit ? 1.0 : 0.0, floorLit, farLit);
-          float lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * h, 0.55, farLit);
+          vec3 lampCol = vec3(1.0);
+          float lampI = 0.0;
+          if (litFrac > 0.0) {   // (no room lamps by day)
+            // colour temperature: offices are mostly cool 4000-5000K LED, the odd tenant warm 3000K; HDB homes half cool
+            // fluorescent. Where windows (homes) or tenancies (offices) blur together, the building's mix: no colour confetti
+            float warmF = hash12(vec2(cid.y + span * 3.1, fSeed * 13.0 + 5.0)), warmS = 0.1 + 0.2 * fract(fSeed * 3.3);
+            lampCol = resi ? (hdb && h > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
+                           : (warmF < warmS ? vec3(1.0, 0.78, 0.52) : mix(vec3(0.74, 0.85, 1.0), vec3(0.88, 0.94, 1.0), warmF));
+            vec3 lampAvg = resi ? mix(vec3(1.0, 0.71, 0.44), vec3(0.8, 0.9, 1.0), hdb ? 0.5 : 0.0) : mix(vec3(0.81, 0.9, 1.0), vec3(1.0, 0.78, 0.52), warmS);
+            // the share lit, level by level: the window up close; its tenancy where columns go sub-pixel (homes: the
+            // block's, once a flat's storey is under ~1.5 px); the block where floors go under ~1.5 px; the building
+            // where blocks do
+            vec2 lod = vec2(smoothstep(0.5, 0.85, max(fw.y, fw.x / 6.0)), smoothstep(3.0, 5.0, fw.y));
+            float homeLod = smoothstep(0.25, 0.75, max(fw.y, fw.x / 2.5));
+            float share = mix(mix(homes ? blkLit : (spanOn ? 1.0 : 0.0), blkLit, lod.x), litFrac, lod.y);
+            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit);
+            lampCol = mix(lampCol, lampAvg, homes ? homeLod : lod.x);
+            lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * hv, 0.55, farLit);
+          }
           float dayI = 0.07 * (1.0 - uNight);
           // open shops are lit day and night
           // lobbies are lit day and night: cool white for offices/hospitals, warm for hotels and condos
@@ -671,7 +716,7 @@ ${SHOP_UNIT_SETUP}
           }
           // blinds / curtains
           float wy = (cf.y - lo.y) / max(hi.y - lo.y, 0.01);
-          float blind = 1.0 - h * (resi ? 0.9 : 0.35);  // offices: roller blinds only part-way down
+          float blind = 1.0 - hv * (resi ? 0.9 : 0.35);  // offices: roller blinds only part-way down
           if (wy > blind && !shopG && !lobby) {
             vec3 bc = resi ? mix(vec3(0.7, 0.55, 0.4), vec3(0.85, 0.82, 0.75), h2) : vec3(0.42, 0.42, 0.4);
             bc *= 0.85 + 0.15 * aaPulse(fy0 * 12.0 + 0.5, 0.5);
@@ -819,9 +864,15 @@ ${SHOP_UNIT_SETUP}
             fRough = 0.45; fMetal = 0.0;
           }
         }
-        // feature lighting at night: a few towers wash their crown, others run coloured LED bands along the slabs
-        float fk = fract(fSeed * 5.3);
-        if (fStyle < 0.5 && fTop > 140.0 && cell.y > nFloors - 1.5 && fk > 0.45 && fk < 0.6) fEmis += mix(vec3(0.5, 0.7, 1.0), vec3(1.0, 0.85, 0.6), fract(fSeed * 9.1)) * uNight * 0.35;
+        // feature lighting at night: a few towers wash their crown with floodlights from its foot, in warm white or a
+        // brand colour (brightest low down and fading up it, the frame lit more than the glass: a lit crown, not a
+        // flat white cap); others run coloured LED bands along the slabs
+        float fk = fract(fSeed * 5.3), crownY = (fTop - vWall.y) / (fh * 2.5);
+        if (fStyle < 1.5 && fTop > 120.0 && crownY < 1.0 && fk > 0.45 && fk < (fTop > 180.0 ? 0.75 : 0.6)) {   // (twice as often on the tallest)
+          float k = fract(fSeed * 9.1);
+          vec3 wash = k < 0.45 ? vec3(1.0, 0.78, 0.52) : k < 0.7 ? vec3(0.55, 0.75, 1.0) : k < 0.85 ? vec3(0.3, 0.9, 0.82) : vec3(1.0, 0.42, 0.68);
+          fEmis += wash * smoothstep(1.0, 0.85, crownY) * (0.1 + 0.9 * crownY * crownY) * (1.0 - 0.6 * win) * uNight * 0.24;
+        }
         if (fStyle < 1.5 && fTop > 110.0 && fk > 0.88 && cell.y > nFloors * 0.7) {
           float k = floor(fract(fSeed * 17.0) * 5.0);
           vec3 led = k < 1.0 ? vec3(0.1, 0.75, 1.0) : k < 2.0 ? vec3(1.0, 0.18, 0.65) : k < 3.0 ? vec3(1.0, 0.7, 0.25) : k < 4.0 ? vec3(0.25, 1.0, 0.5) : vec3(0.55, 0.3, 1.0);

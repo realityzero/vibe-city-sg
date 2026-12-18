@@ -23,7 +23,13 @@ const EXTRA_HEAD = /* glsl */`
 uniform float uNight; uniform float uRain; uniform float uEnv; uniform vec3 uMoonDir; uniform float uTimeS; uniform float uRainbow; uniform float uSkyGain; uniform vec4 uBolt;
 uniform vec3 uFogCol; uniform float uCapture;
 float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// 0 on the ground .. 1 from ~450 m up (a helicopter, an aerial view): the humid haze is then a layer below the camera
+// (the environment and haze captures see the sky from the ground)
+float skyAloft() { return uEnv > 0.5 || uCapture > 0.5 ? 0.0 : smoothstep(30.0, 450.0, cameraPosition.y); }
 `;
+// Preetham's optical air mass, looked up as if the view were a little higher from up there: the path to the horizon
+// runs through less of the haze, so the low sky stays blue instead of milky white
+const AIR_MASS = /* glsl */`float zenithAngle = acos( clamp( direction.y + 0.18 * skyAloft(), 0.0, 1.0 ) );`;
 const EXTRA_TAIL = /* glsl */`
   // ---- night: stars, moon, urban sky glow (orange/purple light pollution)
   {
@@ -45,10 +51,12 @@ const EXTRA_TAIL = /* glsl */`
   }
   // sky radiance relative to the sunlit city (SkySystem.update)
   texColor *= uSkyGain;
+  // (seen from high up, the pale low sky and the horizon's haze band thin out)
+  float aloft = skyAloft();
   // humid tropical air: the dome is a softer, cyan-leaning blue (the pastel postcard sky, not a dry sky's deep blue),
   // and the low sky pales into a turquoise haze toward the horizon all round (sun-side glow is kept)
   {
-    float lowSky = 1.0 - smoothstep(0.0, 0.42, max(direction.y, 0.0)); lowSky *= lowSky;
+    float lowSky = 1.0 - smoothstep(0.0, mix(0.42, 0.16, aloft), max(direction.y, 0.0)); lowSky *= lowSky;
     float awaySun = 1.0 - smoothstep(0.55, 0.95, dot(direction, vSunDirection));
     float k = (1.0 - uNight) * (1.0 - uRain * 0.7);
     float cyan = k * smoothstep(0.12, 0.4, vSunDirection.y);
@@ -96,7 +104,7 @@ const EXTRA_TAIL = /* glsl */`
   // the horizon dissolves into the haze the city is fogged with (uFogCol: this sky's own colour a little higher up,
   // averaged around the horizon), so there is no line where the sea plane or the farthest towers end
   if (uCapture < 0.5 && direction.y < 0.1) {
-    float hb = 1.0 - smoothstep(-0.02, 0.1, direction.y); hb *= hb;
+    float hb = 1.0 - smoothstep(-0.02, mix(0.1, 0.03, aloft), direction.y); hb *= hb;
     texColor = mix(texColor, uFogCol, hb * (1.0 - 0.7 * sunSide));
   }
   // rain: overcast grey
@@ -247,6 +255,7 @@ export class SkySystem {
       let fs = m.fragmentShader;
       const c0 = fs.indexOf('// Clouds'), c1 = fs.indexOf('gl_FragColor = vec4( texColor, 1.0 );');
       if (c0 > 0 && c1 > c0) fs = fs.slice(0, c0) + CLOUDS + '\n' + fs.slice(c1);
+      fs = fs.replace('float zenithAngle = acos( max( 0.0, direction.y ) );', AIR_MASS);
       m.fragmentShader = EXTRA_HEAD + fs.replace('gl_FragColor = vec4( texColor, 1.0 );', EXTRA_TAIL + '\ngl_FragColor = vec4( texColor, 1.0 );');
       m.uniforms.turbidity.value = 3.0; m.uniforms.rayleigh.value = 1.5; m.uniforms.mieCoefficient.value = 0.0042; m.uniforms.mieDirectionalG.value = 0.78;
       m.uniforms.cloudCoverage.value = 0.38; m.uniforms.cloudDensity.value = 0.5; m.uniforms.cloudScale.value = 0.00022; m.uniforms.cloudSpeed.value = 0.00003; m.uniforms.cloudElevation.value = 0.55;

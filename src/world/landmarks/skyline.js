@@ -251,7 +251,9 @@ export function buildSkyline(city, quality) {
   }
 
   // ===================================================== MBFC wave crowns (Tower 1, Tower 2, Marina Bay Residences)
+  const crowned = [];
   for (const id of [156, 157, 158]) if (has(id)) {
+    crowned.push(id);
     const b = byId.get(id); const r = ring(id); const P = pca(r);
     const top = (x, z) => { const u = ((x - P.c[0]) * P.dir[0] + (z - P.c[1]) * P.dir[1]) / (P.len / 2); return b.h + 3 + 12 * smooth(Math.min(1, Math.max(0, (u + 1) / 2))); };
     const rr = signedArea(r) < 0 ? r.slice().reverse() : r;
@@ -294,7 +296,7 @@ export function buildSkyline(city, quality) {
   const extra = [];
   extra.push(CAPITASPRING_SITE, PICKERING_SITE, ...PINNACLE_TOWERS);
   return {
-    group, colliders, reflective: meshes,
+    group, colliders, reflective: meshes, crowned,
     exclusions: [...extra, ...exclusionsForBuildings(exList.filter(Boolean))],
     pois: [
       { id: 'capitaspring', name: 'CapitaSpring', x: 125, y: 0, z: 300 },
