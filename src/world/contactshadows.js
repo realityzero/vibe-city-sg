@@ -19,7 +19,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 export class ContactShadows {
   constructor(game) {
     this.game = game;
-    const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); g.deleteAttribute('normal');
+    const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); // (normals kept: they are in the program's key)
     this.material = new THREE.MeshBasicMaterial({ color: 0x000000, map: poolTexture(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const mesh = this.mesh = new THREE.InstancedMesh(g, this.material, CAP);
     mesh.setColorAt(0, new THREE.Color(1, 1, 1)); // (instance colours: the headlight pools' program, no program of its own)
