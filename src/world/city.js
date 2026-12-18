@@ -1,6 +1,6 @@
 // City: drives the builder worker, owns chunk meshes, ground and water, exposes data for gameplay systems.
 import * as THREE from 'three';
-import { createFacadeMaterial, createRoofMaterial, createRoadMaterial, createStructMaterial, createGroundMaterial, FACADE_REC, FACADE_REC_W } from '../gfx/materials.js';
+import { createFacadeMaterial, createRoofMaterial, createRoadMaterial, createStructMaterial, createGroundMaterial, twinMaterial, FACADE_REC, FACADE_REC_W } from '../gfx/materials.js';
 import { REFLECT_LAYER } from './water.js';
 import { nextTask } from '../core/nextTask.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from './groundmask.js';
@@ -41,6 +41,9 @@ export class City {
     this.mats.wallsRefl = createFacadeMaterial({ reflection: true });
     this.mats.roofsRefl = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0 });
     this.mats.foot.polygonOffsetFactor = -1; this.mats.foot.polygonOffsetUnits = -3;
+    // the facade and structure materials for plain meshes (near detail, landmark walls, lantern wires): the batches keep
+    // their own, so neither switches between the batched and the plain program variant every frame
+    this.mats.wallsPlain = twinMaterial(this.mats.walls); this.mats.structPlain = twinMaterial(this.mats.struct);
     this.chunks = [];
     this.physChunks = [];
     this.occlChunks = []; // camera-only sight blockers (see cityBuilder.worker.js occlTri)
@@ -209,7 +212,7 @@ export class City {
       // street-level detail: ordinary meshes, drawn for nearby chunks only (see update)
       for (const name of ['wallsNear', 'structNear']) {
         if (!c[name]) continue;
-        const mesh = new THREE.Mesh(toGeometry(c[name]), this.mats[name === 'wallsNear' ? 'walls' : 'struct']);
+        const mesh = new THREE.Mesh(toGeometry(c[name]), this.mats[name === 'wallsNear' ? 'wallsPlain' : 'structPlain']);
         mesh.matrixAutoUpdate = false;
         mesh.receiveShadow = true; mesh.castShadow = true;
         mesh.name = `${name}_${c.key}`;

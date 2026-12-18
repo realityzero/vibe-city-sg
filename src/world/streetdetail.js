@@ -349,6 +349,9 @@ export class StreetDetail {
     this.signMat.emissiveMap = this.signTex;
     this.globeMat = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xff9a10, emissiveIntensity: 2, roughness: 0.3 });
     this.lightMat = new THREE.MeshStandardMaterial({ color: 0xeef4ff, emissive: 0xdde8ff, emissiveIntensity: 0, roughness: 0.4 });
+    // the footbridges' own copies: a material drawn both instanced (the near pools) and plain switches program at every
+    // draw that changes between them, and three re-derives the program's parameters each time (~5 MB/s of garbage)
+    this.bridgeMat = this.propMat.clone(); this.bridgeLightMat = this.lightMat.clone();
   }
 
   // ---------------------------------------------------------------- kerbs (+ linkways) in 300 m chunk meshes
@@ -955,12 +958,12 @@ export class StreetDetail {
       const cdesc = R.ColliderDesc.convexHull(new Float32Array(wedge)); if (cdesc) P.world.createCollider(cdesc.setCollisionGroups(FILTER.static).setFriction(0.8));
     }
     const geo = mergeGeometries(parts.map(g => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'color'].includes(k)) n.deleteAttribute(k); return n; }));
-    const mesh = new THREE.Mesh(geo, this.propMat);
+    const mesh = new THREE.Mesh(geo, this.bridgeMat);
     mesh.position.set(c.x, 0, c.z); mesh.rotation.y = yaw; // local z along the road, local x across (mirrored vs at(), the bridge is symmetric)
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'footbridge';
     mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
     this.game.scene.add(mesh);
-    const lg = mergeGeometries(lightParts); const lm = new THREE.Mesh(lg, this.lightMat); lm.position.copy(mesh.position); lm.rotation.copy(mesh.rotation); lm.updateMatrix(); lm.matrixAutoUpdate = false; this.game.scene.add(lm);
+    const lg = mergeGeometries(lightParts); const lm = new THREE.Mesh(lg, this.bridgeLightMat); lm.position.copy(mesh.position); lm.rotation.copy(mesh.rotation); lm.updateMatrix(); lm.matrixAutoUpdate = false; this.game.scene.add(lm);
     // physics: deck, parapets, columns
     const addBox = (cx, cy, cz, hx, hy, hz) => { const [wx, wz] = at(-cx, cz); P.addStatic({ type: 'box', center: [wx, cy, wz], half: [hx, hy, hz], yaw }); };
     addBox(0, deckY + deckT / 2, 0, span / 2, deckT / 2, W / 2);
@@ -983,6 +986,6 @@ export class StreetDetail {
     // Belisha beacons flash (~1 Hz); signs glow faintly in headlights at night; linkway/bridge tubes light up after dusk
     this.globeMat.emissiveIntensity = (Math.sin(U.time.value * Math.PI * 2 * 0.9) > 0 ? 2.6 : 0.25) * (0.5 + night);
     this.nameMat.emissiveIntensity = this.signMat.emissiveIntensity = this.dirMat.emissiveIntensity = 0.04 + night * 0.25;
-    this.lightMat.emissiveIntensity = night > 0.15 ? 2.2 * Math.min(1, night * 1.5) : 0;
+    this.lightMat.emissiveIntensity = this.bridgeLightMat.emissiveIntensity = night > 0.15 ? 2.2 * Math.min(1, night * 1.5) : 0;
   }
 }

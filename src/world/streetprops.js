@@ -155,7 +155,7 @@ export class StreetProps {
       }
       const lg = new THREE.BufferGeometry();
       lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      const ls = new THREE.Mesh(lg, game.city.mats.struct);
+      const ls = new THREE.Mesh(lg, game.city.mats.structPlain);
       ls.receiveShadow = true; ls.name = 'lanternWire';
       scene.add(ls);
       this.lanterns = { im, ls, n: lanterns.length / 3 }; this.meshes.push(im, ls);
