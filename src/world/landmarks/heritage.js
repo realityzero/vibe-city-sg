@@ -228,23 +228,25 @@ function masjidJamae(B, city, P, out) {
   }
   const pc = pca(r), core = rectPoly(pc.c[0], pc.c[1], pc.len * 0.3, pc.wid * 0.3, Math.atan2(-pc.dir[1], pc.dir[0]));
   B.add(P.greenTile, hipRoof(core, H + 0.8, 3.2, 0.3, 1.0));
-  // the gate on South Bridge Road: where the outline comes nearest the road, set back off the kerb
-  let gx = 0, gz = 0, gd = Infinity, road = null;
-  for (const [x, z] of r) { const q = roadNear(city, 'South Bridge Road', x, z); if (q && Math.hypot(q[0] - x, q[1] - z) < gd) { gd = Math.hypot(q[0] - x, q[1] - z); gx = x; gz = z; road = q; } }
+  // the gate on South Bridge Road, between its minarets: OSM's one (else the outline's corner nearest the road) and
+  // its twin 12.5 m along the road, on whichever side no other building stands
+  const part = city.buildings.find(b => b.id === JAMAE_MINARET);
+  let ax = 0, az = 0, gd = Infinity, road = null;
+  if (part) { [ax, az] = areaCentroid(ringOf(part)); road = roadNear(city, 'South Bridge Road', ax, az); gd = road ? Math.hypot(road[0] - ax, road[1] - az) : Infinity; }
+  else for (const [x, z] of r) { const q = roadNear(city, 'South Bridge Road', x, z); if (q && Math.hypot(q[0] - x, q[1] - z) < gd) { gd = Math.hypot(q[0] - x, q[1] - z); ax = x; az = z; road = q; } }
   if (!road) return;
-  const nx = (road[0] - gx) / gd, nz = (road[1] - gz) / gd, tx = road[2], tz = road[3];
-  const cx = gx - nx * 2.5, cz = gz - nz * 2.5, yaw = Math.atan2(tx, tz);
+  const nx = (road[0] - ax) / gd, nz = (road[1] - az) / gd, tx = road[2], tz = road[3];
+  const built = (x, z) => city.buildings.some(b => b.id !== JAMAE && b.id !== JAMAE_MINARET && !b.pt && Math.abs(b.p[0] - x) < 80 && Math.abs(b.p[1] - z) < 80 && pointInRing(x, z, ringOf(b)));
+  const side = built(ax + tx * 12.5, az + tz * 12.5) && !built(ax - tx * 12.5, az - tz * 12.5) ? -1 : 1;
+  const cx = ax + tx * side * 6.25 - nx * 1.5, cz = az + tz * side * 6.25 - nz * 1.5, yaw = Math.atan2(tx, tz);
   const box = (w, h, d, y, col, ox = 0, oz = 0) => { const g = new THREE.BoxGeometry(d, h, w); g.rotateY(yaw); g.translate(cx + tx * ox + nx * oz, y, cz + tz * ox + nz * oz); B.add(col, g); return g; };
   out.colliders.push(trimesh(box(12, 9.6, 5, 4.8, P.white)));
   box(12.2, 0.45, 5.2, 7.6, P.green);
   for (let k = -5; k <= 5; k++) for (const s of [-1, 1]) box(0.55, 0.7, 0.5, 9.95, P.white, k * 1.1, s * 2.25); // (merlons)
   B.add(P.green, arch(cx + nx * 2.5, cz + nz * 2.5, [nx, nz], 2.6, 0, 3.6));
   for (const s of [-1, 1]) B.add(P.green, arch(cx + nx * 2.5 + tx * s * 3.4, cz + nz * 2.5 + tz * s * 3.4, [nx, nz], 1.0, 5.0, 6.6));
-  // the minarets: OSM's one, and its twin across the gate
-  const part = city.buildings.find(b => b.id === JAMAE_MINARET), pm = part ? areaCentroid(ringOf(part)) : null;
-  const side = pm ? Math.sign((pm[0] - cx) * tx + (pm[1] - cz) * tz) || 1 : 1;
-  for (const s of [side, -side]) {
-    const mx = cx + tx * s * 7.4, mz = cz + tz * s * 7.4;
+  for (const s of [-1, 1]) {
+    const mx = cx + tx * s * 6.25 + nx * 1.5, mz = cz + tz * s * 6.25 + nz * 1.5;
     const tiers = [[0, 10.5, 2.15, 2.25], [10.9, 15.4, 1.8, 1.9], [15.75, 19.2, 1.45, 1.55]];
     let top = 0;
     for (const [y0, y1, rt, rb] of tiers) {
@@ -276,18 +278,26 @@ function thianHockKeng(B, city, P, out) {
   let d0 = Infinity, d1 = -Infinity; for (const [x, z] of r) { const d = (x - cx) * dx + (z - cz) * dz; d0 = Math.min(d0, d); d1 = Math.max(d1, d); }
   // the outline's extent across, at depth d (its edges cut by the line)
   const across = d => { let a = Infinity, b = -Infinity; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length], dp = (p[0] - cx) * dx + (p[1] - cz) * dz, dq = (q[0] - cx) * dx + (q[1] - cz) * dz; if ((dp - d) * (dq - d) > 0 || dp === dq) continue; const t = (d - dp) / (dq - dp), x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t, u = (x - cx) * tx + (z - cz) * tz; a = Math.min(a, u); b = Math.max(b, u); } return a < b ? [a, b] : null; };
-  B.add(P.granite, extrudeFootprint(r, 0, 3.6));
-  B.add(P.red, extrudeFootprint(offsetRing(r, 0.05), 3.0, 3.6, { top: false }));
+  // the compound wall round open courtyards: its face, its inner face, its tiled coping
+  const inner = offsetRing(r, -0.5);
+  B.add(P.granite, extrudeFootprint(r, 0, 3.4, { top: false }));
+  B.add(P.granite, flipped(extrudeFootprint(inner, 0, 3.4, { top: false })));
+  B.add(P.roofTile, capGeometry(offsetRing(r, 0.08), 3.4, false, [inner]));
   const D = d1 - d0;
-  const halls = [[d0 + 5.5, 9, 6.0, true], [d0 + D * 0.48, 12, 7.0, false], [d1 - 6.5, 9, 6.0, false]];
+  // the halls, each at most 26 m across and on the middle of the site there
+  const halls = [[d0 + 5.5, 9, 6.0, true], [d0 + D * 0.48, 12, 7.2, false], [d1 - 6.5, 9, 6.0, false]];
   for (const [dc, depth, eave, first] of halls) {
     const span = [across(dc - depth / 2 + 0.5), across(dc), across(dc + depth / 2 - 0.5)].filter(Boolean); if (!span.length) continue;
     const u0 = Math.max(...span.map(s => s[0])) + 0.6, u1 = Math.min(...span.map(s => s[1])) - 0.6; if (u1 - u0 < 6) continue;
-    const uc = (u0 + u1) / 2, w = u1 - u0, hx = cx + dx * dc + tx * uc, hz = cz + dz * dc + tz * uc;
+    const uc = (u0 + u1) / 2, w = Math.min(26, u1 - u0), hx = cx + dx * dc + tx * uc, hz = cz + dz * dc + tz * uc;
     const hall = rectPoly(hx, hz, depth / 2, w / 2, Math.atan2(-dz, dx));
     B.add(P.granite, extrudeFootprint(hall, 0, eave - 0.3));
-    B.add(P.red, extrudeFootprint(offsetRing(hall, 0.04), 0.9, eave - 0.6, { top: false }));
-    templeRoof(B, P, hx, hz, tx, tz, dx, dz, w / 2 + 1.2, depth / 2 + 1.6, eave, depth * 0.3, first);
+    // the doors on the street side: three timber leaves, red, the middle one the widest
+    for (const [u, dw] of [[0, 3.2], [-w * 0.3, 2], [w * 0.3, 2]]) {
+      const fx = hx - dx * (depth / 2 + 0.03) + tx * u, fz = hz - dz * (depth / 2 + 0.03) + tz * u;
+      B.add(P.red, new THREE.PlaneGeometry(dw, eave - 2.2).rotateY(Math.atan2(-dx, -dz)).translate(fx, (eave - 2.2) / 2 + 0.3, fz));
+    }
+    templeRoof(B, P, hx, hz, tx, tz, dx, dz, w / 2 + 1.4, depth / 2 + 1.7, eave, depth * 0.32, first);
     if (first) for (let k = 0; k <= Math.floor(w / 2.6); k++) { // the porch columns, on the street side
       const u = -w / 2 + 0.4 + k * (w - 0.8) / Math.floor(w / 2.6), px = hx - dx * (depth / 2 + 0.9) + tx * u, pz = hz - dz * (depth / 2 + 0.9) + tz * u;
       B.add(P.red, new THREE.CylinderGeometry(0.2, 0.22, eave - 0.3, 8).translate(px, (eave - 0.3) / 2, pz));
@@ -303,7 +313,7 @@ function thianHockKeng(B, city, P, out) {
 function templeRoof(B, P, x, z, tx, tz, dx, dz, hw, hd, y0, rise, pearl) {
   const at = (s, q, lift = 0) => {
     const end = Math.pow(Math.abs(s), 6);
-    return new THREE.Vector3(x + tx * s * hw + dx * q * hd, y0 + rise * Math.pow(1 - Math.abs(q), 1.5) + (0.35 + 0.55 * (1 - Math.abs(q))) * end * 1.4 + lift, z + tz * s * hw + dz * q * hd);
+    return new THREE.Vector3(x + tx * s * hw + dx * q * hd, y0 + rise * Math.pow(1 - Math.abs(q), 1.7) + (0.6 + 0.6 * (1 - Math.abs(q))) * end * 1.5 + lift, z + tz * s * hw + dz * q * hd);
   };
   const roof = paramSurface((u, v, out) => out.copy(at(u * 2 - 1, v * 2 - 1)), 16, 8), idx = roof.index.array;
   const flip = () => { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } roof.computeVertexNormals(); };
@@ -311,12 +321,15 @@ function templeRoof(B, P, x, z, tx, tz, dx, dz, hw, hd, y0, rise, pearl) {
   B.add(P.roofTile, roof);
   flip(); B.add(P.soffit, roof.clone().translate(0, -0.12, 0)); // (the eaves' underside, seen from the street)
   const ridge = []; for (let k = 0; k <= 12; k++) ridge.push(at(k / 6 - 1, 0, 0.3));
-  B.add(P.red, tubeAlong(ridge, 0.3, 6));
+  B.add(P.glaze, tubeAlong(ridge, 0.32, 6));
   for (const s of [-1, 1]) { // swallowtails: the ridge's ends split and curl up
     const e = at(s, 0, 0.3);
     for (const q of [-1, 1]) B.add(P.gold, strut(e, new THREE.Vector3(e.x + tx * s * 0.9 + dx * q * 0.35, e.y + 1.1, e.z + tz * s * 0.9 + dz * q * 0.35), 0.09, 5));
   }
-  if (pearl) { const c = at(0, 0, 0.9); B.add(P.gold, new THREE.SphereGeometry(0.45, 10, 8).translate(c.x, c.y, c.z)); }
+  if (pearl) { // the flaming pearl the ridge's dragons play with
+    const c = at(0, 0, 0.9); B.add(P.gold, new THREE.SphereGeometry(0.45, 10, 8).translate(c.x, c.y, c.z));
+    for (const s of [-1, 1]) { const a = at(s * 0.12, 0, 0.5), b = at(s * 0.45, 0, 0.4); B.add(P.gold, tubeAlong([a, new THREE.Vector3((a.x + b.x) / 2, a.y + 0.7, (a.z + b.z) / 2), b], 0.16, 5)); }
+  }
 }
 
 // the Old Customs House: two white colonial storeys with their windows under a red hipped roof (as Raffles Hotel's)
@@ -343,7 +356,8 @@ export function buildHeritage(city) {
   const P = {
     white: M.white, gold: M.gold, green: new THREE.MeshStandardMaterial({ color: 0x2f7a55, roughness: 0.55 }),
     greenTile: new THREE.MeshStandardMaterial({ color: 0x3d6b56, roughness: 0.5, metalness: 0.1 }),
-    granite: new THREE.MeshStandardMaterial({ color: 0xbdb6a8, roughness: 0.8 }), red: new THREE.MeshStandardMaterial({ color: 0x9c2a20, roughness: 0.55 }),
+    granite: new THREE.MeshStandardMaterial({ color: 0x9d968a, roughness: 0.8 }), red: new THREE.MeshStandardMaterial({ color: 0x9c2a20, roughness: 0.55 }),
+    glaze: new THREE.MeshStandardMaterial({ color: 0x2f6b4c, roughness: 0.35, metalness: 0.1 }),
     roofTile: new THREE.MeshStandardMaterial({ color: 0xb4462e, roughness: 0.6 }), soffit: new THREE.MeshStandardMaterial({ color: 0x6e2a1e, roughness: 0.7 }),
   };
   const restored = { ex: [], colliders: [], clear: [], pois: [] };
