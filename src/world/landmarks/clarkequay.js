@@ -8,7 +8,7 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   THREE, U, Bucket, materials, nightGlowMaterial, uplitMaterial, ringOf, signedArea, pointInRing, pca, offsetRing,
-  exclusionsForBuildings, extrudeFootprint, footprintClearing, canvasTexture, rng,
+  exclusionsForBuildings, extrudeFootprint, footprintClearing, canvasTexture, rng, lerp,
 } from './common.js';
 
 // A Merchants' Court, B The Foundry, C The Cannery, D, the two river-corner units of A, E Traders Market (two parts)
@@ -250,26 +250,29 @@ function godownBlock(T, W, ring, mats, seed) {
   return fronts;
 }
 
+/** The Bluebells' membranes (aPart.x: phase of the colour drift, aPart.y: 0 the dome's top, 1 its underside): a
+ * translucent lily pad, pale at the crown and tinted toward its lip, a coloured light in the rim; underneath, lit by
+ * the lamp in the stem's flare, brightest round the stem and fading to the rim */
 function umbrellaMaterial() {
-  const mat = new THREE.MeshStandardMaterial({ color: 0xf3f1f6, roughness: 0.5, metalness: 0.0, side: THREE.DoubleSide, transparent: true, opacity: 0.4, depthWrite: false });
+  const mat = new THREE.MeshStandardMaterial({ color: 0xf3f1f6, roughness: 0.5, metalness: 0.0, side: THREE.DoubleSide, transparent: true, opacity: 0.36, depthWrite: false });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uNight = U.night; sh.uniforms.uTime = U.time;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float phase;\nvarying float vRim, vPhase;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRim = uv.y; vPhase = phase;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 aPart;\nvarying float vRim, vPhase, vUnder;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRim = uv.y; vPhase = aPart.x; vUnder = aPart.y;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight, uTime;\nvarying float vRim, vPhase;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat rim = smoothstep(0.86, 0.97, vRim);\ndiffuseColor.a = mix(diffuseColor.a, 0.95, rim);')
+      .replace('#include <common>', '#include <common>\nuniform float uNight, uTime;\nvarying float vRim, vPhase, vUnder;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float rim = smoothstep(0.86, 0.97, vRim) * (1.0 - vUnder);
+// hue drifting between blue, violet and pink, each umbrella a little out of step with its neighbours
+float hue = mix(0.6, 0.95, 0.5 + 0.5 * sin(6.2832 * (uTime * 0.02 + vPhase)));
+vec3 tint = mix(vec3(1.0), clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0), 0.78);
+diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.0), tint, 0.4) * 0.84, smoothstep(0.45, 1.0, vRim)) * (1.0 - 0.3 * vUnder);
+diffuseColor.a = mix(mix(diffuseColor.a, 0.6, vUnder), 0.95, rim);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-{
-  // hue drifting between blue, violet and pink, each umbrella a little out of step with its neighbours
-  float h = mix(0.6, 0.95, 0.5 + 0.5 * sin(6.2832 * (uTime * 0.02 + vPhase)));
-  vec3 c = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-  c = mix(vec3(1.0), c, 0.78);
-  totalEmissiveRadiance = c * (0.16 + 1.8 * rim) * uNight;
-}`);
+totalEmissiveRadiance = tint * uNight * mix(0.04 + 0.9 * rim, 0.32 * (1.0 - vRim) * (1.0 - vRim), vUnder);`);
   };
-  mat.customProgramCacheKey = () => 'lmumbrella';
+  mat.customProgramCacheKey = () => 'lmumbrella2';
   return mat;
 }
 
@@ -341,14 +344,31 @@ function angelSpots(street) {
   return spots;
 }
 
-/** The Bluebells: shallow translucent domes with a lip (uv.y: 0 at the pole, 1 at the rim) on slim poles */
+/** The Bluebells: shallow translucent domes with a lip (uv.y: 0 at the pole, 1 at the rim) over a translucent
+ * underside, on slim poles that flare into a trumpet under the dome (the lamp), ribs from it out to the rim */
 function bluebellMesh(spots, B, mats) {
-  const prof = []; for (let i = 0; i <= 8; i++) { const t = i / 8; prof.push(new THREE.Vector2(Math.max(0.05, t), 1.1 * (1 - t * t) - (t > 0.92 ? (t - 0.92) * 2.5 : 0))); }
-  const parts = spots.map((p, i) => {
-    const k = p.r / 4.3, g = new THREE.LatheGeometry(prof, 20); g.scale(p.r, k, p.r); g.translate(p.x, p.h, p.z);
-    g.setAttribute('phase', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill((i * 0.37) % 1), 1));
-    B.add(mats.mast, new THREE.CylinderGeometry(0.1, 0.12, p.h + 0.9 * k, 6).translate(p.x, (p.h + 0.9 * k) / 2, p.z));
-    return g;
+  const prof = []; for (let i = 0; i <= 8; i++) { const t = i / 8; prof.push(new THREE.Vector2(Math.max(0.05, t), 1.4 * (1 - t * t) - (t > 0.92 ? (t - 0.92) * 2.5 : 0))); }
+  const belly = []; for (let i = 0; i <= 5; i++) { const t = i / 5; belly.push(new THREE.Vector2(lerp(0.09, 0.985, t), 0.26 * (1 - Math.pow(t, 1.6)) - 0.02)); }
+  const flareMat = nightGlowMaterial(0xfff0e0, 0.55, { base: 0xe9e7e2, rough: 0.4, metal: 0.4 });
+  const parts = [];
+  spots.forEach((p, i) => {
+    const k = p.r / 4.3, phase = (i * 0.37) % 1;
+    for (const [pr, under] of [[prof, 0], [belly, 1]]) {
+      const g = new THREE.LatheGeometry(pr, 24); g.scale(p.r, k, p.r); g.translate(p.x, p.h, p.z);
+      const a = new Float32Array(g.attributes.position.count * 2); for (let j = 0; j < a.length; j += 2) { a[j] = phase; a[j + 1] = under; }
+      g.setAttribute('aPart', new THREE.Float32BufferAttribute(a, 2));
+      parts.push(g);
+    }
+    B.add(mats.mast, new THREE.CylinderGeometry(0.1, 0.12, p.h - 1.1 * k, 6).translate(p.x, (p.h - 1.1 * k) / 2, p.z));
+    // the flare: a trumpet from the pole up into the underside
+    const fl = []; for (let j = 0; j <= 6; j++) { const t = j / 6; fl.push(new THREE.Vector2(0.1 + 0.42 * k * Math.pow(t, 2.2), p.h - 1.1 * k + (1.36 * k) * t)); }
+    B.add(flareMat, new THREE.LatheGeometry(fl, 12).translate(p.x, 0, p.z));
+    for (let j = 0; j < 10; j++) {
+      const a = (j + 0.5) / 10 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r0 = 0.4 * k, r1 = p.r * 0.97, y0 = p.h + 0.2 * k, y1 = p.h - 0.04 * k;
+      const L = Math.hypot(r1 - r0, y1 - y0), rib = new THREE.CylinderGeometry(0.025, 0.035, L, 4, 1, true);
+      rib.rotateZ(-Math.atan2(r1 - r0, y1 - y0)).translate((r0 + r1) / 2, (y0 + y1) / 2, 0).rotateY(-a).translate(p.x, 0, p.z);
+      B.add(mats.mast, rib);
+    }
   });
   if (!parts.length) return null;
   const mesh = new THREE.Mesh(mergeGeometries(parts, false), umbrellaMaterial());
