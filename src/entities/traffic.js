@@ -23,7 +23,8 @@ const POP = 170; // m: nearer than this nobody appears in plain view (unless at 
 const NEAR = 90; // m: out of view but nearer than this a car stays (the camera may turn); further behind it is recycled
 // share of the quota on the road by hour: morning and evening rush, a lull after midnight
 const HOURLY = [0.45, 0.35, 0.3, 0.3, 0.35, 0.5, 0.75, 0.95, 1, 0.95, 0.85, 0.85, 0.9, 0.9, 0.85, 0.85, 0.9, 1, 1, 0.95, 0.9, 0.85, 0.75, 0.6];
-const CLASS_W = [1, 1, 0.9, 0.75, 0.6, 0.35]; // spawn chance per lane by road class: big roads carry the traffic
+const CLASS_W = [1, 1, 0.9, 0.75, 0.6, 0.35]; // spawn weight per lane-metre by road class: big roads carry the traffic
+const FOCUS = 120; // m: spawn weight halves this far from the camera (a quarter at twice that)
 const MERGE = 12; // m: a car merging into one's lane counts as in front once this close to the merge (not from afar)
 const LOOK0 = 1, LOOKV = 0.35; // pure-pursuit distance from the rear axle: wheelbase + LOOK0 + LOOKV * speed (m)
 // indicator for a connector: + right, - left (U-turns go right: left-hand traffic)
@@ -584,9 +585,11 @@ export class Traffic {
       const c = this.cars[i]; if (c.keep || c.state === 'parked') continue;
       const dx = c.pos.x - V.x, dz = c.pos.z - V.z, d = Math.hypot(dx, dz);
       if (c.state === 'wreck') { if (d > R + 60 && !this.seen(c.pos)) this.despawn(c); continue; }
-      if (d < NEAR || (d < R && (dx * f.x + dz * f.y) > -0.25 * d)) continue;
+      if (d < NEAR) continue;
       const seen = this.seen(c.pos);
       if (seen && d < R + 60) continue;
+      // out of sight ahead: kept while its way leads into the picture, else spent where it's seen
+      if (d < R && (dx * f.x + dz * f.y) > -0.25 * d && this._intoView(c)) continue;
       if (filling || d > R) { this.despawn(c); active--; continue; }
       if (d > w1) { n2 = n1; w2 = w1; n1 = c; w1 = d; } else if (d > w2) { n2 = c; w2 = d; }
     }
@@ -599,11 +602,25 @@ export class Traffic {
     if (filling) lanes = this._inView || (this._inView = lanes.filter(l => this._laneSeen(l)));
     else this._inView = null;
     if (!lanes.length) return;
+    // a lane is tried by its length (a road gets traffic by its lane-metres: big junctions and expressways fill), its
+    // class, and nearness: the foreground of the picture before the distance
+    const cum = this._cum || (this._cum = []); cum.length = 0;
+    let tot = 0;
+    for (const l of lanes) {
+      if (l.cls <= 5 && !l.closed && l.s1 - l.s0 >= 20) {
+        if (l.mx === undefined) { l.path.sample((l.s0 + l.s1) / 2, _t); l.mx = _t.x; l.mz = _t.z; }
+        const q = Math.hypot(l.mx - V.x, l.mz - V.z) / FOCUS;
+        tot += (l.s1 - l.s0) * CLASS_W[l.cls] / (1 + q * q);
+      }
+      cum.push(tot);
+    }
+    if (!tot) return;
     const pp = this.game.player?.position || V;
     this._rays = 1; // sight test (two ray casts) for one in-view spot per tick at most
     for (let k = 0, got = 0, n = seeding ? 60 : 16; k < n && active < quota && got < (seeding ? 60 : 2); k++) {
-      const l = lanes[Math.floor(Math.random() * lanes.length)];
-      if (l.cls > 5 || l.closed || l.s1 - l.s0 < 20 || Math.random() > CLASS_W[l.cls]) continue;
+      const r = Math.random() * tot; let lo = 0, hi = cum.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < r) lo = mid + 1; else hi = mid; }
+      const l = lanes[lo];
       // at a cut, a red light gets its queue
       const queue = filling && this.net.signalFor(l) === 'red';
       const s = queue ? l.s1 - 1 : l.s0 + 8 + Math.random() * (l.s1 - l.s0 - 12);
@@ -616,6 +633,16 @@ export class Traffic {
     }
   }
 
+  /** does car c's way lead into the picture (the end of its lane or connector, or of the lane after it, in view)? */
+  _intoView(c) {
+    const l = c.mode === 'lane' ? c.lane : c.conn?.lane;
+    if (!l) return false;
+    l.path.sample(l.s1, _t); if (this.seen(_t)) return true;
+    const n = c.nextConn?.lane;
+    if (!n) return false;
+    n.path.sample(n.s1, _t); return this.seen(_t);
+  }
+
   /** is some of lane l in view (from the camera's last position)? */
   _laneSeen(l) {
     for (let k = 0; k < 4; k++) { l.path.sample(l.s0 + (l.s1 - l.s0) * k / 3, _t); if (this.seen(_t)) return true; }
@@ -626,10 +653,10 @@ export class Traffic {
   _unseen(p, d, filling, l) {
     const V = this.viewer, f = this.fwd, ahead = ((p.x - V.x) * f.x + (p.z - V.z) * f.y) / Math.max(d, 1);
     if (this.seen(p)) return filling || d > POP || (this._rays-- > 0 && !clearLine(this.game, this.game.camera.position, _k.set(p.x, p.y + 1.2, p.z)));
-    // out of view: on a lane that runs into the picture, just off its edges ahead, or close by (the camera may turn) —
+    // out of view: on a lane that runs into the picture (to queue at its lights), or close by (the camera may turn) —
     // not at a cut: then the quota goes into the picture
     if (filling) return d < NEAR && Math.random() < 0.3;
-    if (ahead > 0.2 || (d < NEAR && Math.random() < 0.5)) return true;
+    if (d < NEAR && ahead > -0.2 && Math.random() < 0.5) return true;
     l.path.sample(l.s1, _t);
     return this.seen(_t);
   }
