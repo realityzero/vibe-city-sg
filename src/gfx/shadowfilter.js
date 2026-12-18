@@ -24,3 +24,11 @@ const TENT = /* glsl */`shadow = (
 const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
 if (STOCK.test(chunk)) THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(STOCK, TENT);
 else console.warn('shadowfilter: three.js changed its PCF shadow chunk; sun shadows use the stock filter');
+
+// The normal offset (shadow.normalBias) keeps a caster's own lit surface from shadowing itself. The ground, roads and
+// footways cast nothing, and on them it only lifted the lookup point off the ground: whatever stood there lost the
+// bottom of its shadow, which began a hand's width from a shoe, a stool's foot or a tyre. Their materials take the
+// sun's shadow at the surface itself (materials.js patch({ receiver: true })).
+const OFFSET = 'shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias';
+export const RECEIVER_SHADOW_VERTEX = THREE.ShaderChunk.shadowmap_vertex.replace(OFFSET, 'vec3( 0.0 )');
+if (RECEIVER_SHADOW_VERTEX === THREE.ShaderChunk.shadowmap_vertex) console.warn('shadowfilter: three.js changed its shadow vertex chunk; the ground keeps the normal offset');

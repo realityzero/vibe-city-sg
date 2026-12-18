@@ -5,6 +5,7 @@ import { NOISE, AA } from './shaderlib.js';
 import { makeSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT } from './signAtlas.js';
 import { makeInteriorAtlas } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
+import { RECEIVER_SHADOW_VERTEX } from './shadowfilter.js';
 
 export const LIT = { office: { value: 0.0 }, resi: { value: 0.0 } };
 // planar reflection of the bay, reused (approximately) for wet roads — set by Water
@@ -36,12 +37,14 @@ const HF_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectiona
 const HF_APPLY = /* glsl */`
   { float sk = mix(0.42, 1.0, hfSky); irradiance *= sk; iblIrradiance *= sk; radiance *= mix(0.7, 1.0, hfSky); }
 `;
-function patch(mat, { uniforms = {}, vertexHead = '', vertexBody = '', fragHead = '', fragAfterMetal = '', fragAfterNormal = '', fragAfterIbl = '', fragAfterEmissive = '', key, specMul = 1, hf = true }) {
+// receiver: a surface that casts no sun shadow takes it without the normal offset (shadowfilter.js)
+function patch(mat, { uniforms = {}, vertexHead = '', vertexBody = '', fragHead = '', fragAfterMetal = '', fragAfterNormal = '', fragAfterIbl = '', fragAfterEmissive = '', key, specMul = 1, hf = true, receiver = false }) {
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, { uIblDiffuse: U.iblDiffuse, uIblSpec: U.iblSpec, uIblSpecMat: { value: specMul } });
     if (hf) Object.assign(shader.uniforms, { uHF: HF.tex, uHFRect: HF.rect, uHFOn: HF.on, uHFShadowC: HF.shadowCenter, uHFShadowR: HF.shadowR, uHFSun: U.sunDir });
     const head = 'uniform float uIblDiffuse; uniform float uIblSpec; uniform float uIblSpecMat;\n' + (hf ? HF_GLSL + 'uniform vec3 uHFSun;\n' : '') + fragHead;
     shader.vertexShader = vertexHead + '\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
+    if (receiver) shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', RECEIVER_SHADOW_VERTEX);
     shader.fragmentShader = head + '\n' + shader.fragmentShader
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + fragAfterMetal)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (hf ? HF_EVAL : '') + fragAfterNormal)
@@ -1134,7 +1137,7 @@ void pavers(vec2 p, float style, out vec3 col, out float joint, out float pid) {
 export function createRoadMaterial() {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
   return patch(mat, {
-    key: 'road-v10',
+    key: 'road-v10', receiver: true,
     uniforms: { ...COMMON_U(), ...STREET_U(), uRefl: REFL.tex, uReflMat: REFL.mat, uReflOn: REFL.on, uReflRoad: REFL.road },
     vertexHead: COMMON_VHEAD + `attribute vec4 aRoad; attribute vec4 aLanes; attribute vec4 aJunc; varying vec4 vRoad; varying vec4 vLanes; varying vec4 vJunc; uniform mat4 uReflMat; uniform float uReflRoad; varying vec4 vRC;`,
     // street-plane capture (no water on screen): project the actual road point; water-level capture: the old trick
@@ -1461,7 +1464,7 @@ export function createGroundMaterial(maskTex, meta, { shore = true } = {}) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0 });
   const sizeW = meta.w * meta.res, sizeH = meta.h * meta.res;
   return patch(mat, {
-    key: shore ? 'ground-v8-shore' : 'ground-v8',
+    key: shore ? 'ground-v8-shore' : 'ground-v8', receiver: true,
     uniforms: { ...COMMON_U(), ...STREET_U(), uMask: { value: maskTex }, uMaskOrigin: { value: new THREE.Vector2(meta.xmin, meta.zmin) }, uMaskSize: { value: new THREE.Vector2(sizeW, sizeH) }, uGrass: { value: _grassTex || (_grassTex = grassDetail()) } },
     vertexHead: COMMON_VHEAD, vertexBody: COMMON_VBODY,
     fragHead: COMMON_HEAD + STREET_GLSL + `uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize; uniform sampler2D uGrass;

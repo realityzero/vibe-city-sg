@@ -8,6 +8,8 @@ import { fitShadowBox, SHADOW_BOX } from '../gfx/shadowfit.js';
 import '../gfx/shadowfilter.js'; // rotated-tent PCF for the sun shadow (patches three's shadow chunk)
 import { LIT } from '../gfx/materials.js';
 
+// sun shadow map: depth bias in metres, normal offset in shadow-map texels (see the light's setup below)
+const SHADOW_BIAS_M = 0.04, SHADOW_NORMAL_TEXELS = 1.5;
 const LAT = 1.29 * Math.PI / 180;
 const DEC = -11.5 * Math.PI / 180; // late October
 
@@ -281,8 +283,12 @@ export class SkySystem {
     // lights
     this.dir = new THREE.DirectionalLight(0xffffff, 3);
     this.dir.castShadow = true;
+    // depth range: casters up to ~690 m up-sun of the ground the box covers (low-sun shadows of the CBD towers)
     this.dir.shadow.camera.near = 10; this.dir.shadow.camera.far = 1400;
-    this.dir.shadow.bias = -0.0004; this.dir.shadow.normalBias = 0.25; // small enough that cars, feet and columns keep their contact shadow
+    // a few centimetres of depth bias (in metres, scaled to the map's depth range: -0.0004 was 0.56 m, so a stool, a shoe
+    // or a tyre near the ground shadowed nothing next to it and shadows began a step away from their caster);
+    // the normal offset is set with the map's texel size (setShadowQuality)
+    this.dir.shadow.bias = -SHADOW_BIAS_M / (this.dir.shadow.camera.far - this.dir.shadow.camera.near);
     this.setShadowQuality(2048, 170);
     scene.add(this.dir); scene.add(this.dir.target);
     this.hemi = new THREE.HemisphereLight(0xbfd9ff, 0x4a4a40, 0.5);
@@ -305,6 +311,8 @@ export class SkySystem {
     }
     this.shadowRadius = radius; this.shadowHalf = radius * SHADOW_BOX;
     const sc = this.dir.shadow.camera, h = this.shadowHalf; sc.left = -h; sc.right = h; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix();
+    // a caster's own surface clears the PCF tent's footprint (~1.7 texels across) on it; the ground takes none (shadowfilter.js)
+    this.dir.shadow.normalBias = SHADOW_NORMAL_TEXELS * 2 * h / size;
   }
 
   // camera: the view the shadow map is fitted to (without one, the box is centred on the focus)
