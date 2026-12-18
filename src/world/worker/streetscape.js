@@ -3,7 +3,7 @@
 // shophouse back walls; HDB estates get covered linkways between blocks and out to the bus stop or the road, mature
 // trees on their greens, a playground, a fitness corner and now and then a wake's or a wedding's tent (the builder
 // dresses void decks and hawker halls itself); big paved squares get trees every 13 m in grates or raised beds, paired
-// benches, bins, planters, shelters, bollards along the kerb and, in the largest, a night market's stalls.
+// benches, bins, planters, a bike rack, shelters, bollards along the kerb and, in the largest, a night market's stalls.
 // The pieces are instanced on the main thread (world/streetfurniture.js: one draw call, near the camera only); this
 // returns where they go. Linkways, one of a kind each, are written straight into the chunk's near-detail structure
 // geometry. Placement is hash-seeded (the builder's sequential rand() would move every tree placed after it) and keeps
@@ -286,6 +286,7 @@ export function buildStreetscape(ctx) {
       // (1 forecourt, 5 plaza; | 2 once visited, | 8 part of a big square)
       if (paving(x, z) && occAt(x, z) < 110) sq[j * NI + i] = maskAt(x, z, 2) >= 250 ? 5 : 1;
     }
+    const inSq = (i, j) => i >= 0 && j >= 0 && i < NI && j < NJ && sq[j * NI + i] > 0;
     // (r m in from the edge of the paving, nothing built there)
     const inside = (x, z, r) => { for (let k = 0; k < 8; k++) { const px = x + Math.cos(k * Math.PI / 4) * r, pz = z + Math.sin(k * Math.PI / 4) * r; if (!paving(px, pz) || occAt(px, pz) === 255) return false; } return true; };
     for (let c0 = 0; c0 < sq.length; c0++) {
@@ -315,6 +316,13 @@ export function buildStreetscape(ctx) {
           if (seats) { put('bench', x + ux * d, z + uz * d, a, 0, 0.8, true); put('bench', x - ux * d, z - uz * d, a + Math.PI, 0, 0.8, true); }
           if (bin) put('bin', bx, bz, a, hash(bx, bz), 0.35, true);
         } else if ((i + oi) % 2 === 1 && (j + oj) % 2 === 1 && hc < 0.3 && offWalls(x, z, 2.5) && free(x, z, 1.3)) put('planter', x, z, Math.round(hc * 13) * Math.PI / 2, hash(x + 5, z), 0.85, true);
+      }
+      // a rack of shared bikes at the square's edge (on its rim cells, the first that's free)
+      if (cells.length >= 20) for (let k = 0, n = 0; k < cells.length && n < 1; k++) {
+        const c = cells[(k * 7919) % cells.length], i = c % NI, j = (c - i) / NI, x = cx0(i), z = cz0(j);
+        if (inSq(i + 1, j) && inSq(i - 1, j) && inSq(i, j + 1) && inSq(i, j - 1)) continue;
+        const a = cellHash(i, j, 13) * Math.PI;
+        if (offWalls(x, z, 2) && free(x, z, 1.6)) { put('bikes', x, z, a, cellHash(i, j, 14), 1.4, true); n++; }
       }
       if (cells.length < 36) continue;
       // a shelter near the middle of the square (the cells nearest it tried first)
