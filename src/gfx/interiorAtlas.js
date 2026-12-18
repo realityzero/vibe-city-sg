@@ -185,26 +185,24 @@ export function makeInteriorAtlas() {
     rect(20, 186, 216, 30, '#8a6a44'); rect(20, 186, 216, 5, '#b08a5a'); rect(60, 181, 80, 6, pick(CLOTH));
     floor('#9a8a70');
   });
-  // 12 banking hall / front office: a stone wall with the brand's lit panel, the queue display, a counter of three
-  // stations with their screens and numbers, an ATM at one end, a brochure stand and a palm at the other
+  // 12 banking hall / front office: a stone wall with the brand's lit panel and the queue display over a counter of
+  // three stations with their screens and numbers; the outer fifth either side (what the party walls repeat) is plain
+  // stone
   cell(12, () => {
     rect(0, 0, C, C, '#e6e0d4'); ceilingBand('#f2efe8');
-    for (let x = 0; x < C; x += 32) rect(x, 20, 1, 150, 'rgba(120,110,95,0.25)'); // stone joints
-    rect(0, 88, C, 4, 'rgba(120,110,95,0.25)');
-    rect(70, 30, 116, 48, '#14284a'); rect(70, 74, 116, 4, '#c8a24a');
-    g.fillStyle = '#e8c45a'; g.beginPath(); g.arc(92, 52, 12, 0, 7); g.fill(); g.fillStyle = '#14284a'; g.beginPath(); g.arc(92, 52, 7, 0, 7); g.fill();
-    rect(110, 44, 64, 6, '#f2efe6'); rect(110, 56, 46, 4, '#c8d0e0'); // (the brand's name, read as bars of light)
-    rect(12, 34, 46, 30, '#111'); text('NOW', 35, 42, 8, '#f0f0f0'); text('2041 → 3', 35, 55, 9, '#ff5040');
-    rect(0, 150, C, 66, '#d8d2c6'); rect(0, 146, C, 8, '#7a5236'); rect(0, 146, C, 2, '#a07a50'); // counter, timber top
+    for (let x = 0; x < C; x += 32) rect(x, 20, 1, 196, 'rgba(120,110,95,0.22)'); // stone joints
+    for (const y of [76, 132, 188]) rect(0, y, C, 2, 'rgba(120,110,95,0.22)');
+    rect(78, 34, 100, 46, '#14284a'); rect(78, 76, 100, 4, '#c8a24a');
+    g.fillStyle = '#e8c45a'; g.beginPath(); g.arc(98, 56, 11, 0, 7); g.fill(); g.fillStyle = '#14284a'; g.beginPath(); g.arc(98, 56, 6, 0, 7); g.fill();
+    rect(116, 48, 52, 6, '#f2efe6'); rect(116, 59, 38, 4, '#c8d0e0'); // (the brand's name, read as bars of light)
+    rect(186, 38, 34, 26, '#111'); text('2041', 203, 46, 8, '#ff5040'); text('→ 3', 203, 57, 8, '#f0f0f0'); // queue display
+    rect(52, 150, 152, 66, '#d8d2c6'); rect(52, 146, 152, 8, '#7a5236'); rect(52, 146, 152, 2, '#a07a50'); // counter, timber top
     for (let k = 0; k < 3; k++) {
-      const x = 44 + k * 64;
-      rect(x, 110, 34, 4, '#2a2a2a'); rect(x + 15, 114, 4, 10, '#2a2a2a'); rect(x + 2, 116, 30, 18, '#26303a'); rect(x + 4, 118, 26, 14, '#5a8ab8'); // screen
-      rect(x - 6, 96, 46, 50, 'rgba(210,230,235,0.28)'); // glass screen over the counter
-      rect(x + 9, 160, 16, 12, '#14284a'); text(String(k + 1), x + 17, 166, 9, '#e8c45a');
+      const x = 62 + k * 48;
+      rect(x - 4, 100, 40, 46, 'rgba(210,230,235,0.3)'); // glass screen over the counter
+      rect(x + 2, 128, 28, 16, '#26303a'); rect(x + 4, 130, 24, 12, '#5a8ab8'); rect(x + 14, 144, 4, 3, '#2a2a2a');
+      rect(x + 9, 162, 14, 12, '#14284a'); text(String(k + 1), x + 16, 168, 9, '#e8c45a');
     }
-    rect(226, 84, 30, 132, '#8e979c'); rect(230, 96, 22, 18, '#5ab0e0'); rect(232, 120, 18, 14, '#3a3f44'); rect(230, 142, 22, 4, '#2a2e32'); // ATM
-    rect(4, 120, 22, 60, '#6a6e72'); for (let k = 0; k < 4; k++) rect(7, 124 + k * 14, 16, 10, pick(['#e8c45a', '#c8302a', '#f2f0ea', '#2a6fb0'])); // brochures
-    rect(28, 186, 14, 30, '#5a4a3a'); g.fillStyle = '#3f7a3a'; g.beginPath(); g.arc(35, 176, 15, 0, 7); g.fill();
     floor('#cfcac0');
   });
   // signage (the last cell; drawn at half width): the hospital name board on its top half, block plaques 1..8 (4 x 2)
