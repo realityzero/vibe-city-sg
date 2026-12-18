@@ -52,7 +52,7 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 - `Game.warmUp()` runs behind the title screen: prebuilds every traffic/hero vehicle asset, sets the final environment map, compiles every program with `compileAsync` **while a render target is bound** (output colour space is part of the program key), uploads all geometry in batches through an ortho camera, then renders one real frame with every optional post pass on and every shadow caster unculled (so depth-material variants exist). `node tests/scratch/newprogs.mjs` must report **0** programs compiled after warm-up — anything created later (missions, cheats) should reuse existing material types.
 - Create materials/meshes at load and toggle `visible`; never add/remove lights at runtime (light count is in every lit program's key — `fx.flash` and `wanted.spot` are permanent, intensity-animated). Shadow type is `PCFShadowMap` (r186 silently swaps `PCFSoftShadowMap`, recompiling everything).
 - Transparent `DoubleSide` materials get `forceSinglePass` (three.js otherwise flips `side` and bumps `material.version` twice per draw → a full program lookup every frame).
-- A material drawn both batched or instanced and plain switches program at every draw that changes between the two, and three re-derives the program's parameters each time (megabytes of garbage a second): plain meshes beside a batch or a near pool get their own copy (`twinMaterial` for patched materials: same programs). `tests/scratch/matflip.mjs` lists offenders.
+- A material drawn both batched or instanced and plain switches program at every draw that changes between the two, and three re-derives the program's parameters each time (megabytes of garbage a second): plain meshes beside a batch or a near pool get their own copy (`twinMaterial` for patched materials: same programs). The shadow pass draws every caster without a depth material of its own with one shared `MeshDepthMaterial`: batched, instanced and skinned casters get theirs (`depthTwin`, given in warm-up; same programs). `tests/scratch/matflip.mjs` lists offenders.
 - No layout reads in per-frame UI (`ResizeObserver`-cached sizes; `restartClass()` instead of the `offsetWidth` reflow trick). Dynamic resolution resizes at most every few seconds (median frame time, hysteresis, back-off) because each resize reallocates every post target.
 - Instanced pools upload only their live prefix (`addUpdateRange`); particle pools hide themselves when empty. Line-of-sight BVHs are built for mission locations during warm-up and the rest in idle time while menus are up.
 - Tools: `tests/hitch.mjs` (start flow + clicks/pause/map with long-task attribution), `tests/profspikes.mjs` (busy spans in a CPU profile), `tests/scratch/newprogs.mjs`, `tests/scratch/matflip.mjs` (materials forcing per-draw program switches), `dev/sky.html` (sky look-dev bench).
@@ -133,7 +133,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - **City worker** (`cityBuilder.worker.js`): growable typed buffers start small (every chunk owns ~40) and grow / trim
   with `ArrayBuffer.transfer` (old memory released at once, not at the next GC); vertices go through the positional
   writers (`wv/sv/rv/dv`, `p1..p4`) — no object or array literal, spread or string key per vertex; normals are packed
-  as they are written (no float copy of them during the build). Its output is
+  as they are written (no float copy of them during the build), colours too: normalized 16-bit RGBA, 8 bytes a vertex
+  instead of 12 (roofs reach 1.15, so they leave halved and the roof materials' colour is 2). Geometry drawn with the
+  city's materials on the main thread packs its colours the same way (`cityColors`; kerbs RGBA too): a 3-component
+  colour is another variant of every one of their programs. Its output is
   checked bit-identical with `tests/mobile/workerhash.mjs`; `tests/mobile/workermem.mjs` / `workerallocs.mjs` measure it.
 - **Road network** (`world/roadnet.js`): every lane, sidewalk and junction-connector point lives in one packed
   `PathStore` (doubles; a `Path` is an offset + count into it), built with scalar math — no array per point or typed
@@ -151,6 +154,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   radar's base map, drawn into them every frame, stay accelerated.
 - Convolution reverbs exist only while something plays through them (`LazyReverb`): WebKit keeps ~7 MB per second of
   stereo impulse response per `ConvolverNode`, playing or not.
+- The loading screen's art, sky included, is its one full-screen layer (the Ken Burns zoom always covers the screen);
+  the texts over it have small layers of their own and nothing paints under the art, so the UI's full-screen layer
+  has no backing store while it shows (with backgrounds under the art, the hand-over to play — the tab's peak — held
+  ~30 MB more IOSurface). `footprint -v -p <GPU pid>` lists every IOSurface with its size and kind (layer, canvas).
 - Nothing 3D is drawn under the opaque loading screen. The warm-up upload pass keeps the lights in (no 0-light twin of
   every program; each program is ~0.6 MB on iOS) and renders the shadow map once on its first batch (WebKit rejects
   draws that sample a never-rendered shadow map).
@@ -203,8 +210,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   follows, and creates the AudioContext synchronously in the gesture. Small touch controls get their own layers so the
   full-screen overlay has no backing store.
 - Harness (`tests/mobile/`, WebKit = Safari's engine, iPhone 12 profile): `iphone.mjs` (cold start with real taps:
-  splash, title, loading, intro, stick, look, JUMP; memory per phase; `--pressure` sends WebKit's low-memory signal
-  every second as iOS does near the limit), `loadsteps.mjs` (live memory per load step, `--cats` for GPU-process
+  splash, title, loading, intro, stick, look, JUMP; memory per phase and load step, the GPU process by allocator —
+  IOAccelerator, IOSurface, owned unmapped; `--pressure` sends WebKit's low-memory signal every second as iOS does
+  near the limit), `loadsteps.mjs` (live memory per load step, `--cats` for GPU-process
   categories), `longtasks.mjs` / `cpuwindow.mjs` (load tasks at 1.6x CPU throttle ≈ A14), `visual.mjs` (PSNR A/B of
   fixed views against a variant or another build), `gpusplit.mjs` (frame cost by subsystem at phone settings),
   `gpubuffers.mjs`, `drawcalls.mjs`, `textures.mjs`, `programs.mjs`, `uilayers.mjs`, `census.mjs`, `allocs.mjs`,
@@ -218,6 +226,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   `Physics.beforeWorldStep`, after every controller callback has run; AI (`PathDriver`) steers from the simulated body,
   not the interpolated root. With `follow` (Claudia's autopilot) it keeps 3 m + 1.2 s behind the traffic car on its
   route ahead.
+- `Physics.stepWorld` runs Rapier's pipeline without `World.step`'s re-wrapping of every body and collider in JS after
+  each step (it is there for the pieces soft bodies tear off; there are none): ~6 MB/s less garbage in play.
 - `Vehicle`: centre of mass ~0.45 m up, steering lock limited by a lateral-acceleration budget and slower at speed,
   ramped pedals (brake wins over throttle; reverse after a short stop), brakes as impulses (force × h), yaw-rate assist,
   inertia-normalised bike balance, support-faded downforce. Parked cars may sleep; input or impacts wake them.

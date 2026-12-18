@@ -32,12 +32,20 @@ export async function webkitPurge(ms = 1800) {
 }
 
 /** phys_footprint (what iOS jetsam counts) of a process, in MB */
-export async function footprintMB(pid) {
+export async function footprintMB(pid) { return (await footprint(pid))?.mb ?? null; }
+const toMB = (n, u) => +n * ({ B: 1 / 1048576, KB: 1 / 1024, MB: 1, GB: 1024 })[u];
+/** GPU-process allocators worth telling apart: textures and buffers (IOAccelerator), composited layers and canvases
+ * (IOSurface), driver memory freed but not yet returned (owned unmapped) */
+export const GPU_CATS = { accel: /IOAccelerator \(graphics\)$/, surf: /IOSurface$/, unmapped: /Owned physical footprint \(unmapped\)$/ };
+/** { mb: phys_footprint, cats: dirty MB per GPU_CATS entry } of a process */
+export async function footprint(pid) {
   try {
     const { stdout } = await run('footprint', ['-p', String(pid)], { timeout: 4000 });
     const m = stdout.match(/Footprint:\s*([\d.]+)\s*(KB|MB|GB)/);
     if (!m) return null;
-    return +m[1] * (m[2] === 'GB' ? 1024 : m[2] === 'KB' ? 1 / 1024 : 1);
+    const cats = {};
+    for (const l of stdout.split('\n')) for (const [k, re] of Object.entries(GPU_CATS)) { const c = l.trim().match(/^([\d.]+)\s*(B|KB|MB|GB)\s/); if (c && re.test(l.trim())) cats[k] = (cats[k] || 0) + toMB(c[1], c[2]); }
+    return { mb: toMB(m[1], m[2]), cats };
   } catch { return null; }
 }
 
@@ -54,19 +62,21 @@ export async function pagePids(h) {
   return { content: pick('renderer').pop(), gpu: pick('GPU').pop() };
 }
 
-/** samples footprints every `ms` until stop(); keeps the peak per process and a timeline */
+/** samples footprints every `ms` until stop(); keeps the peak per process and a timeline (each entry: seconds,
+ * content MB, GPU MB, mark, GPU-process MB per GPU_CATS) */
 export function sampleMemory(pids, ms = 700) {
   const s = { timeline: [], peak: { content: 0, gpu: 0, sum: 0 }, last: {}, mark: '', t0: Date.now() };
   let on = true;
   (async () => {
     const t0 = s.t0;
     while (on) {
-      const [c, g] = await Promise.all([footprintMB(pids.content), pids.gpu ? footprintMB(pids.gpu) : 0]);
+      const [c, gf] = await Promise.all([footprintMB(pids.content), pids.gpu ? footprint(pids.gpu) : null]);
+      const g = gf?.mb || 0;
       if (c != null) {
-        const sum = c + (g || 0);
-        s.last = { content: c, gpu: g || 0, sum };
-        s.peak.content = Math.max(s.peak.content, c); s.peak.gpu = Math.max(s.peak.gpu, g || 0); s.peak.sum = Math.max(s.peak.sum, sum);
-        s.timeline.push([((Date.now() - t0) / 1000).toFixed(1), Math.round(c), Math.round(g || 0), s.mark]);
+        const sum = c + g;
+        s.last = { content: c, gpu: g, sum };
+        s.peak.content = Math.max(s.peak.content, c); s.peak.gpu = Math.max(s.peak.gpu, g); s.peak.sum = Math.max(s.peak.sum, sum);
+        s.timeline.push([((Date.now() - t0) / 1000).toFixed(1), Math.round(c), Math.round(g), s.mark, Object.fromEntries(Object.entries(gf?.cats || {}).map(([k, v]) => [k, Math.round(v)]))]);
       }
       await new Promise(r => setTimeout(r, ms));
     }

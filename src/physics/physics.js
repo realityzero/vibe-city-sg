@@ -32,6 +32,19 @@ export class Physics {
     this.postStepCallbacks = [];
     this.alpha = 0;
     this.contactHandlers = new Map(); // collider handle -> fn(otherHandle, force)
+    // (one handler for every step's contact-force events, not a closure per step)
+    this.onContactForce = ev => {
+      const a = ev.collider1(), b = ev.collider2(), f = ev.totalForceMagnitude();
+      this.contactHandlers.get(a)?.(b, f, ev); this.contactHandlers.get(b)?.(a, f, ev);
+    };
+  }
+
+  /** World.step without its re-sync of Rapier's JS wrappers after every step (World.mapNewSoftBodies, for the pieces
+   * soft bodies tear off): a JS callback per body and collider and an array of them all — ~5 MB/s of garbage with the
+   * city's colliders, for soft bodies this game has none of. What the World creates or removes is (un)wrapped then. */
+  stepWorld() {
+    const w = this.world;
+    w.physicsPipeline.step(w.gravity, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, this.events);
   }
 
   /** brk (optional, an awaitable yield): hand the main thread back between the slices of work — returns a promise then */
@@ -142,12 +155,9 @@ export class Physics {
     while (this.acc >= h && n < 3) {
       for (const fn of this.stepCallbacks) fn(h);
       this.beforeWorldStep?.(h); // vehicles apply this step's controls after every controller (player/AI) has set them
-      this.world.step(this.events);
-      this.events.drainContactForceEvents(ev => {
-        const a = ev.collider1(), b = ev.collider2(), f = ev.totalForceMagnitude();
-        this.contactHandlers.get(a)?.(b, f, ev); this.contactHandlers.get(b)?.(a, f, ev);
-      });
-      this.events.drainCollisionEvents(() => { });
+      this.stepWorld();
+      // (no collider asks for collision events, and the queue clears itself at each step)
+      this.events.drainContactForceEvents(this.onContactForce);
       for (const fn of this.postStepCallbacks) fn(h);
       this.acc -= h; n++;
     }

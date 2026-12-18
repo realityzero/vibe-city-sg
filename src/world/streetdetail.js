@@ -226,20 +226,19 @@ class WearMap {
   }
 }
 
-/** growable typed array (append 3 at a time) */
+/** growable typed array (append 3 or 4 at a time) */
 class GrowBuf {
   constructor(T, n = 1024) { this.T = T; this.a = new T(n); this.n = 0; }
-  p3(x, y, z) {
-    if (this.n + 3 > this.a.length) { let s = this.a.length * 2; while (s < this.n + 3) s *= 2; const b = new this.T(s); b.set(this.a.subarray(0, this.n)); this.a = b; }
-    const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3;
-  }
+  room(k) { if (this.n + k > this.a.length) { let s = this.a.length * 2; while (s < this.n + k) s *= 2; const b = new this.T(s); b.set(this.a.subarray(0, this.n)); this.a = b; } }
+  p3(x, y, z) { this.room(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }
+  p4(x, y, z, w) { this.room(4); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; a[n + 3] = w; this.n = n + 4; }
   out() { return this.a.slice(0, this.n); }
 }
 /** one face of a kerb/linkway quad a-b-d-e into chunk c (flip: reversed winding and normal) */
 function emitQuad(c, a, b, d, e, nx, ny, nz, col, flip) {
   const base = c.pos.n / 3, sg = flip ? -1 : 1, P = c.pos, N = c.nor, C = c.col, I = c.idx;
   P.p3(a[0], a[1], a[2]); P.p3(b[0], b[1], b[2]); P.p3(d[0], d[1], d[2]); P.p3(e[0], e[1], e[2]);
-  for (let i = 0; i < 4; i++) { N.p3(nx * sg, ny * sg, nz * sg); C.p3(col[0], col[1], col[2]); }
+  for (let i = 0; i < 4; i++) { N.p3(nx * sg, ny * sg, nz * sg); C.p4(col[0], col[1], col[2], 255); }
   if (flip) { I.p3(base, base + 2, base + 1); I.p3(base, base + 3, base + 2); } else { I.p3(base, base + 1, base + 2); I.p3(base, base + 2, base + 3); }
 }
 
@@ -497,7 +496,9 @@ export class StreetDetail {
       const g = new THREE.BufferGeometry(), idx = c.idx.out();
       g.setAttribute('position', new THREE.BufferAttribute(c.pos.out(), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(c.nor.out(), 3));
-      g.setAttribute('color', new THREE.BufferAttribute(c.col.out(), 3, true));
+      // (RGBA: the structure material's other meshes have 4-component colours, as the city builder writes them — one
+      // program for all; and Metal wants 4-byte vertex strides, so ANGLE would keep a converted copy of a 3-byte one)
+      g.setAttribute('color', new THREE.BufferAttribute(c.col.out(), 4, true));
       g.setIndex(new THREE.BufferAttribute(c.pos.n / 3 > 65535 ? idx : Uint16Array.from(idx), 1));
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, this.structMat); mesh.receiveShadow = true; mesh.castShadow = true; mesh.matrixAutoUpdate = false; mesh.name = 'kerbs_' + c.k;

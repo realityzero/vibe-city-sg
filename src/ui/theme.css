@@ -320,16 +320,21 @@
 .vc-title-panel .close { position: absolute; top: calc(var(--u)*2); right: calc(var(--u)*2.5); cursor: pointer; font: 800 calc(var(--u)*2)/1 var(--f-ui); color: #fff; background: rgba(255,255,255,.1); border: 0; border-radius: 99em; padding: .5em .9em; }
 
 /* ---------------------------------------------------------------- loading screen */
-.vc-loading { position: absolute; inset: 0; background: #08020f; overflow: hidden; opacity: 1; transition: opacity .7s; }
+/* The art, sky included, is the one full-screen layer (the Ken Burns zoom, which always covers the screen) and the
+   texts over it have small layers of their own: nothing paints under the art, so the UI's full-screen layer needs no
+   backing store (12 MB of the GPU process at 3x, held through the load and the hand-over to play). */
+.vc-loading { position: absolute; inset: 0; overflow: hidden; opacity: 1; transition: opacity .7s; }
 .vc-loading.leaving { opacity: 0; }
-.vc-load-art { position: absolute; inset: 0; background: linear-gradient(180deg, #050112 0%, #160733 40%, #3a0d52 58%, #12062a 60%, #050112 100%); }
+.vc-load-art { position: absolute; inset: 0; }
 .vc-load-art .moon { position: absolute; right: 16%; top: 12%; width: 13vh; height: 13vh; border-radius: 50%; background: radial-gradient(circle at 38% 35%, #fff9e6, #f3d7ff 55%, #b98ad9 100%); box-shadow: 0 0 6vh rgba(220,180,255,.6); }
 .vc-load-art svg.sky { position: absolute; left: 0; right: 0; bottom: 40%; width: 100%; height: 48vh; }
 .vc-load-art .water { position: absolute; left: 0; right: 0; top: 60%; bottom: 0; background: repeating-linear-gradient(180deg, rgba(255,63,164,.0) 0 1.4vh, rgba(255,90,190,.12) 1.4vh 1.6vh), linear-gradient(180deg, #2a0b40, #06020e); }
-.vc-load-art .water::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 30%, rgba(255,200,120,.18) 45%, rgba(47,230,255,.15) 55%, transparent 70%); filter: blur(10px); animation: vc-shimmer 5s ease-in-out infinite alternate; }
-@keyframes vc-shimmer { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
-.vc-load-art .kenburns { position: absolute; inset: 0; animation: vc-kb 30s ease-in-out infinite alternate; transform-origin: 60% 60%; }
+/* (the shimmer's layer spans only the middle 40%, where its gradient isn't transparent, and sweeps 6% of the width) */
+.vc-load-art .water::after { content: ""; position: absolute; top: 0; bottom: 0; left: 30%; right: 30%; background: linear-gradient(90deg, transparent, rgba(255,200,120,.18) 37.5%, rgba(47,230,255,.15) 62.5%, transparent); filter: blur(10px); animation: vc-shimmer 5s ease-in-out infinite alternate; }
+@keyframes vc-shimmer { from { transform: translateX(-15%); } to { transform: translateX(15%); } }
+.vc-load-art .kenburns { position: absolute; inset: 0; background: linear-gradient(180deg, #050112 0%, #160733 40%, #3a0d52 58%, #12062a 60%, #050112 100%); animation: vc-kb 30s ease-in-out infinite alternate; transform-origin: 60% 60%; }
 @keyframes vc-kb { to { transform: scale(1.08) translateX(-1.5%); } }
+.vc-load-logo, .vc-tipbox, .vc-progress { will-change: transform; }
 .vc-load-logo { position: absolute; left: calc(var(--u)*5); top: calc(var(--u)*4); }
 .vc-load-logo .vibe { font: 400 calc(var(--u) * 9)/0.9 var(--f-script); color: #ffd3ec; text-shadow: 0 0 .08em var(--pink), 0 0 .2em var(--pink), 0 0 .4em #ff1f8f; transform: rotate(-6deg); }
 .vc-load-logo .sg { font: 400 calc(var(--u) * 2)/1 var(--f-neon); letter-spacing: .4em; color: var(--cyan-hi); text-shadow: 0 0 .3em var(--cyan); margin: calc(var(--u)*.8) 0 0 calc(var(--u)*3); }

@@ -66,6 +66,22 @@ export function twinMaterial(mat) {
   return t;
 }
 
+/** The same for the shadow pass: three draws every caster without a depth material of its own with one shared
+ * MeshDepthMaterial, which switched program at every change between batched, instanced, skinned and plain casters.
+ * Each variant but the plain one gets a depth material of its own (same programs); casters whose material needs a
+ * depth variant of its own (alpha-tested maps, displacement, clipping: three clones one per material) keep three's. */
+const DEPTH_TWINS = new Map();
+export function depthTwin(o) {
+  const m = o.material;
+  if (o.customDepthMaterial || !(o.isBatchedMesh || o.isInstancedMesh || o.isSkinnedMesh) || !m || Array.isArray(m)) return;
+  if (m.alphaTest > 0 || m.alphaToCoverage || (m.displacementMap && m.displacementScale !== 0) || m.clippingPlanes?.length) return;
+  // (the parts of the depth program's key that change with the object)
+  const key = `${!!o.isBatchedMesh}${!!o._colorsTexture}${!!o.isInstancedMesh}${!!o.instanceColor}${!!o.morphTexture}${!!o.isSkinnedMesh}`;
+  let t = DEPTH_TWINS.get(key);
+  if (!t) DEPTH_TWINS.set(key, t = new THREE.MeshDepthMaterial());
+  o.customDepthMaterial = t;
+}
+
 const COMMON_U = () => ({ uTime: U.time, uNight: U.night, uWet: U.wet, uRain: U.rain, uOfficeLit: LIT.office, uResiLit: LIT.resi, uDetailDist: U.detailDist });
 const COMMON_HEAD = /* glsl */`
 uniform float uTime; uniform float uNight; uniform float uWet; uniform float uRain; uniform float uOfficeLit; uniform float uResiLit; uniform float uDetailDist;
