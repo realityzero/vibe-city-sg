@@ -61,7 +61,15 @@ await page.waitForTimeout(6000); log(await st());
 
 // ---- three stars: patrol cars, the Air Wing, a roadblock ahead
 await page.evaluate(() => __game.wanted.add(2, 'Test: three stars'));
-await page.waitForFunction(() => __game.wanted.roadblocks.length > 0, null, { timeout: 60000, polling: 500 }).catch(() => log('no roadblock'));
+await page.waitForFunction(() => __game.wanted.roadblocks.length > 0, null, { timeout: 40000, polling: 500 }).catch(() => log('no roadblock on its own (the car was boxed in): one placed on demand'));
+// (boxed in, the car never reaches the speed a roadblock is set up ahead of: put it back on its lane at speed, ask)
+if (!(await page.evaluate(() => __game.wanted.roadblocks.length))) log(await page.evaluate(() => {
+  const g = __game, W = g.wanted, v = g.player.vehicle; if (!v) return 'on foot';
+  const f = new (v.position.constructor)(0, 0, -1).applyQuaternion(v.quaternion), at = W.laneAt(v.position.x, v.position.z, f.x, f.z, 25); if (!at) return 'off the road';
+  at.lane.path.sample(at.s, new (v.position.constructor)(), f); f.y = 0; f.normalize();
+  W._vel.copy(f).multiplyScalar(15);
+  return W.roadblock(v) ? 'roadblock placed' : 'no road ahead fits';
+}));
 log(await st());
 const rb = await page.evaluate(() => { const r = __game.wanted.roadblocks[0]; return r && { x: r.x, z: r.z, fx: r.fx, fz: r.fz }; });
 if (rb) {
