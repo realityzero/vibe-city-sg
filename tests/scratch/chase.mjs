@@ -38,11 +38,11 @@ const st = () => page.evaluate(() => { const W = __game.wanted, p = __game.playe
 log(await page.evaluate(() => {
   const g = __game, net = g.roadnet, P = g.player.position, V = P.constructor;
   // the way on: this lane, then at every junction the straightest connector, ~4 km of it
-  const ahead = (lane, s) => { const pts = []; let acc = 0; for (let k = 0; k < 80 && acc < 4000; k++) { for (let i = 0; i < lane.path.n; i++) if (lane.path.arc(i) > s) pts.push([lane.path.x(i), lane.path.z(i)]); acc += lane.path.length - s; let nx = null; for (const x of lane.next) if (Math.abs(x.turn) < 2 && (!nx || Math.abs(x.turn) < Math.abs(nx.turn))) nx = x; if (!nx) break; for (let i = 0; i < nx.path.n; i++) pts.push([nx.path.x(i), nx.path.z(i)]); lane = nx.lane; s = lane.s0; } return pts; };
+  const ahead = (lane, s) => { const pts = []; let acc = 0; for (let k = 0; k < 80 && acc < 4000; k++) { for (let i = 0; i < lane.path.n; i++) if (lane.path.arc(i) > s) pts.push([lane.path.x(i), lane.path.z(i)]); acc += lane.path.length - s; let nx = null; for (const x of lane.next) if (Math.abs(x.turn) < 2 && x.lane.cls >= 2 && !x.lane.edge.y && (!nx || Math.abs(x.turn) < Math.abs(nx.turn))) nx = x; if (!nx) break; for (let i = 0; i < nx.path.n; i++) pts.push([nx.path.x(i), nx.path.z(i)]); lane = nx.lane; s = lane.s0; } return pts; };
   const len = pts => { let a = 0; for (let i = 1; i < pts.length; i++) a += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return a; };
-  // the nearest big road with 2 km or more of way on from it
+  // the nearest main road (on the ground, not an expressway) with 2 km or more of way on from it
   let l = null, r = null;
-  for (const c of net.lanes.filter(l => l.cls <= 3 && !l.edge.y && l.s1 - l.s0 > 150).sort((a, b) => Math.hypot(a.path.x(0) - P.x, a.path.z(0) - P.z) - Math.hypot(b.path.x(0) - P.x, b.path.z(0) - P.z)).slice(0, 60)) { const q = ahead(c, c.s0 + 15); if (len(q) > 2000) { l = c; r = q; break; } }
+  for (const c of net.lanes.filter(l => l.cls >= 2 && l.cls <= 4 && !l.edge.y && l.s1 - l.s0 > 150).sort((a, b) => Math.hypot(a.path.x(0) - P.x, a.path.z(0) - P.z) - Math.hypot(b.path.x(0) - P.x, b.path.z(0) - P.z)).slice(0, 60)) { const q = ahead(c, c.s0 + 15); if (len(q) > 2000) { l = c; r = q; break; } }
   const pos = new V(), dir = new V();
   l.path.sample(l.s0 + 15, pos, dir);
   const yaw = Math.atan2(-dir.x, -dir.z);
