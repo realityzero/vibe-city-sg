@@ -1,8 +1,9 @@
 // Everyday Singapore at street level, placed while the city is built: kopitiam tables, beer-brand umbrellas, planters,
 // benches, shared bikes and pushcarts on open paving; potted plants along the five-foot-ways and aircon condensers on
-// shophouse back walls; HDB estates get covered linkways between blocks, a playground, a fitness corner and now and then
-// a wake's or a wedding's tent (the builder dresses void decks and hawker halls itself); big paved squares get trees in
-// grates, benches, planters and shelters.
+// shophouse back walls; HDB estates get covered linkways between blocks and out to the bus stop or the road, mature
+// trees on their greens, a playground, a fitness corner and now and then a wake's or a wedding's tent (the builder
+// dresses void decks and hawker halls itself); big paved squares get trees every 13 m in grates or raised beds, paired
+// benches, bins, planters, shelters, bollards along the kerb and, in the largest, a night market's stalls.
 // The pieces are instanced on the main thread (world/streetfurniture.js: one draw call, near the camera only); this
 // returns where they go. Linkways, one of a kind each, are written straight into the chunk's near-detail structure
 // geometry. Placement is hash-seeded (the builder's sequential rand() would move every tree placed after it) and keeps
@@ -17,6 +18,8 @@ const KIND = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 const SQUARE_TREES = [0, 2, 3], ESTATE_TREES = [0, 0, 2, 3, 3, 1, 7, 4];
 // clearances past a carriageway's kerb, a service road's edge and a footway's line: furniture, and a tree on a verge
 const KERB = [4.0, 1.8, 2.4], VERGE = [2.5, 1.5, 2.0];
+// what people walk round among the pieces landmarks set out (solid, but for the bar tables they sit at)
+const PLACED_R = { barTable: 1.0, treeBed: 1.45, bench: 0.8, bin: 0.35 };
 const HALL_FITTINGS = new Set(['stall', 'fan', 'trays']);
 
 // ---------------------------------------------------------------- placement
@@ -38,8 +41,12 @@ export function buildStreetscape(ctx) {
   };
   // something to walk round at local (lx, lz) of a piece placed at (x, z, yaw)
   const obstacle = (x, z, yaw, lx, lz, r, solid) => out.push(x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z - lx * Math.sin(yaw) + lz * Math.cos(yaw), r, solid ? 1 : 0);
-  // pieces a landmark sets out itself, on its own ground (Clarke Quay's bar terraces): [kind, x, z, yaw, h]
-  for (const [kind, x, z, yaw, h] of ctx.placed) put(kind, x, z, yaw, h, kind === 'barTable' ? 1.0 : 0, false);
+  // pieces a landmark sets out itself, on its own ground (Clarke Quay's bar terraces, Merlion Park's trees and
+  // benches): [kind, x, z, yaw, h]; a raised bed gets its tree (a rain tree)
+  for (const [kind, x, z, yaw, h] of ctx.placed) {
+    put(kind, x, z, yaw, h, PLACED_R[kind] || 0, kind !== 'barTable' && kind in PLACED_R);
+    if (kind === 'treeBed') ctx.plant(x, z, 0, 0.6 + h * 0.15, h * 6.283);
+  }
 
   // carriageways keep the sidewalk line beside them (hw + 2 m) and a little more clear; footways keep their line clear
   // (`kerb`: how far past a carriageway's, a service road's and a footway's edge or line, before pad)

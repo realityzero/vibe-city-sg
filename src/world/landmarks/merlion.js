@@ -368,6 +368,18 @@ function plazaGeometry(isWater) {
   return g;
 }
 
+/** the back of the park, by One Fullerton: rain trees in raised granite beds every 12 m, a bench facing the statue
+ * between each two and a bin (street furniture the city builder sets out: [kind, x, z, yaw, h]) */
+function parkFurniture(isWater) {
+  const out = [], dry = (x, z, r) => [0, 1, 2, 3, 4, 5, 6, 7].every(k => !isWater(x + Math.cos(k * Math.PI / 4) * r, z + Math.sin(k * Math.PI / 4) * r));
+  const x = PLAZA.west + 8;
+  for (let z = PLAZA.z; z <= PLAZA.z + 24; z += 12) {
+    if (onPlaza(x, z) && dry(x, z, 4)) out.push(['treeBed', x, z, 0, ((z * 0.37) % 1 + 1) % 1]);
+    if (onPlaza(x + 2.4, z + 6) && dry(x + 2.4, z + 6, 2)) out.push(['bench', x + 2.4, z + 6, Math.PI / 2, 0], ['bin', x + 2.4, z + 7.4, 0, 0.2]);
+  }
+  return out;
+}
+
 export function buildMerlion(city, quality, renderer, env = {}) {
   const statues = [
     // the hero statue a touch over life size (8.6 m -> ~10.8 m): read from across the bay against the CBD behind it
@@ -417,10 +429,13 @@ export function buildMerlion(city, quality, renderer, env = {}) {
     const m = new THREE.Mesh(plaza, new THREE.MeshStandardMaterial({ map: graniteTexture(), roughness: 0.78, metalness: 0 }));
     m.name = 'merlion_plaza'; m.receiveShadow = true; group.add(m);
   }
+  // (the park's own trees, in their beds, are the only ones left standing on it)
+  const furniture = env.isWater ? parkFurniture(env.isWater) : [], beds = furniture.filter(f => f[0] === 'treeBed');
   return {
     group, colliders, pois,
-    clearings: [{ x: PLAZA.x, z: PLAZA.z, r: PLAZA.r, inside: (x, z) => x >= PLAZA.west - 2 }],
+    clearings: [{ x: PLAZA.x, z: PLAZA.z, r: PLAZA.r, inside: (x, z) => x >= PLAZA.west - 2 && !beds.some(b => Math.hypot(b[1] - x, b[2] - z) < 0.5) }],
     exclusions: [circlePoly(612.5, 22.5, 5, 12)],
     reflective: group.children.filter(c => c.isMesh),
+    furniture,
   };
 }
