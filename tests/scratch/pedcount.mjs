@@ -1,5 +1,6 @@
 // Street life where the camera looks: people visible per gallery view (in the frustum, within 80 m, not hidden behind
-// the city) and the crowd's CPU cost per frame (Pedestrians.update + Scenes.update) on foot and driving.
+// the city; `far`: the same 80-260 m out, the far crowd's walkers included) and the crowd's CPU cost per frame
+// (Pedestrians.update + Scenes.update) on foot and driving.
 //   node tests/scratch/pedcount.mjs [--url http://127.0.0.1:4173/] [--q low|high] [--throttle 1.6] [--out dir]
 //                                   [--only sidewalk-crowd,merlion] [--cost-only | --views-only]
 import { launch } from '../mobile/lib.mjs';
@@ -18,6 +19,14 @@ const VIEWS = [
   ['clarke-quay-evening', 19.25, [-470, 6, -330], [-300, 10, -250]],
   ['sidewalk-crowd', 12, [-370, 1.7, 395], [-345, 1.5, 370]],
   ['play-onfoot', 11, null, null, 'foot'],
+  ['merlion-wide', 17.2, [720, 22, 120], [600, 6, 10]],
+  ['esplanade-bay', 17.5, [860, 22, -150], [700, 15, -310]],
+  ['raffles-skyline-day', 9.5, [1010, 24, 250], [300, 95, 360]],
+  ['clarke-quay-river', 20.5, [-520, 8, -300], [-460, 4, -380]],
+  ['hdb-voiddeck', 11, [-1866, 1.7, -74], [-1882, 1.4, -94]],
+  ['playground', 11, [-1914, 4.5, 1], [-1896, 0.8, 22]],
+  ['hawker-maxwell', 11, [-422, 3, 722], [-462, 2.5, 742]],
+  ['cbd-lunch', 12.5, [262, 2, 470], [300, 8, 520]],
 ];
 const h = await launch('chromium', { exclusive: process.argv.includes('--views-only') ? false : true, device: phone ? undefined : { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 } });
 const errs = []; h.page.on('pageerror', e => errs.push(e.message));
@@ -29,15 +38,20 @@ const load = async t => {
 };
 const count = () => h.page.evaluate(() => {
   const g = __game, cam = g.camera, T = cam.position.constructor;
-  let vis = 0, near = 0;
+  let vis = 0, near = 0, far = 0;
+  const look = (x, y, z) => {
+    const d = cam.position.distanceTo(new T(x, y, z)); if (d > 260) return -1;
+    const v = new T(x, y + 1, z).project(cam); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return -1;
+    const dir = new T(x - cam.position.x, y + 1.2 - cam.position.y, z - cam.position.z); const L = dir.length(); dir.multiplyScalar(1 / L);
+    return g.physics.raycast(cam.position, dir, L - 0.8) ? -1 : d;
+  };
   for (const p of g.peds.peds) {
-    const d = cam.position.distanceTo(p.pos); if (d > 80) continue;
-    const v = new T(p.pos.x, p.pos.y + 1, p.pos.z).project(cam); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
-    const dir = new T(p.pos.x - cam.position.x, p.pos.y + 1.2 - cam.position.y, p.pos.z - cam.position.z); const L = dir.length(); dir.multiplyScalar(1 / L);
-    if (g.physics.raycast(cam.position, dir, L - 0.8)) continue;
+    const d = look(p.pos.x, p.pos.y, p.pos.z); if (d < 0) continue;
+    if (d > 80) { far++; continue; }
     vis++; if (d < 30) near++;
   }
-  return { vis, near, total: g.peds.peds.length };
+  g.peds.far?.each?.((x, y, z) => { if (look(x, y, z) > 80) far++; });
+  return { vis, near, far, total: g.peds.peds.length };
 });
 if (!process.argv.includes('--cost-only')) {
   const list = VIEWS.filter(v => (!ONLY || ONLY.split(',').includes(v[0]))).sort((a, b) => a[1] - b[1]);
@@ -53,7 +67,7 @@ if (!process.argv.includes('--cost-only')) {
     }, [pos, look, hud]);
     await h.page.waitForTimeout(hud === 'drive' ? 9000 : 3500);
     const c = await count();
-    console.log(`${name.padEnd(22)} visible ${String(c?.vis ?? '-').padStart(3)}  (<30 m ${c?.near ?? '-'})  crowd ${c?.total ?? '-'}`);
+    console.log(`${name.padEnd(22)} visible ${String(c?.vis ?? '-').padStart(3)}  (<30 m ${c?.near ?? '-'})  80-260 m ${String(c?.far ?? '-').padStart(3)}  crowd ${c?.total ?? '-'}`);
     if (OUT) await h.page.screenshot({ path: `${OUT}/${Q}-${name}.png` });
   }
 }
