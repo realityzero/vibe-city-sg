@@ -13,7 +13,7 @@ const stat = await h.page.evaluate(async secs => {
   const g = __game, B = g.boats, water = (x, z) => g.city.isWater(x, z);
   const out = { loops: {}, ships: [], berths: [], left: 0, touch: 0, minGap: 1e9, moved: 0 };
   // hull footprint (width + 2 x 1.5 m, length + 2 x 2 m) on the water at every loop sample, both headings
-  for (const [name, L] of [['main', B.main], ['inner', B.inner]]) {
+  for (const [name, L] of [['main', B.main], ['inner', B.inner], ['dragon', B.dragon]]) {
     let bad = 0, worst = 1e9; const pts = [];
     for (let i = 0; i < L.n; i++) {
       const x = L.x[i], z = L.z[i], j = (i + 1) % L.n, dx = L.x[j] - x, dz = L.z[j] - z, l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
