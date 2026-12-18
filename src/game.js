@@ -55,6 +55,7 @@ import { WATER_LEVEL } from './core/constants.js';
 import { bakeHeightField } from './gfx/heightfield.js';
 import { installTextureRelease, releasedTextureStats } from './gfx/texrelease.js';
 import { gpuOnly, freeNow } from './gfx/geomrelease.js';
+import { depthTwin } from './gfx/materials.js';
 import { nextTask } from './core/nextTask.js';
 installTextureRelease();
 
@@ -498,6 +499,9 @@ export class Game {
     // transparent double-sided materials are drawn in two passes by three.js, flipping material.side and bumping
     // material.version twice per draw => a full program lookup every draw. One pass is plenty for glass/markers.
     scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; });
+    // batched and instanced shadow casters get depth materials of their own: no program switch between them and plain
+    // casters at every shadow draw
+    scene.traverse(depthTwin);
     // everything visible while compiling + uploading (LODs, night-only props, hidden pools...)
     const hidden = [];
     scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
