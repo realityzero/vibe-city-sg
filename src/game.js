@@ -499,8 +499,8 @@ export class Game {
     // transparent double-sided materials are drawn in two passes by three.js, flipping material.side and bumping
     // material.version twice per draw => a full program lookup every draw. One pass is plenty for glass/markers.
     scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; });
-    // batched and instanced shadow casters get depth materials of their own: no program switch between them and plain
-    // casters at every shadow draw
+    // batched, instanced and skinned shadow casters get depth materials of their own: no program switch between them
+    // and plain casters at every shadow draw
     scene.traverse(depthTwin);
     // everything visible while compiling + uploading (LODs, night-only props, hidden pools...)
     const hidden = [];

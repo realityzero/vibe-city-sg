@@ -64,13 +64,13 @@ export function twinMaterial(mat) {
 }
 
 /** The same for the shadow pass: three draws every caster without a depth material of its own with one shared
- * MeshDepthMaterial, which switched program at every change between batched, instanced and plain casters. Each
- * batched or instanced variant gets a depth material of its own (same programs); casters whose material needs a
+ * MeshDepthMaterial, which switched program at every change between batched, instanced, skinned and plain casters.
+ * Each variant but the plain one gets a depth material of its own (same programs); casters whose material needs a
  * depth variant of its own (alpha-tested maps, displacement, clipping: three clones one per material) keep three's. */
 const DEPTH_TWINS = new Map();
 export function depthTwin(o) {
   const m = o.material;
-  if (o.customDepthMaterial || !(o.isBatchedMesh || o.isInstancedMesh) || !m || Array.isArray(m)) return;
+  if (o.customDepthMaterial || !(o.isBatchedMesh || o.isInstancedMesh || o.isSkinnedMesh) || !m || Array.isArray(m)) return;
   if (m.alphaTest > 0 || m.alphaToCoverage || (m.displacementMap && m.displacementScale !== 0) || m.clippingPlanes?.length) return;
   // (the parts of the depth program's key that change with the object)
   const key = `${!!o.isBatchedMesh}${!!o._colorsTexture}${!!o.isInstancedMesh}${!!o.instanceColor}${!!o.morphTexture}${!!o.isSkinnedMesh}`;
