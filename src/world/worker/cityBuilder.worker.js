@@ -59,45 +59,49 @@ let F32_NORMALS = false; // ?f32normals: A/B against full-precision normals
 // so packing re-rolls no wall's streaks or mould.
 const wallBin = (x, z) => Math.floor(Math.atan2(z, x) * 2 + 10);
 // Facades (glass panes mirror the sky; a 0.4° tilt visibly moves a sharp reflection across a whole pane) take 16 bits.
-function packNormals(a, n, bits16 = false) {
-  const v = n / 3, M = bits16 ? 32767 : 127, o = bits16 ? new Int16Array(v * 4) : new Int8Array(v * 4), q = x => Math.round((x > 1 ? 1 : x < -1 ? -1 : x) * M);
-  for (let i = 0; i < v; i++) {
-    const x = a[i * 3], y = a[i * 3 + 1], z = a[i * 3 + 2];
-    let qx = q(x), qz = q(z);
-    if (Math.abs(y) <= 0.7 && (qx || qz)) {
-      const bin = wallBin(x, z);
-      if (wallBin(qx, qz) !== bin) {
-        const ang = Math.atan2(z, x); let best = null, be = Infinity;
-        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-          const cx = qx + dx, cz = qz + dz; if (Math.abs(cx) > M || Math.abs(cz) > M || wallBin(cx, cz) !== bin) continue;
-          const e = Math.abs(Math.atan2(cz, cx) - ang); if (e < be) { be = e; best = [cx, cz]; }
-        }
-        if (best) { qx = best[0]; qz = best[1]; }
+// Packed as each vertex is written (from its float32 value, as when the floats were kept and packed at the end): the
+// float normals were 12 bytes a vertex of the build's peak for nothing.
+const qn = (x, M) => Math.round((x > 1 ? 1 : x < -1 ? -1 : x) * M);
+function packNormal(o, x, y, z, M) {
+  x = Math.fround(x); y = Math.fround(y); z = Math.fround(z);
+  let qx = qn(x, M), qz = qn(z, M);
+  if (Math.abs(y) <= 0.7 && (qx || qz)) {
+    const bin = wallBin(x, z);
+    if (wallBin(qx, qz) !== bin) {
+      const ang = Math.atan2(z, x); let bx = 0, bz = 0, be = Infinity;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const cx = qx + dx, cz = qz + dz; if (Math.abs(cx) > M || Math.abs(cz) > M || wallBin(cx, cz) !== bin) continue;
+        const e = Math.abs(Math.atan2(cz, cx) - ang); if (e < be) { be = e; bx = cx; bz = cz; }
       }
+      if (be < Infinity) { qx = bx; qz = bz; }
     }
-    o[i * 4] = qx; o[i * 4 + 1] = q(y); o[i * 4 + 2] = qz;
   }
-  return o;
+  o.p4(qx, qn(y, M), qz, 0);
 }
 class Geo {
-  constructor(layout) { this.layout = layout; this.b = {}; for (const k in layout) this.b[k] = new Buf(); this.idx = new IBuf(); this.vc = 0; }
+  constructor(layout) {
+    this.layout = layout; this.b = {}; for (const k in layout) this.b[k] = new Buf(); this.idx = new IBuf(); this.vc = 0;
+    this.nM = F32_NORMALS ? 0 : layout === WALL_LAYOUT ? 32767 : 127; // normals' packing scale (0: floats)
+    if (this.nM) this.b.normal = new Buf(256, this.nM > 127 ? Int16Array : Int8Array);
+  }
+  nrm(x, y, z) { if (this.nM) packNormal(this.b.normal, x, y, z, this.nM); else this.b.normal.p3(x, y, z); }
   // v: object of arrays per attribute name (the general form; the hot paths use the positional writers below)
-  vert(v) { for (const k in this.layout) { if (k === 'aRec') this.b.aRec.p1(recIndex(v.aF1, v.aF2)); else this.b[k].pa(v[k]); } return this.vc++; }
+  vert(v) { for (const k in this.layout) { if (k === 'aRec') this.b.aRec.p1(recIndex(v.aF1, v.aF2)); else if (k === 'normal') this.nrm(v.normal[0], v.normal[1], v.normal[2]); else this.b[k].pa(v[k]); } return this.vc++; }
   /** WALL_LAYOUT vertex: position, normal n[3], colour col[3], aWall (u, v), facade record (f1, f2) */
-  wv(x, y, z, n, col, u, v, f1, f2) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); B.aWall.p2(u, v); B.aRec.p1(recIndex(f1, f2)); return this.vc++; }
+  wv(x, y, z, n, col, u, v, f1, f2) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); B.aWall.p2(u, v); B.aRec.p1(recIndex(f1, f2)); return this.vc++; }
   /** SIMPLE_LAYOUT vertex */
-  sv(x, y, z, n, col) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); return this.vc++; }
+  sv(x, y, z, n, col) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); return this.vc++; }
   /** ROOF_LAYOUT vertex: normal as scalars, aRoof r[4] */
-  rv(x, y, z, nx, ny, nz, col, r) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(nx, ny, nz); B.color.p3(col[0], col[1], col[2]); B.aRoof.p4(r[0], r[1], r[2], r[3]); return this.vc++; }
+  rv(x, y, z, nx, ny, nz, col, r) { const B = this.b; B.position.p3(x, y, z); this.nrm(nx, ny, nz); B.color.p3(col[0], col[1], col[2]); B.aRoof.p4(r[0], r[1], r[2], r[3]); return this.vc++; }
   /** ROAD_LAYOUT vertex: aRoad (r0..r3), aLanes (l0..l3), aJunc (j0..j3) */
-  dv(x, y, z, nx, ny, nz, r0, r1, r2, r3, l0, l1, l2, l3, j0, j1, j2, j3) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(nx, ny, nz); B.aRoad.p4(r0, r1, r2, r3); B.aLanes.p4(l0, l1, l2, l3); B.aJunc.p4(j0, j1, j2, j3); return this.vc++; }
+  dv(x, y, z, nx, ny, nz, r0, r1, r2, r3, l0, l1, l2, l3, j0, j1, j2, j3) { const B = this.b; B.position.p3(x, y, z); this.nrm(nx, ny, nz); B.aRoad.p4(r0, r1, r2, r3); B.aLanes.p4(l0, l1, l2, l3); B.aJunc.p4(j0, j1, j2, j3); return this.vc++; }
   tri(a, b, c) { this.idx.p3(a, b, c); TC[TAG] = (TC[TAG] || 0) + 1; }
   empty() { return this.vc === 0; }
   out() {
     const o = { attributes: {}, index: this.idx.out(), count: this.vc };
     for (const k in this.layout) {
       const b = this.b[k];
-      if (k === 'normal' && !F32_NORMALS) { o.attributes[k] = { array: packNormals(b.a, b.n, this.layout === WALL_LAYOUT), itemSize: 4, normalized: true }; b.free(); }
+      if (k === 'normal' && this.nM) o.attributes[k] = { array: b.out(), itemSize: 4, normalized: true };
       else o.attributes[k] = { array: b.out(), itemSize: this.layout[k] };
     }
     return o;

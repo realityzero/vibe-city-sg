@@ -118,7 +118,8 @@ composited layers at device scale, ~12 MB per full-screen layer on an iPhone 12)
 for a while, so allocation *churn* during the load matters as well as what stays alive.
 - **City worker** (`cityBuilder.worker.js`): growable typed buffers start small (every chunk owns ~40) and grow / trim
   with `ArrayBuffer.transfer` (old memory released at once, not at the next GC); vertices go through the positional
-  writers (`wv/sv/rv/dv`, `p1..p4`) — no object or array literal, spread or string key per vertex. Its output is
+  writers (`wv/sv/rv/dv`, `p1..p4`) — no object or array literal, spread or string key per vertex; normals are packed
+  as they are written (no float copy of them during the build). Its output is
   checked bit-identical with `tests/mobile/workerhash.mjs`; `tests/mobile/workermem.mjs` / `workerallocs.mjs` measure it.
 - **Road network** (`world/roadnet.js`): every lane, sidewalk and junction-connector point lives in one packed
   `PathStore` (doubles; a `Path` is an offset + count into it), built with scalar math — no array per point or typed
