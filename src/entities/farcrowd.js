@@ -24,7 +24,7 @@ export class FarCrowd {
     this.game.scene.add(this.crowd.mesh);
     this.list = [];
     this._o = { x: 0, y: 0, z: 0, yaw: 0, anim: 0, phase: 0, speed: 1, look: undefined };
-    this._check = 0; // round robin of sight re-tests
+    this._check = 0; this._frame = 0; // round robin of sight re-tests; which half of the walkers steps this frame
   }
 
   /** every walker's position (tests count them) */
@@ -56,7 +56,7 @@ export class FarCrowd {
   }
 
   _add(w) {
-    w.slot = -1; w.hs = w.look.height / 1.78;
+    w.slot = -1; w.lag = 0; w.hs = w.look.height / 1.78;
     if (!w.target) this._place(w);
     this.list.push(w);
   }
@@ -91,18 +91,22 @@ export class FarCrowd {
   update(dt, target) {
     const P = this.peds, V = P.viewer, L = this.list, crowd = this.crowd, o = this._o, rain = U.rain.value;
     // top up (all at once at a camera cut), sight rays rationed
-    for (let k = 0, n = P.seeding ? 80 : 4, rays = P.seeding ? 40 : 2; k < n && rays > 0 && L.length < target; k++) rays -= this._spawn();
-    // one walker a frame is looked at again: hidden behind the city now, it's let go (nobody sees it go)
-    if (L.length && !this._sees(L[this._check = (this._check + 1) % L.length].x, L[this._check].z)) L.splice(this._check, 1);
+    for (let k = 0, n = P.seeding ? 80 : 3, rays = P.seeding ? 40 : 1; k < n && rays > 0 && L.length < target; k++) rays -= this._spawn();
+    // every other frame a walker is looked at again: hidden behind the city now, it's let go (nobody sees it go)
+    const odd = (this._frame = (this._frame + 1) & 1);
+    if (odd && L.length && !this._sees(L[this._check = (this._check + 1) % L.length].x, L[this._check].z)) L.splice(this._check, 1);
     let n = 0, kept = 0;
     for (let i = 0; i < L.length; i++) {
       const w = L[i];
-      if (w.target) {
-        const dx = w.target.x - w.x, dz = w.target.z - w.z, l = Math.hypot(dx, dz), step = w.speed * dt;
+      // (half of them stepped a frame, by two frames' worth: a 4 cm step is less than a pixel that far out)
+      if (((i + odd) & 1) === 0) {
+        w.lag += dt;
+      } else if (w.target) {
+        const dx = w.target.x - w.x, dz = w.target.z - w.z, l = Math.hypot(dx, dz), step = w.speed * (dt + w.lag); w.lag = 0;
         if (l <= step) { w.target = null; this._place(w); }
         else { w.fx = dx / l; w.fz = dz / l; w.x += w.fx * step; w.z += w.fz * step; w.yaw = yawTo(w.fx, w.fz); }
       } else {
-        w.s += w.dir * w.speed * dt;
+        w.s += w.dir * w.speed * (dt + w.lag); w.lag = 0;
         if (w.s < 0 || w.s > w.w.path.length) this._atEnd(w);
         if (!w.target) this._place(w);
       }

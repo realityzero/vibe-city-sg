@@ -347,7 +347,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   or `Game.relocate` fills the new view at once. Scenes (`world/scenes.js`) also activate around the camera.
 - District x hour: on top of the hourly curve, 2.5x the people in Chinatown and the quays at night and in Raffles
   Place / the CBD at lunch (1.5x at the commutes, 1.6x Kampong Glam and Bugis at night), 2x within 120 m of a food
-  centre or an MRT exit at meal times; estates stay calm (`RUSH`, `_boost`).
+  centre or an MRT exit at meal times; estates stay calm (`RUSH`, `_boost`). The street crowd takes at most 2x of it
+  (its people cost CPU), the far crowd all of it; paths take more walkers in a rush.
 - **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, 1.2x as many people again,
   walking the vetted walkways with no AI (one instanced draw of a ~300-triangle body with the crowd's material and
   clock: no program of its own, no shadow, marked moving for TAA), placed where the camera sees them (a sight ray each)

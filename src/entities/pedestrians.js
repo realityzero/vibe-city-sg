@@ -38,7 +38,8 @@ const HOURLY = [0.22, 0.16, 0.12, 0.1, 0.1, 0.14, 0.3, 0.6, 0.85, 0.75, 0.75, 0.
 const inHours = (t, a, b) => (a <= b ? t >= a && t < b : t >= a || t < b);
 // ...and where it packs the streets, on top of that: [districts, from, to (hours), times as many people]. Chinatown and
 // the quays out at night, Raffles Place and the CBD at lunch, the town's food centres and MRT exits at meal times
-// (HOTSPOT_RUSH); the heartland estates stay calm. The far crowd (entities/farcrowd.js) is FAR_SHARE of the street's.
+// (HOTSPOT_RUSH); the heartland estates stay calm. The far crowd (entities/farcrowd.js) is FAR_SHARE of the street's
+// and takes the whole rush; the street crowd (the CPU's share: AI, reactions) at most NEAR_RUSH of it.
 const RUSH = [
   [new Set(['Chinatown', 'Clarke Quay', 'Boat Quay']), 19, 1, 2.5],
   [new Set(['Kampong Glam', 'Bugis']), 19, 23.5, 1.6],
@@ -46,7 +47,7 @@ const RUSH = [
   [new Set(['Raffles Place', 'Downtown Core', 'Tanjong Pagar']), 8, 9.5, 1.5],
   [new Set(['Raffles Place', 'Downtown Core', 'Tanjong Pagar']), 17.5, 19, 1.5],
 ];
-const MEALS = [[7, 9], [11.5, 14], [17.5, 20.5]], HOTSPOT_RUSH = 2, BOOST_MAX = 2.5, FAR_SHARE = 1.2;
+const MEALS = [[7, 9], [11.5, 14], [17.5, 20.5]], HOTSPOT_RUSH = 2, BOOST_MAX = 2.5, NEAR_RUSH = 2, FAR_SHARE = 1.2;
 /** 0..1: how far into hours [a, b) t is, ramped over half an hour at each end */
 const ramp = (t, a, b) => {
   const span = (b - a + 24) % 24, u = (t - a + 24) % 24;
@@ -89,9 +90,9 @@ export class Pedestrians {
     this.game = game;
     this.walkways = new Walkways(game);
     this.maxWalkers = max;
-    // room for the busiest quarter at its busiest hour (BOOST_MAX) plus posed scene crowds, diners (world/scenes.js)
+    // room for the busiest quarter at its busiest hour (NEAR_RUSH) plus posed scene crowds, diners (world/scenes.js)
     // and staged street scenes
-    this.max = Math.round(max * BOOST_MAX) + 200;
+    this.max = Math.round(max * NEAR_RUSH) + 200;
     // the same people per square metre of view on every preset: the phone's 80 cover a 75 m view, 150 cover ~100 m
     this.view = Math.round(75 * Math.sqrt(max / 80));
     this.keep = this.view * 1.35;   // beyond this anyone not pinned is recycled, seen or not (a few pixels tall)
@@ -495,9 +496,10 @@ export class Pedestrians {
     const t = game.sky.time, district = this._district(V);
     let dens = HOURLY[Math.floor(t) % 24] + (HOURLY[(Math.floor(t) + 1) % 24] - HOURLY[Math.floor(t) % 24]) * (t % 1);
     if (NIGHTLIFE.has(district) && inHours(t, 19, 2)) dens = Math.max(dens, 0.95);
-    this._rush = this._boost(district, t);
-    dens *= this._rush * (1 - 0.35 * U.rain.value);
-    const target = this._target = Math.round(this.maxWalkers * dens);
+    const rush = this._boost(district, t);
+    this._rush = Math.min(NEAR_RUSH, rush);
+    dens *= 1 - 0.35 * U.rain.value;
+    const target = this._target = Math.round(this.maxWalkers * dens * this._rush);
     let ambient = 0, standing = 0;
     for (const p of this.peds) if (!p.pose && !p.script) { ambient++; if (p.cluster) standing++; }
     this.spawnT -= dt;
@@ -633,7 +635,7 @@ export class Pedestrians {
     }
     crowd.setCount(n);
     crowd.update(dt);
-    this.far.update(dt, Math.round(this.farBase * dens));
+    this.far.update(dt, Math.round(this.farBase * dens * rush));
   }
 
   _district(V) {
