@@ -108,7 +108,7 @@ export function buildMBS(city, quality) {
   // slim mullions; at night the light is the rooms' (a warm grid, room by room, some dark, many behind curtains) and
   // the spandrels stay dark but for a faint wash from the floodlights at their feet: not an even cream wall. (The glass
   // is barely a mirror: as one it gave back the warm night haze, the whole tower a cream sheen)
-  const towerMat = facadeMaterial({ wall: 0xdfe3e4, glass: 0x3a5463, cell: [4.3, 3.47], frame: [0.05, 0.36, 0.04], lit: 0.6, vary: 0.6, curtains: 0.55, seed: 3, litIntensity: 0.5, warm: 0xffcf96, cool: 0xffe9cc, glassRough: 0.1, glassMetal: 0.14, wallGlow: 0.02, wallGlowColor: 0xffe6c8, wallGlowY: [10, 70, 0.2] });
+  const towerMat = facadeMaterial({ wall: 0xdfe3e4, glass: 0x3a5463, cell: [4.3, 3.47], frame: [0.05, 0.36, 0.04], lit: 0.6, vary: 0.6, curtains: 0.55, homes: true, seed: 3, litIntensity: 0.5, warm: 0xffcf96, cool: 0xffe9cc, glassRough: 0.1, glassMetal: 0.14, wallGlow: 0.02, wallGlowColor: 0xffe6c8, wallGlowY: [10, 70, 0.2] });
   const innerMat = facadeMaterial({ wall: 0x9aa3a8, glass: 0x2e3b42, cell: [3.0, 3.47], frame: [0.1, 0.3, 0.05], lit: 0.25, seed: 5, litIntensity: 1.6 });
   const hullMat = new THREE.MeshStandardMaterial({ color: 0xe9ebec, roughness: 0.4, metalness: 0.35 });
   // the SkyPark's underside, washed with light from the tower tops at night (the hull reads as a lit ship's keel)
@@ -125,7 +125,7 @@ export function buildMBS(city, quality) {
   // of the ground floor glow shop by shop (some bright, some dim, a few dark); the floors above and the expo halls'
   // glazing only dimly, the mullions and slabs breaking it into vertical panes (it read as one amber shed: the haze
   // mirrored in big metallic panes as much as the light behind them)
-  const podGlass = facadeMaterial({ wall: 0x8e979b, glass: 0x26343c, cell: [2.8, 5.5], frame: [0.07, 0.05, 0.08], lit: 0.8, seed: 11, warm: 0xffcf9a, cool: 0xfff0dc, litIntensity: 0.035, curtains: 0, vary: 0.55, glassMetal: 0.14, glassRough: 0.2 });
+  const podGlass = facadeMaterial({ wall: 0x8e979b, glass: 0x26343c, cell: [2.8, 5.5], frame: [0.07, 0.05, 0.08], lit: 0.95, seed: 11, warm: 0xffcf9a, cool: 0xfff0dc, litIntensity: 0.05, curtains: 0, vary: 0.3, glassMetal: 0.14, glassRough: 0.2 });
   const podUpper = facadeMaterial({ wall: 0x8e979b, glass: 0x222d34, cell: [2.8, 5.5], frame: [0.07, 0.05, 0.08], lit: 0.45, seed: 12, warm: 0xffd6a8, cool: 0xfff0dc, litIntensity: 0.018, curtains: 0.3, vary: 0.6, glassMetal: 0.14, glassRough: 0.2 });
   // the roof's stainless edge over the promenade, undulating along the bay; a soft line of light under its lip
   const canopyEdge = nightGlowMaterial(0xfff2dc, 0.45, { base: 0xdfe2e3, rough: 0.3, metal: 0.75 });

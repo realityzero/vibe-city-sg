@@ -76,7 +76,7 @@ export function buildCollyer(city) {
   const hotel = byId.get(BAY_HOTEL);
   if (hotel) {
     const r = ringOf(hotel), H = 21.5;
-    const fritted = facadeMaterial({ wall: 0xeef0ef, glass: 0x9bb6bb, cell: [1.7, 4.1], frame: [0.07, 0.1, 0.05], lit: 0.7, vary: 0.6, curtains: 0.4, seed: 91, warm: 0xffd6a0, cool: 0xfff0d8, litIntensity: 1.5, glassRough: 0.18, glassMetal: 0.35, wallGlow: 0.05 });
+    const fritted = facadeMaterial({ wall: 0xeef0ef, glass: 0x9bb6bb, cell: [1.7, 4.1], frame: [0.07, 0.1, 0.05], lit: 0.7, vary: 0.6, curtains: 0.4, seed: 91, warm: 0xffd6a0, cool: 0xfff0d8, litIntensity: 1.0, glassRough: 0.18, glassMetal: 0.35, wallGlow: 0.05, homes: true });
     B.add(fritted, extrudeFootprint(r, 0, H, { top: false }));
     B.add(stucco, extrudeFootprint(offsetRing(r, 0.6), H, H + 1.1, { top: false, bottom: true }));
     B.add(M.deck, capGeometry(offsetRing(r, 0.6), H + 1.1));

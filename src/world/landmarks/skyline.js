@@ -53,10 +53,10 @@ export function buildSkyline(city, quality) {
   const has = id => byId.has(id);
 
   // ---- materials (shared across the cluster)
-  const finGlass = facadeMaterial({ wall: 0xe4e7e8, glass: 0x415a68, cell: [1.6, 4.2], frame: [0.17, 0.035, 0.02], lit: 0.55, seed: 71, litIntensity: 2.0, wallGlow: 0.08, glassRough: 0.05 });
-  const pickGlass = facadeMaterial({ wall: 0xf3f3ef, glass: 0x38545e, cell: [3.0, 3.6], frame: [0.04, 0.24, 0.1], lit: 0.6, seed: 72, warm: 0xffe2b0, litIntensity: 2.0 });
-  const hdb = facadeMaterial({ wall: 0xd6d3cc, glass: 0x2f383d, cell: [2.6, 2.94], frame: [0.16, 0.28, 0.2], lit: 0.5, seed: 73, litIntensity: 1.7, wallRough: 0.85, glassMetal: 0.3, glassRough: 0.3, accent: 0.05, accentA: 0xaab8c4, accentB: 0xd9ccb2, warm: 0xfff0c8, cool: 0xe8f4ff });
-  const louvre = facadeMaterial({ wall: 0xf4f4f0, glass: 0x34444c, cell: [2.4, 3.3], frame: [0.05, 0.42, 0.05], lit: 0.5, seed: 74, litIntensity: 1.9 });
+  const finGlass = facadeMaterial({ wall: 0xe4e7e8, glass: 0x415a68, cell: [1.6, 4.2], frame: [0.17, 0.035, 0.02], lit: 0.55, seed: 71, litIntensity: 1.1, wallGlow: 0.08, glassRough: 0.05 });
+  const pickGlass = facadeMaterial({ wall: 0xf3f3ef, glass: 0x38545e, cell: [3.0, 3.6], frame: [0.04, 0.24, 0.1], lit: 0.6, seed: 72, warm: 0xffe2b0, litIntensity: 1.1, homes: true });
+  const hdb = facadeMaterial({ wall: 0xd6d3cc, glass: 0x2f383d, cell: [2.6, 2.94], frame: [0.16, 0.28, 0.2], lit: 0.5, seed: 73, litIntensity: 1.1, wallRough: 0.85, glassMetal: 0.3, glassRough: 0.3, accent: 0.05, accentA: 0xaab8c4, accentB: 0xd9ccb2, warm: 0xfff0c8, cool: 0xe8f4ff, homes: true });
+  const louvre = facadeMaterial({ wall: 0xf4f4f0, glass: 0x34444c, cell: [2.4, 3.3], frame: [0.05, 0.42, 0.05], lit: 0.5, seed: 74, litIntensity: 1.1, homes: true });
   const oTex = oasiaTexture();
   const oasiaMesh = new THREE.MeshStandardMaterial({ map: oTex, roughness: 0.75, metalness: 0.25, emissive: 0xff5a3c, emissiveMap: oTex });
   oasiaMesh.onBeforeCompile = sh => { sh.uniforms.uNight = U.night; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 0.22 * uNight;'); };
@@ -65,6 +65,7 @@ export function buildSkyline(city, quality) {
   const crownLight = nightGlowMaterial(0xe8f4ff, 2.2, { base: 0xdfe4e6, rough: 0.3, metal: 0.6 }); // a lit crown, not a white-out
   const warmBand = nightGlowMaterial(0xffe7c2, 0.7, { base: 0xf2f2ee, rough: 0.5 });       // white slab edges washed with light at night
   const voidGlow = nightGlowMaterial(0xfff0d0, 0.75, { base: 0x2a3034, rough: 0.6 });       // ceilings of open sky gardens
+  const crownRoof = new THREE.MeshStandardMaterial({ color: 0xaebcc3, roughness: 0.32, metalness: 0.45 }); // MBFC's wave crowns: pale frit glass, not a black cap from above
   const exList = [];
   const colliders = [];
   const fins = [];   // instanced vertical fins: {x, z, y0, y1, ang}
@@ -274,7 +275,7 @@ export function buildSkyline(city, quality) {
       if (want < 0) for (let q = 0; q < 3; q++) { const A = t * 9 + 3 + q, B2 = t * 9 + 6 + q; [pp[A], pp[B2]] = [pp[B2], pp[A]]; }
     }
     g.computeVertexNormals();
-    B.add(M.darkGlass, g);
+    B.add(crownRoof, g);
     // lit rim tracing the sloped top
     const rim = [];
     for (let i = 0; i < rr.length; i++) { const p = rr[i], q = rr[(i + 1) % rr.length]; const tp = top(p[0], p[1]), tq = top(q[0], q[1]); rim.push(p[0], tp - 0.8, p[1], q[0], tq - 0.8, q[1], q[0], tq, q[1], p[0], tp - 0.8, p[1], q[0], tq, q[1], p[0], tp, p[1]); }
