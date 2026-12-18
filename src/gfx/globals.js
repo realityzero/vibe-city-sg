@@ -14,4 +14,5 @@ export const U = {
   iblDiffuse: { value: 1.0 },   // multiplier on image-based diffuse (patched materials)
   iblSpec: { value: 1.0 },      // multiplier on image-based reflections (patched materials)
   detailDist: { value: 260 },   // facade interior-mapping range (m); 0 during the planar reflection pass
+  pixelFoot: { value: 1 },      // the displayed pixel in rendered pixels: < 1 under temporal upscaling (facade AA, signs)
 };

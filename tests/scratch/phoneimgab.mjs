@@ -1,4 +1,4 @@
-// What the phone image chain costs (temporal AA, the in-engine FSR 1 upscale) at the iPhone 12's settings: frames are
+// What the phone image chain costs (temporal AA upscaling to the canvas) at the iPhone 12's settings: frames are
 // rendered back to back (as in gpusplit.mjs, so the GPU runs at full clock) with each variant switched in place, the
 // variants interleaved over several rounds at a few fixed views. Prints ms per frame and the A14 estimate (x4.5).
 //   node tests/scratch/phoneimgab.mjs [--url http://127.0.0.1:4173/] [--rounds 4]
@@ -7,9 +7,9 @@ import { launch } from '../mobile/lib.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const URL0 = arg('url', 'http://127.0.0.1:4173/'), ROUNDS = +arg('rounds', 4);
 const VARIANTS = JSON.parse(arg('variants', 'null')) ?? [
-  ['before (FXAA+RCAS, browser stretch)', { taa: false, upscale: false }],
-  ['FXAA + EASU', { taa: false, upscale: true }],
-  ['TAA + EASU', { taa: true, upscale: true }],
+  ['FXAA + RCAS, browser stretch', { taa: false, upscale: false }],
+  ['FXAA + spatial upscale', { taa: false, upscale: true }],
+  ['TAA upscale', { taa: true, upscale: true }],
 ];
 const VIEWS = [['spawn street', null], ['Marina Bay', [[480, 40, 140], [760, 60, 300]]], ['CBD street', [[80, 2.2, -30], [200, 20, -60]]], ['aerial', [[-200, 420, 900], [200, 0, 100]]]];
 
@@ -28,7 +28,7 @@ const set = v => h.page.evaluate(v => {
   const R = __game.R; R.allow.taa = v.taa; R.allow.upscale = v.upscale;
   R.__q0 ??= { ...R.q }; Object.assign(R.q, R.__q0); if (v.out) R.q.upscale = v.out;
   R.applyQualityToPost(); R.resize();
-  if (v.sharpen !== undefined) R.upPass.sharpen = v.sharpen;
+  if (v.sharpen !== undefined) R.taa.sharpen = v.sharpen;
   return `${R.width}x${R.height} -> canvas ${R.canvas.width}x${R.canvas.height}`;
 }, v);
 for (const [view, cam] of VIEWS) {

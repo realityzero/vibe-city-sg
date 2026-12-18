@@ -175,10 +175,11 @@ export function createFacadeMaterial({ reflection = false } = {}) {
   return patch(mat, {
     key: 'facade-v4', specMul: 1.35,
     uniforms: { ...COMMON_U(), uSigns: { value: makeSignAtlas() }, uInterior: { value: makeInteriorAtlas() }, uSunDirF: U.sunDir, uRec: FACADE_REC,
-      uLamp: STREET.lamp, uLampOrigin: STREET.lampOrigin, uLampSize: STREET.lampSize, uStreetGlow: STREET.glow },
+      uLamp: STREET.lamp, uLampOrigin: STREET.lampOrigin, uLampSize: STREET.lampSize, uStreetGlow: STREET.glow, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
-    fragHead: COMMON_HEAD + SHOP_UNITS + /* glsl */`
+    // (window grids, signboards and block numbers filtered for the displayed pixel: shaderlib.js AA)
+    fragHead: 'uniform float uPixelFoot;\n#define PIXEL_FOOT uPixelFoot\n' + COMMON_HEAD + SHOP_UNITS + /* glsl */`
       varying vec2 vWall; varying vec4 vF1; varying vec4 vF2;
       uniform sampler2D uSigns; uniform sampler2D uInterior; uniform vec3 uSunDirF;
       uniform sampler2D uLamp; uniform vec2 uLampOrigin; uniform vec2 uLampSize; uniform float uStreetGlow;
@@ -235,7 +236,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       const vec2 SIGN_GRID = vec2(4.0, ${SIGN_ROWS}.0);
       vec4 signBoard(float idx, vec2 bp, vec2 gx, vec2 gy) {
         vec2 o = vec2(mod(idx, 4.0), floor(idx / 4.0));
-        return textureGrad(uSigns, (o + vec2(bp.x, 1.0 - bp.y)) / SIGN_GRID, gx / SIGN_GRID, gy / SIGN_GRID);
+        return textureGrad(uSigns, (o + vec2(bp.x, 1.0 - bp.y)) / SIGN_GRID, gx * PIXEL_FOOT / SIGN_GRID, gy * PIXEL_FOOT / SIGN_GRID);
       }`,
     fragAfterMetal: /* glsl */`
       float fStyle = floor(vF1.x + 0.5);
@@ -413,7 +414,7 @@ ${SHOP_UNIT_SETUP}
           // above and below: a dotted frame round the number); magnified, the mask's edge is cut at half coverage
           // (crisp, not a soft blur); minified, coverage as it is
           vec2 g = vec2(lx, -ly) * 0.9 / vec2(${BLOCK_GLYPHS.length}.0, SIGN_GRID.y);
-          float a = textureGrad(uSigns, vec2((glyph + 0.05 + fract(lx) * 0.9) / ${BLOCK_GLYPHS.length}.0, (15.05 + (1.0 - ly) * 0.9) / SIGN_GRID.y), dFdx(g), dFdy(g)).a;
+          float a = textureGrad(uSigns, vec2((glyph + 0.05 + fract(lx) * 0.9) / ${BLOCK_GLYPHS.length}.0, (15.05 + (1.0 - ly) * 0.9) / SIGN_GRID.y), dFdx(g) * PIXEL_FOOT, dFdy(g) * PIXEL_FOOT).a;
           a *= smoothstep(0.02, 0.1, ly) * (1.0 - smoothstep(0.9, 0.98, ly)) * smoothstep(0.0, 0.04, fract(lx)) * (1.0 - smoothstep(0.96, 1.0, fract(lx)));
           float tpp = fwidth(lx) * ${(2048 / BLOCK_GLYPHS.length * 0.9).toFixed(1)};
           float w = clamp(fwidth(a), 0.02, 0.5);
