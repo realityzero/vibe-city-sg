@@ -634,21 +634,25 @@ ${SHOP_UNIT_SETUP}
           float hv = resi ? h : 0.4 + 0.2 * h;
           vec3 roomBase = mix(vec3(0.55, 0.5, 0.42), vec3(0.75, 0.75, 0.78), hv);
           if (resi) roomBase = mix(vec3(0.62, 0.5, 0.38), vec3(0.7, 0.66, 0.6), h);
-          // colour temperature: offices are mostly cool 4000-5000K LED, the odd tenant warm 3000K; HDB homes half cool
-          // fluorescent. Where windows (homes) or tenancies (offices) blur together, the building's mix: no colour confetti
-          float warmF = hash12(vec2(cid.y + span * 3.1, fSeed * 13.0 + 5.0)), warmS = 0.1 + 0.2 * fract(fSeed * 3.3);
-          vec3 lampCol = resi ? (hdb && h > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
-                              : (warmF < warmS ? vec3(1.0, 0.78, 0.52) : mix(vec3(0.74, 0.85, 1.0), vec3(0.88, 0.94, 1.0), warmF));
-          vec3 lampAvg = resi ? mix(vec3(1.0, 0.71, 0.44), vec3(0.8, 0.9, 1.0), hdb ? 0.5 : 0.0) : mix(vec3(0.81, 0.9, 1.0), vec3(1.0, 0.78, 0.52), warmS);
-          // the share lit, level by level: the window up close; its tenancy where columns go sub-pixel (homes: the
-          // block's, once a flat's storey is under ~1.5 px); the block where floors go under ~1.5 px; the building where
-          // blocks do
-          vec2 lod = vec2(smoothstep(0.5, 0.85, max(fw.y, fw.x / 6.0)), smoothstep(3.0, 5.0, fw.y));
-          float homeLod = smoothstep(0.25, 0.75, max(fw.y, fw.x / 2.5));
-          float share = mix(mix(homes ? blkLit : (spanOn ? 1.0 : 0.0), blkLit, lod.x), litFrac, lod.y);
-          float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit);
-          lampCol = mix(lampCol, lampAvg, homes ? homeLod : lod.x);
-          float lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * hv, 0.55, farLit);
+          vec3 lampCol = vec3(1.0);
+          float lampI = 0.0;
+          if (litFrac > 0.0) {   // (no room lamps by day)
+            // colour temperature: offices are mostly cool 4000-5000K LED, the odd tenant warm 3000K; HDB homes half cool
+            // fluorescent. Where windows (homes) or tenancies (offices) blur together, the building's mix: no colour confetti
+            float warmF = hash12(vec2(cid.y + span * 3.1, fSeed * 13.0 + 5.0)), warmS = 0.1 + 0.2 * fract(fSeed * 3.3);
+            lampCol = resi ? (hdb && h > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
+                           : (warmF < warmS ? vec3(1.0, 0.78, 0.52) : mix(vec3(0.74, 0.85, 1.0), vec3(0.88, 0.94, 1.0), warmF));
+            vec3 lampAvg = resi ? mix(vec3(1.0, 0.71, 0.44), vec3(0.8, 0.9, 1.0), hdb ? 0.5 : 0.0) : mix(vec3(0.81, 0.9, 1.0), vec3(1.0, 0.78, 0.52), warmS);
+            // the share lit, level by level: the window up close; its tenancy where columns go sub-pixel (homes: the
+            // block's, once a flat's storey is under ~1.5 px); the block where floors go under ~1.5 px; the building
+            // where blocks do
+            vec2 lod = vec2(smoothstep(0.5, 0.85, max(fw.y, fw.x / 6.0)), smoothstep(3.0, 5.0, fw.y));
+            float homeLod = smoothstep(0.25, 0.75, max(fw.y, fw.x / 2.5));
+            float share = mix(mix(homes ? blkLit : (spanOn ? 1.0 : 0.0), blkLit, lod.x), litFrac, lod.y);
+            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit);
+            lampCol = mix(lampCol, lampAvg, homes ? homeLod : lod.x);
+            lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * hv, 0.55, farLit);
+          }
           float dayI = 0.07 * (1.0 - uNight);
           // open shops are lit day and night
           // lobbies are lit day and night: cool white for offices/hospitals, warm for hotels and condos
