@@ -1,9 +1,10 @@
 // What each subsystem holds in Safari's page process (JavaScriptCore objects, typed arrays, canvases): after the load,
 // drop one subsystem at a time (destructive — measurement only), purge, and record how much the footprint falls.
-//   node tests/mobile/wkattr.mjs
+//   node tests/mobile/wkattr.mjs [--url http://127.0.0.1:4173/]
 import { launch, pagePids, footprintMB, webkitPurge } from './lib.mjs';
+const URL0 = process.argv.includes('--url') ? process.argv[process.argv.indexOf('--url') + 1] : 'http://127.0.0.1:4173/';
 const h = await launch('webkit');
-await h.page.goto('http://127.0.0.1:4173/?skipTitle&newgame&freeroam=8&t=11', { waitUntil: 'commit' });
+await h.page.goto(new URL('?skipTitle&newgame&freeroam=8&t=11', URL0).href, { waitUntil: 'commit' });
 const pids = await pagePids(h);
 await h.page.waitForFunction(() => window.__game?.worldReady && __game.state === 'play', null, { timeout: 300000 });
 await h.page.waitForTimeout(4000);
