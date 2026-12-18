@@ -492,11 +492,11 @@ export class Wanted {
     _f.copy(this._vel).normalize();
     const at = this.laneAt(v.position.x, v.position.z, _f.x, _f.z, 12);
     if (!at) return false;
-    // his road ahead: on along the straightest way at each junction, 180-280 m
+    // his road ahead: on along the straightest way at each junction, 180-280 m (on the ground: officers at the kerb)
     let lane = at.lane, s = at.s, run = 0;
     for (let k = 0; k < 12; k++) {
       const left = lane.s1 - s;
-      if (run + left > 180 && lane.cls <= 5 && lane.s1 - lane.s0 > 30) { s = Math.max(lane.s0 + 10, Math.min(lane.s1 - 15, s + Math.max(0, 180 - run))); break; }
+      if (run + left > 180 && lane.cls <= 5 && !lane.edge.y && lane.s1 - lane.s0 > 30) { s = Math.max(lane.s0 + 10, Math.min(lane.s1 - 15, s + Math.max(0, 180 - run))); break; }
       run += left;
       let nx = null; for (const x of lane.next) if (!nx || Math.abs(x.turn) < Math.abs(nx.turn)) nx = x;
       if (!nx || run > 280) return false;
