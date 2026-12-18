@@ -18,10 +18,16 @@ const _c = new THREE.Color();
 const lightArr = [0, 0, 0, 0];
 
 // Far stand-ins, 1 m long / wide / tall (front at -z, origin on the ground), scaled per instance to the type's size:
-// a car (body, glasshouse, roof, lamps; bikes and vans too: a few pixels at that range) and a double-decker.
+// a car (body, glasshouse, roof, lamps; bikes and vans too: a few pixels at that range) and a double-decker. Each
+// stands on four wheel blocks with the dark underbody set back between them (a solid black skirt read as a box on the
+// road, not a vehicle).
+function farWheels(pb, M, x, z, r, w, l) {
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) pb.add(box(w, 2 * r, l), 'black', { matrix: M.makeTranslation(sx * x, r, sz * z) });
+}
 function farCar() {
   const pb = new PartBuilder(null), M = new THREE.Matrix4();
-  pb.add(box(0.9, 0.22, 0.84), 'black', { matrix: M.makeTranslation(0, 0.11, 0) });
+  farWheels(pb, M, 0.42, 0.29, 0.23, 0.13, 0.14);
+  pb.add(box(0.76, 0.12, 0.8), 'black', { matrix: M.makeTranslation(0, 0.16, 0) });
   pb.add(box(1, 0.36, 1), 'paint', { matrix: M.makeTranslation(0, 0.4, 0) });
   pb.add(box(0.84, 0.3, 0.5), 'glass', { matrix: M.makeTranslation(0, 0.73, 0.04) });
   pb.add(box(0.8, 0.08, 0.42), 'paint', { matrix: M.makeTranslation(0, 0.92, 0.05) });
@@ -33,7 +39,8 @@ function farCar() {
 }
 function farBus() {
   const pb = new PartBuilder(null), M = new THREE.Matrix4();
-  pb.add(box(0.92, 0.1, 0.9), 'black', { matrix: M.makeTranslation(0, 0.05, 0) });
+  farWheels(pb, M, 0.4, 0.254, 0.115, 0.13, 0.09);
+  pb.add(box(0.8, 0.05, 0.85), 'black', { matrix: M.makeTranslation(0, 0.075, 0) });
   pb.add(box(1, 0.9, 1), 'paint', { matrix: M.makeTranslation(0, 0.55, 0) });
   for (const [y, h] of [[0.43, 0.14], [0.77, 0.16]]) pb.add(box(1.01, h, 0.96), 'glass', { matrix: M.makeTranslation(0, y, 0.01) });
   pb.add(box(0.9, 0.5, 0.02), 'glass', { matrix: M.makeTranslation(0, 0.62, -0.505) });

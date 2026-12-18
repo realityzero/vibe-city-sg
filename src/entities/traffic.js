@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { FILTER } from '../physics/physics.js';
 import { clearLine } from '../core/visibility.js';
-import { VEHICLE_SPECS, pickTrafficType, TrafficRenderer } from './vehicles/index.js';
+import { VEHICLE_SPECS, pickTrafficType, TrafficRenderer, tiltRoom } from './vehicles/index.js';
 import { Parking } from '../world/parking.js';
 import { roadSurface } from '../world/roadnet.js';
 
@@ -882,10 +882,13 @@ export class Traffic {
     if (Math.abs(off) > 5) { const k = (off - Math.sign(off) * 5) * Math.min(1, dt * 2); c.rx += uz * k; c.rz -= ux * k; cx += uz * k; cz -= ux * k; }
     // body: roll with the cornering force, dive under braking, squat pulling away — on a damped spring
     const h = Math.min(dt, 0.05), aLat = c.speed * c.speed * Math.tan(c.steer) / wb, bike = !sp.track;
-    const rollT = bike ? Math.atan(aLat / 9.81) : clamp(-aLat * 0.0075 * sp.height / 1.45, -0.05, 0.05);
-    const pitchT = bike ? 0 : clamp(c.acc * (c.acc < 0 ? 0.0065 : 0.0045), -0.03, 0.02);
+    // (within what its wheel arches leave the tyres: tiltRoom)
+    const room = c.room ??= tiltRoom(c.type), mr = Math.min(0.05, room.roll), mp = Math.min(0.03, room.pitch);
+    const rollT = bike ? Math.atan(aLat / 9.81) : clamp(-aLat * 0.0075 * sp.height / 1.45, -mr, mr);
+    const pitchT = bike ? 0 : clamp(c.acc * (c.acc < 0 ? 0.0065 : 0.0045), -mp, Math.min(0.02, mp));
     c.rollV += (64 * (rollT - c.roll) - 9.6 * c.rollV) * h; c.roll += c.rollV * h;
     c.pitchV += (81 * (pitchT - c.pitch) - 9 * c.pitchV) * h; c.pitch += c.pitchV * h;
+    if (!bike) { c.roll = clamp(c.roll, -room.roll, room.roll); c.pitch = clamp(c.pitch, -room.pitch, room.pitch); }
     // the collider follows in fixedStep(): per physics step along this velocity (a frame with two steps or none would
     // otherwise give the kinematic body 0 / 2x its real speed, and side-swipes would feel random)
     // tyres on the drawn road (through a junction, on the higher of the two roads' surfaces)

@@ -47,6 +47,23 @@ export function getTypeAssets(type, lod = 'high', opts = {}) {
   return A;
 }
 
+/** How far an AI car's body may roll / pitch on its springs (radians) before a wheel arch comes down onto its tyre:
+ * the body turns about a point between the axles and the wheels stay on the road (TrafficRenderer.setTransform), so
+ * the arches furthest out move most — a bus's front arch reached its tyre at the full dive. 70% of the clearance. */
+const tiltRooms = new Map();
+export function tiltRoom(type) {
+  let r = tiltRooms.get(type);
+  if (r) return r;
+  const A = getTypeAssets(type, 'low'), b = A.design?.body;
+  r = { pitch: Infinity, roll: Infinity };
+  if (b) {
+    const clear = (b.archR ?? b.wr + 0.065) - b.wr - Math.max(0, b.wr - (b.archY ?? b.wr));
+    for (const w of A.wheels) { r.pitch = Math.min(r.pitch, 0.7 * clear / Math.max(0.5, Math.abs(w.z))); r.roll = Math.min(r.roll, 0.7 * clear / Math.max(0.3, Math.abs(w.x))); }
+  }
+  tiltRooms.set(type, r);
+  return r;
+}
+
 function headlightAnchors(P, b) {
   const t = 0.03, y = P.ys(t) - 0.05, z = P.zF + 0.08;
   return [{ x: b.W / 2 * 0.62, y, z }, { x: -b.W / 2 * 0.62, y, z }];
