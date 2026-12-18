@@ -1,13 +1,18 @@
 // Heritage & Chinatown landmarks: Lau Pa Sat (octagonal Victorian market + clock tower), Raffles Hotel (white colonial,
-// red roofs), Cavenagh & Anderson bridges, Buddha Tooth Relic Temple, Sri Mariamman Temple gopuram.
+// red roofs), Cavenagh & Anderson bridges, Buddha Tooth Relic Temple, Sri Mariamman Temple gopuram, Masjid Jamae
+// (Chulia), Thian Hock Keng and the Old Customs House.
 import {
   THREE, Bucket, materials, facadeMaterial, nightGlowMaterial, extrudeFootprint, ringOf, areaCentroid, signedArea, centroidOf,
-  exclusionsForBuildings, rng, strut, tubeAlong, canvasTexture, pointInRing,
+  exclusionsForBuildings, rng, strut, tubeAlong, canvasTexture, pointInRing, capGeometry, offsetRing, pca, paramSurface,
+  rectPoly, footprintClearing,
 } from './common.js';
 
 const LAUPASAT = [[128, 700.1], [135.6, 727.4], [163.1, 742.6], [187.7, 733], [200.7, 711.6], [198.7, 697.4], [196.9, 685], [184.3, 677.5], [171.9, 670], [154.6, 673.7], [142, 676.4], [134.6, 689]];
 const BUDDHA = [[-498.5, 609.3], [-557.1, 577.4], [-564.2, 590.3], [-572.3, 605], [-514.1, 636.6], [-512.8, 634.3], [-502.3, 639.9], [-495.7, 627.3], [-489.3, 616.2], [-499.3, 610.7]];
 const CAVENAGH = { a: [357.4, 20.4], b: [388.1, 74.3], h: 2.2 };
+// OSM ids: Masjid Jamae (Chulia) and its one mapped minaret, Thian Hock Keng and a hall mapped as a part, the Old
+// Customs House
+const JAMAE = 8595, JAMAE_MINARET = 6885, THK = 8591, THK_HALL = 6953, OLD_CUSTOMS = 8594;
 const ANDERSON = { a: [420.2, -55.2], b: [474.9, -11.5], offsets: [-6.6, 4.6, 15.8], h: 2.2 };
 
 function edgesOf(ring) {
@@ -76,12 +81,9 @@ function lauPaSat(B) {
   return c;
 }
 
-function raffles(B, city) {
-  const M = materials();
+function raffles(B, city, { wall, roof }) {
   const zone = [[545, -810], [690, -810], [690, -930], [545, -930]];
   const list = city.buildings.filter(b => { const c = centroidOf(ringOf(b)); return pointInRing(c[0], c[1], zone) && b.h <= 22; });
-  const wall = facadeMaterial({ wall: 0xf6f3ea, glass: 0x34433b, cell: [3.6, 4.2], frame: [0.26, 0.18, 0.14], lit: 0.75, seed: 51, warm: 0xffe0a8, litIntensity: 1.9, wallRough: 0.6, glassRough: 0.5, glassMetal: 0.1 });
-  const roof = new THREE.MeshStandardMaterial({ color: 0xb4502f, roughness: 0.65 });
   for (const b of list) {
     const r = ringOf(b);
     const h = Math.max(9, Math.min(b.h, 14));
@@ -177,11 +179,177 @@ function gopuram(B, base) {
   for (let i = -2; i <= 2; i++) { const k = new THREE.ConeGeometry(0.28, 1.2, 8); k.translate(i * 0.9, y + 2.2, 0); k.rotateY(ang); k.translate(c[0], 0, c[1]); B.add(materials().gold, k); }
 }
 
+/** the point of a named road nearest (x, z), with the road's direction there: [x, z, ux, uz] (null if none) */
+function roadNear(city, name, x, z) {
+  let best = null, bd = Infinity;
+  for (const r of city.roads) {
+    if (r.n !== name) continue;
+    for (let i = 0; i + 3 < r.p.length; i += 2) {
+      const ax = r.p[i], az = r.p[i + 1], vx = r.p[i + 2] - ax, vz = r.p[i + 3] - az, L = Math.hypot(vx, vz) || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (L * L))), px = ax + vx * t, pz = az + vz * t, d = Math.hypot(x - px, z - pz);
+      if (d < bd) { bd = d; best = [px, pz, vx / L, vz / L]; }
+    }
+  }
+  return best;
+}
+/** the triangles of g, wound the other way (an underside) */
+function flipped(g) {
+  const n = (g.index ? g.toNonIndexed() : g.clone()), p = n.attributes.position.array;
+  for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; }
+  n.deleteAttribute('normal'); n.computeVertexNormals();
+  return n;
+}
+/** an arched opening (a door or window) laid on a wall: w wide, from y0 up to y1 where its round head begins, centred
+ * at (x, z) and facing n, `off` proud of the wall */
+function arch(x, z, n, w, y0, y1, off = 0.03) {
+  const ux = -n[1], uz = n[0], hw = w / 2, pos = [], cx = x + n[0] * off, cz = z + n[1] * off;
+  const P = (u, y) => [cx + ux * u, y, cz + uz * u];
+  pos.push(...P(-hw, y0), ...P(hw, y0), ...P(hw, y1), ...P(-hw, y0), ...P(hw, y1), ...P(-hw, y1));
+  for (let k = 0; k < 6; k++) { const a0 = Math.PI * k / 6, a1 = Math.PI * (k + 1) / 6; pos.push(...P(0, y1), ...P(hw * Math.cos(a0), y1 + hw * Math.sin(a0)), ...P(hw * Math.cos(a1), y1 + hw * Math.sin(a1))); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  // (wound to face n)
+  g.computeVertexNormals(); const nn = g.attributes.normal.array;
+  if (nn[0] * n[0] + nn[2] * n[1] < 0) return flipped(g);
+  return g;
+}
+const trimesh = g => { const n = g.index ? g.toNonIndexed() : g; return { type: 'trimesh', vertices: new Float32Array(n.attributes.position.array), indices: new Uint32Array([...Array(n.attributes.position.count).keys()]) }; };
+
+// Masjid Jamae (Chulia), 1826-35: a white prayer hall under a green-tiled roof, tall arched windows in green, and on
+// South Bridge Road its gate building flanked by two slender octagonal minarets in white tiers banded in green, little
+// green domes on top (South Indian: the Chulia merchants' mosque). OSM maps the hall's outline and one minaret.
+function masjidJamae(B, city, P, out) {
+  const body = city.buildings.find(b => b.id === JAMAE); if (!body) return;
+  const r = ringOf(body), H = 7.2;
+  B.add(P.white, extrudeFootprint(r, 0, H + 0.8));
+  B.add(P.green, extrudeFootprint(offsetRing(r, 0.06), H + 0.45, H + 0.8, { top: false })); // (the coping)
+  for (const e of edgesOf(r)) {
+    const n = Math.floor(e.l / 3.6);
+    for (let k = 0; k < n; k++) { const t = (k + 0.5) * e.l / n; B.add(P.green, arch(e.p[0] + e.d[0] * t, e.p[1] + e.d[1] * t, e.n, 1.3, 1.1, 4.4)); }
+  }
+  const pc = pca(r), core = rectPoly(pc.c[0], pc.c[1], pc.len * 0.3, pc.wid * 0.3, Math.atan2(-pc.dir[1], pc.dir[0]));
+  B.add(P.greenTile, hipRoof(core, H + 0.8, 3.2, 0.3, 1.0));
+  // the gate on South Bridge Road: where the outline comes nearest the road, set back off the kerb
+  let gx = 0, gz = 0, gd = Infinity, road = null;
+  for (const [x, z] of r) { const q = roadNear(city, 'South Bridge Road', x, z); if (q && Math.hypot(q[0] - x, q[1] - z) < gd) { gd = Math.hypot(q[0] - x, q[1] - z); gx = x; gz = z; road = q; } }
+  if (!road) return;
+  const nx = (road[0] - gx) / gd, nz = (road[1] - gz) / gd, tx = road[2], tz = road[3];
+  const cx = gx - nx * 2.5, cz = gz - nz * 2.5, yaw = Math.atan2(tx, tz);
+  const box = (w, h, d, y, col, ox = 0, oz = 0) => { const g = new THREE.BoxGeometry(d, h, w); g.rotateY(yaw); g.translate(cx + tx * ox + nx * oz, y, cz + tz * ox + nz * oz); B.add(col, g); return g; };
+  out.colliders.push(trimesh(box(12, 9.6, 5, 4.8, P.white)));
+  box(12.2, 0.45, 5.2, 7.6, P.green);
+  for (let k = -5; k <= 5; k++) for (const s of [-1, 1]) box(0.55, 0.7, 0.5, 9.95, P.white, k * 1.1, s * 2.25); // (merlons)
+  B.add(P.green, arch(cx + nx * 2.5, cz + nz * 2.5, [nx, nz], 2.6, 0, 3.6));
+  for (const s of [-1, 1]) B.add(P.green, arch(cx + nx * 2.5 + tx * s * 3.4, cz + nz * 2.5 + tz * s * 3.4, [nx, nz], 1.0, 5.0, 6.6));
+  // the minarets: OSM's one, and its twin across the gate
+  const part = city.buildings.find(b => b.id === JAMAE_MINARET), pm = part ? areaCentroid(ringOf(part)) : null;
+  const side = pm ? Math.sign((pm[0] - cx) * tx + (pm[1] - cz) * tz) || 1 : 1;
+  for (const s of [side, -side]) {
+    const mx = cx + tx * s * 7.4, mz = cz + tz * s * 7.4;
+    const tiers = [[0, 10.5, 2.15, 2.25], [10.9, 15.4, 1.8, 1.9], [15.75, 19.2, 1.45, 1.55]];
+    let top = 0;
+    for (const [y0, y1, rt, rb] of tiers) {
+      B.add(P.white, new THREE.CylinderGeometry(rt, rb, y1 - y0, 8).translate(mx, (y0 + y1) / 2, mz));
+      B.add(P.green, new THREE.CylinderGeometry(rt + 0.25, rt + 0.25, 0.4, 8).translate(mx, y1 + 0.2, mz));
+      // a ring of slender niches round the upper tiers
+      if (y0 > 0) for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, ux = Math.cos(a), uz = Math.sin(a), d = rt * Math.cos(Math.PI / 8); B.add(P.green, arch(mx + ux * d, mz + uz * d, [ux, uz], 0.42, y0 + 0.7, y1 - 1.0, 0.02)); }
+      top = y1 + 0.4;
+    }
+    B.add(P.green, new THREE.SphereGeometry(1.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.35, 1).translate(mx, top, mz));
+    B.add(P.gold, new THREE.ConeGeometry(0.12, 1.4, 6).translate(mx, top + 2.7, mz));
+    out.colliders.push({ type: 'cylinder', center: [mx, 10, mz], radius: 2.1, halfHeight: 10 });
+  }
+  out.colliders.push(trimesh(extrudeFootprint(r, 0, H)));
+  out.ex.push(body, part); out.clear.push(footprintClearing(r, 1));
+  out.pois.push({ id: 'masjidjamae', name: 'Masjid Jamae (Chulia)', x: cx, y: 0, z: cz });
+}
+
+// Thian Hock Keng, 1839-42: a Hokkien temple of three halls one behind the other, from Telok Ayer Street back to Amoy
+// Street, behind a granite wall; each hall under a sweeping roof of red tiles whose ridge curls up into swallowtails at
+// its ends, a gilded pearl on the front hall's ridge, red timber columns along the porch.
+function thianHockKeng(B, city, P, out) {
+  const body = city.buildings.find(b => b.id === THK); if (!body) return;
+  const r = ringOf(body), [cx, cz] = areaCentroid(r);
+  const front = roadNear(city, 'Telok Ayer Street', cx, cz); if (!front) return;
+  // the depth axis runs away from the street, the halls' ridges along it
+  let dx = cx - front[0], dz = cz - front[1]; const dl = Math.hypot(dx, dz); dx /= dl; dz /= dl;
+  const tx = -dz, tz = dx;
+  let d0 = Infinity, d1 = -Infinity; for (const [x, z] of r) { const d = (x - cx) * dx + (z - cz) * dz; d0 = Math.min(d0, d); d1 = Math.max(d1, d); }
+  // the outline's extent across, at depth d (its edges cut by the line)
+  const across = d => { let a = Infinity, b = -Infinity; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length], dp = (p[0] - cx) * dx + (p[1] - cz) * dz, dq = (q[0] - cx) * dx + (q[1] - cz) * dz; if ((dp - d) * (dq - d) > 0 || dp === dq) continue; const t = (d - dp) / (dq - dp), x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t, u = (x - cx) * tx + (z - cz) * tz; a = Math.min(a, u); b = Math.max(b, u); } return a < b ? [a, b] : null; };
+  B.add(P.granite, extrudeFootprint(r, 0, 3.6));
+  B.add(P.red, extrudeFootprint(offsetRing(r, 0.05), 3.0, 3.6, { top: false }));
+  const D = d1 - d0;
+  const halls = [[d0 + 5.5, 9, 6.0, true], [d0 + D * 0.48, 12, 7.0, false], [d1 - 6.5, 9, 6.0, false]];
+  for (const [dc, depth, eave, first] of halls) {
+    const span = [across(dc - depth / 2 + 0.5), across(dc), across(dc + depth / 2 - 0.5)].filter(Boolean); if (!span.length) continue;
+    const u0 = Math.max(...span.map(s => s[0])) + 0.6, u1 = Math.min(...span.map(s => s[1])) - 0.6; if (u1 - u0 < 6) continue;
+    const uc = (u0 + u1) / 2, w = u1 - u0, hx = cx + dx * dc + tx * uc, hz = cz + dz * dc + tz * uc;
+    const hall = rectPoly(hx, hz, depth / 2, w / 2, Math.atan2(-dz, dx));
+    B.add(P.granite, extrudeFootprint(hall, 0, eave - 0.3));
+    B.add(P.red, extrudeFootprint(offsetRing(hall, 0.04), 0.9, eave - 0.6, { top: false }));
+    templeRoof(B, P, hx, hz, tx, tz, dx, dz, w / 2 + 1.2, depth / 2 + 1.6, eave, depth * 0.3, first);
+    if (first) for (let k = 0; k <= Math.floor(w / 2.6); k++) { // the porch columns, on the street side
+      const u = -w / 2 + 0.4 + k * (w - 0.8) / Math.floor(w / 2.6), px = hx - dx * (depth / 2 + 0.9) + tx * u, pz = hz - dz * (depth / 2 + 0.9) + tz * u;
+      B.add(P.red, new THREE.CylinderGeometry(0.2, 0.22, eave - 0.3, 8).translate(px, (eave - 0.3) / 2, pz));
+    }
+    out.colliders.push(trimesh(extrudeFootprint(hall, 0, eave)));
+  }
+  out.colliders.push(trimesh(extrudeFootprint(r, 0, 3.6)));
+  out.ex.push(body, city.buildings.find(b => b.id === THK_HALL)); out.clear.push(footprintClearing(r, 1));
+  out.pois.push({ id: 'thianhockkeng', name: 'Thian Hock Keng', x: cx, y: 0, z: cz });
+}
+/** a Hokkien hall roof: centred at (x, z), its ridge along (tx, tz) hw to each end, sloping down hd either way along
+ * (dx, dz) from the ridge to eaves at y0; concave slopes, the eaves and the ridge sweeping up towards the ends */
+function templeRoof(B, P, x, z, tx, tz, dx, dz, hw, hd, y0, rise, pearl) {
+  const at = (s, q, lift = 0) => {
+    const end = Math.pow(Math.abs(s), 6);
+    return new THREE.Vector3(x + tx * s * hw + dx * q * hd, y0 + rise * Math.pow(1 - Math.abs(q), 1.5) + (0.35 + 0.55 * (1 - Math.abs(q))) * end * 1.4 + lift, z + tz * s * hw + dz * q * hd);
+  };
+  const roof = paramSurface((u, v, out) => out.copy(at(u * 2 - 1, v * 2 - 1)), 16, 8), idx = roof.index.array;
+  const flip = () => { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } roof.computeVertexNormals(); };
+  if (roof.attributes.normal.array[1] < 0) flip();
+  B.add(P.roofTile, roof);
+  flip(); B.add(P.soffit, roof.clone().translate(0, -0.12, 0)); // (the eaves' underside, seen from the street)
+  const ridge = []; for (let k = 0; k <= 12; k++) ridge.push(at(k / 6 - 1, 0, 0.3));
+  B.add(P.red, tubeAlong(ridge, 0.3, 6));
+  for (const s of [-1, 1]) { // swallowtails: the ridge's ends split and curl up
+    const e = at(s, 0, 0.3);
+    for (const q of [-1, 1]) B.add(P.gold, strut(e, new THREE.Vector3(e.x + tx * s * 0.9 + dx * q * 0.35, e.y + 1.1, e.z + tz * s * 0.9 + dz * q * 0.35), 0.09, 5));
+  }
+  if (pearl) { const c = at(0, 0, 0.9); B.add(P.gold, new THREE.SphereGeometry(0.45, 10, 8).translate(c.x, c.y, c.z)); }
+}
+
+// the Old Customs House: two white colonial storeys with their windows under a red hipped roof (as Raffles Hotel's)
+function oldCustoms(B, city, R, out) {
+  const b = city.buildings.find(o => o.id === OLD_CUSTOMS); if (!b) return;
+  const r = ringOf(b), h = Math.max(1, Math.round(b.h / 4.2)) * 4.2 + 0.6; // (whole storeys of the wall's window grid, a frieze over)
+  B.add(R.wall, extrudeFootprint(r, 0, h));
+  B.add(R.roof, hipRoof(r, h, Math.min(4, Math.sqrt(Math.abs(signedArea(r))) * 0.14), 0.55, 1.05));
+  out.colliders.push(trimesh(extrudeFootprint(r, 0, h)));
+  out.ex.push(b); out.clear.push(footprintClearing(r, 1));
+}
+
 export function buildHeritage(city) {
   const M = materials();
   const B = new Bucket();
   const lps = lauPaSat(B);
-  const rafflesList = raffles(B, city);
+  // white colonial walls and red roofs (Raffles Hotel, the Old Customs House)
+  const colonial = {
+    wall: facadeMaterial({ wall: 0xf6f3ea, glass: 0x34433b, cell: [3.6, 4.2], frame: [0.26, 0.18, 0.14], lit: 0.75, seed: 51, warm: 0xffe0a8, litIntensity: 1.9, wallRough: 0.6, glassRough: 0.5, glassMetal: 0.1 }),
+    roof: new THREE.MeshStandardMaterial({ color: 0xb4502f, roughness: 0.65 }),
+  };
+  const rafflesList = raffles(B, city, colonial);
+  // plain colours of the temple and the mosque (folded into the landmark palette: no draw of their own)
+  const P = {
+    white: M.white, gold: M.gold, green: new THREE.MeshStandardMaterial({ color: 0x2f7a55, roughness: 0.55 }),
+    greenTile: new THREE.MeshStandardMaterial({ color: 0x3d6b56, roughness: 0.5, metalness: 0.1 }),
+    granite: new THREE.MeshStandardMaterial({ color: 0xbdb6a8, roughness: 0.8 }), red: new THREE.MeshStandardMaterial({ color: 0x9c2a20, roughness: 0.55 }),
+    roofTile: new THREE.MeshStandardMaterial({ color: 0xb4462e, roughness: 0.6 }), soffit: new THREE.MeshStandardMaterial({ color: 0x6e2a1e, roughness: 0.7 }),
+  };
+  const restored = { ex: [], colliders: [], clear: [], pois: [] };
+  masjidJamae(B, city, P, restored);
+  thianHockKeng(B, city, P, restored);
+  oldCustoms(B, city, colonial, restored);
   bridges(B, M);
   buddhaTooth(B);
   const gop = city.buildings.find(b => b.id === 6879);
@@ -200,13 +368,15 @@ export function buildHeritage(city) {
     ...nearC(lps[0], lps[1], 36, b => b.h < 15),
     ...rafflesList,
     ...city.buildings.filter(b => /Buddha Tooth/.test(b.n || '')),
+    ...restored.ex.filter(Boolean),
   ];
   const exclusions = [LAUPASAT, BUDDHA, ...exclusionsForBuildings(exList)];
-  const colliders = [];
+  const colliders = [...restored.colliders];
   for (const ring of [LAUPASAT, BUDDHA]) { const c = areaCentroid(ring); const r = Math.sqrt(Math.abs(signedArea(ring)) / Math.PI) * 0.9; colliders.push({ type: 'cylinder', center: [c[0], 10, c[1]], radius: r, halfHeight: 10 }); }
   return {
-    group, exclusions, colliders, reflective: meshes,
+    group, exclusions, colliders, reflective: meshes, clearings: restored.clear,
     pois: [
+      ...restored.pois,
       { id: 'laupasat', name: 'Lau Pa Sat', x: lps[0], y: 0, z: lps[1] },
       { id: 'raffles', name: 'Raffles Hotel', x: 640, y: 0, z: -835 },
       { id: 'cavenagh', name: 'Cavenagh Bridge', x: 372.7, y: 2, z: 47.4 },
