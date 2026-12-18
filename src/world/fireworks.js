@@ -1,6 +1,6 @@
 // Fireworks over Marina Bay. Shells climb from the barges on the bay trailing sparks and break into stars that streak
 // out, slow in the air and droop: peonies, chrysanthemums with long tails, gold willows that hang and fall, rings
-// round a core (in a tilted plane, so they read as rings rather than one flat halo), palms of a few heavy comets.
+// round a core (in a near-vertical plane, so they read as rings rather than one flat halo), palms of a few heavy comets.
 // CPU-simulated; every star is one instanced streak — a camera-facing quad from where it is back along its motion,
 // never under ~1.5 px wide (a thinner star keeps its light as coverage: no sparkle on a phone) — all in one draw.
 import * as THREE from 'three';
@@ -91,8 +91,8 @@ export class Fireworks {
       for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, e = 0.35 + Math.random() * 0.5; star(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e), speed * 1.25, GOLD, 2.8, 1.1, 0.6, 0.45); }
       sphere(Math.round(n * 0.25), speed * 0.5, (x, y, z, s) => star(x, y, z, s, A, 1.6, 1.8, 0.35, 0.06));
     } else {
-      // ring: a plane tipped well off the horizontal round a small core of the other colour
-      _n.set(Math.random() - 0.5, 0.35 + Math.random() * 0.4, Math.random() - 0.5).normalize();
+      // ring: in a near-vertical plane (seen across the bay as a ring, not a flat halo) round a core of the other colour
+      _n.set(Math.random() - 0.5, (Math.random() - 0.5) * 0.4, Math.random() - 0.5).normalize();
       _u.set(0, 1, 0).cross(_n).normalize(); _v.crossVectors(_n, _u);
       const m = Math.round(n * 0.6);
       for (let i = 0; i < m; i++) { const a = i / m * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); star(_u.x * c + _v.x * s, _u.y * c + _v.y * s, _u.z * c + _v.z * s, speed * (0.97 + Math.random() * 0.06), A, 2.2 + Math.random() * 0.3, 1.6, 0.3, 0.12); }
