@@ -32,7 +32,7 @@ const clamp = THREE.MathUtils.clamp;
 
 // SPF control on the radio: {road}, {dir}, {veh}, {d} (district), {pl} (call sign)
 const CHATTER = {
-  start: ['All units, all units: {veh} {dir} on {road}. Driver failed to stop.', 'Control to all stations: suspect in a {veh}, {road}, heading {dir}. Proceed with caution.'],
+  start: ['All units, all units: suspect {veh}, {dir} on {road}. Failed to stop.', 'Control to all stations: suspect {veh} on {road}, {dir}. Proceed with caution.'],
   bikes: ['{pl} in pursuit on {road}, {dir}. Suspect not stopping, over.', '{pl}: suspect weaving on {road}. Request backup lah.'],
   cars: ['Patrol cars responding to {road}. Box him in, don\'t chase him into a hawker centre.', 'Fast Response Car joining on {road}. ETA one minute, maybe two if got ERP.'],
   heli: ['Air Wing overhead. We have eyes on the suspect.', 'Police helicopter on station over {d}. Spotlight ready.'],
@@ -565,7 +565,7 @@ export class Wanted {
     const P = g.player.position, v = g.player.vehicle, F = this._fwd;
     const road = (lane || this.laneAt(P.x, P.z, F.x, F.z, 20)?.lane)?.edge.n || 'the main road';
     const dir = Math.abs(F.x) > Math.abs(F.z) ? (F.x > 0 ? 'eastbound' : 'westbound') : (F.z > 0 ? 'southbound' : 'northbound');
-    const line = pick(CHATTER[kind]).replace(/\{(\w+)\}/g, (_, k) => k === 'road' ? road : k === 'dir' ? dir : k === 'veh' ? (v ? `${v.spec.name}` : 'suspect on foot') : k === 'd' ? (districtAt(P.x, P.z) || 'the city') : `TP ${20 + Math.floor(Math.random() * 60)}`);
+    const line = pick(CHATTER[kind]).replace(/\{(\w+)\}/g, (_, k) => k === 'road' ? road : k === 'dir' ? dir : k === 'veh' ? (v ? `in a ${v.spec.name}` : 'on foot') : k === 'd' ? (districtAt(P.x, P.z) || 'the city') : `TP ${20 + Math.floor(Math.random() * 60)}`);
     g.ui.subtitle(line, { speaker: 'SPF Control', color: '#8ec5ff', duration: 4200, source: 'radio' });
   }
 }
