@@ -441,7 +441,7 @@ ${SHOP_UNIT_SETUP}
         int shopSg = 0; bool unitVacant = false;
         if (shopWall) { shopSg = shopSign(vF2.z, shopK, fSeed, wallId); unitVacant = hash12(vec2(shopK * 5.1 + wallId, fSeed * 71.0)) < 0.08; }
         bool shopG = ground && shop && shopUse;
-        float shopFam = float(SIGN_TRADE[shopSg]);
+        float shopFam = shopWall ? float(SIGN_TRADE[shopSg]) : 0.0;
         if (fFlag > 5.5) { float famH = hash12(vec2(cid.x * 3.7 + wallId * 1.9, fSeed * 53.0)); shopFam = famH < 0.65 ? 1.0 : famH < 0.85 ? 5.0 : 0.0; }   // hawker stalls: food and drinks
         // air-conditioned behind glass: offices and banks, goldsmiths, bakeries, pharmacies, salons, bars
         bool shopOpen = false, glassFront = shopFam == 2.0 || shopFam == 4.0 || shopFam == 5.0 || shopFam == 7.0 || shopFam == 9.0 || shopFam == 10.0;
