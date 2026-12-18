@@ -443,15 +443,16 @@ ${SHOP_UNIT_SETUP}
         bool spanOn = false, lit = false;
         if (litFrac > 0.0) {   // (nothing lit by day: skipped)
           float blkF = mod(cid.y, 6.0), blkY = cid.y - blkF;
-          blkLit = clamp(litFrac * mix(homes ? 0.75 : 0.35, homes ? 1.25 : 1.65, hash12(vec2(blkY * 0.37, fSeed * 59.0))), 0.0, 1.0);
+          vec2 hB = hash22(vec2(blkY * 0.37, fSeed * 59.0));   // (the block's share; the order of its floors)
+          blkLit = clamp(litFrac * mix(homes ? 0.75 : 0.35, homes ? 1.25 : 1.65, hB.x), 0.0, 1.0);
           // offices light a tenant's whole floor or its span of 6-12 bays, in cool white; a block's lit floors run together
           // (a firm on consecutive floors, lit all round the tower): each floor's rank in the block is a rotation of
           // 0..5, and a span is lit with a chance that ramps down over two ranks from the block's share (mean = that share)
           if (!homes) {
-            float spanW = 6.0 + floor(hash12(vec2(cid.y * 1.37, fSeed * 61.0 + wallId)) * 7.0);
-            span = floor((cid.x + spanW * hash12(vec2(cid.y * 2.11 + 3.0, fSeed * 7.0 + wallId))) / spanW);
-            float hBlk = hash12(vec2(blkY * 1.91 + 5.0, fSeed * 43.0));
-            float rank = mod(blkF * (hBlk < 0.5 ? 1.0 : 5.0) + floor(fract(hBlk * 7.0) * 6.0), 6.0);
+            vec2 hS = hash22(vec2(cid.y * 1.37, fSeed * 61.0 + wallId));   // (the floor's span width and offset)
+            float spanW = 6.0 + floor(hS.x * 7.0);
+            span = floor((cid.x + spanW * hS.y) / spanW);
+            float rank = mod(blkF * (hB.y < 0.5 ? 1.0 : 5.0) + floor(fract(hB.y * 7.0) * 6.0), 6.0);
             spanOn = rank + 2.0 * hash12(vec2(span * 7.7 + cid.y * 1.31, fSeed * 17.0 + wallId)) < blkLit * 6.0 + 0.5 * min(blkLit * 6.0, 1.0);
           }
           // (stray desks on dark floors only after dusk: lit against a sunlit tower they read as specks of noise)
