@@ -21,6 +21,12 @@ export function packNormals(src) {
   for (let i = 0; i < v; i++) for (let c = 0; c < 3; c++) { const x = src[i * 3 + c]; o[i * 4 + c] = Math.round((x > 1 ? 1 : x < -1 ? -1 : x) * 127); }
   return o;
 }
+/** Gives a typed array's memory back now instead of at the next garbage collection (ArrayBuffer.transfer detaches its
+ * buffer; JavaScriptCore, busy loading, collects late and the copies already on the GPU or in WASM pile up meanwhile).
+ * Only for an array that is the whole of its buffer and that nothing reads again. */
+export function freeNow(a) {
+  if (a && a.byteOffset === 0 && a.byteLength === a.buffer.byteLength && typeof a.buffer.transfer === 'function') a.buffer.transfer(0);
+}
 function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
 // BatchedMesh (and three's index handling) read index.array's element type: keep an empty array of the same type
 function emptyIndex() { this.array = new this.array.constructor(0); }

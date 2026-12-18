@@ -22,7 +22,7 @@ function nearestFirst(r, step) {
 }
 
 function helipadTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#2b3236'; g.fillRect(0, 0, 512, 512);
   g.strokeStyle = '#f2f2f2'; g.lineWidth = 22; g.beginPath(); g.arc(256, 256, 200, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = '#ffd23f'; g.lineWidth = 8; g.beginPath(); g.arc(256, 256, 236, 0, Math.PI * 2); g.stroke();

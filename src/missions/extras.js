@@ -7,7 +7,7 @@ import { mergeStatic } from '../gfx/mergeStatic.js';
 const ERP_ROADS = ['Shenton Way', 'Robinson Road', 'Cecil Street', 'Anson Road', 'Bras Basah Road', 'Eu Tong Sen Street', 'Raffles Avenue', 'Esplanade Drive', 'Bayfront Avenue', 'Fullerton Road', 'Stamford Road', 'New Bridge Road', 'Victoria Street', 'Nicoll Highway', 'Marina Boulevard'];
 
 function erpTexture() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#0b3d2a'; g.fillRect(0, 0, 512, 96);
   g.fillStyle = '#ffffff'; g.font = 'bold 54px Arial, sans-serif'; g.textBaseline = 'middle'; g.fillText('ERP', 18, 50);
   g.fillStyle = '#ffcc00'; g.font = 'bold 34px monospace'; g.fillText('$ 2.00', 330, 50);
@@ -93,7 +93,7 @@ export class Extras {
       const side = Math.sign(along);
       if (v && lat < G.hw + 1 && Math.abs(along) < 8 && G.side && side !== G.side && G.cool <= 0) {
         G.cool = 10;
-        g.money = Math.max(0, g.money - G.price);
+        g.money -= G.price; // (into debt if need be: the gantry doesn't care)
         g.progress.stats.erp += G.price;
         g.audio?.sfx?.('erp_beep');
         g.fines.erp(G.price);

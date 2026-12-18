@@ -1,15 +1,17 @@
 // Gardens by the Bay: Supertree Grove (instanced), OCBC Skyway, Flower Dome and Cloud Forest gridshell conservatories.
 import {
   THREE, U, Bucket, materials, canvasTexture, rng, lerp, smooth, ringOf, areaCentroid, resampleRing, exclusionsForBuildings,
-  tubeAlong, circlePoly, signedArea, domeGeometry,
+  tubeAlong, circlePoly, signedArea, domeGeometry, strut, flipFaces, extrudeFootprint, offsetRing, capGeometry,
 } from './common.js';
 
-// Supertree Grove trees (x, z, height) from the OSM building:part stacks
+// Supertree Grove trees (x, z, height): the OSM building:part stacks' positions; their heights 25-50 m as the real
+// grove's (OSM gives most of them the same 41 m), the two the Skyway rings round and its neighbours among the tallest
 const GROVE = [
-  [1662, 559, 50], [1688, 517, 45], [1639, 599, 36], [1684, 591, 41], [1631, 630, 36], [1714, 498, 41],
-  [1715, 580, 41], [1722, 532, 41], [1705, 553, 41], [1652, 505, 41], [1623, 520, 41], [1610, 553, 41],
+  [1662, 559, 50], [1688, 517, 45], [1639, 599, 42], [1684, 591, 30], [1631, 630, 27], [1714, 498, 33],
+  [1715, 580, 25], [1722, 532, 36], [1705, 553, 28], [1652, 505, 40], [1623, 520, 35], [1610, 553, 31],
 ];
 // Golden / Silver garden supertrees (approximate positions south of the grove)
+const VISITORS_CENTRE = 6376;
 const OUTLIERS = [[1745, 655, 28], [1770, 640, 25], [1758, 676, 26], [1555, 640, 27], [1580, 662, 25], [1540, 668, 26]];
 
 const LATTICE_TEX = 256;
@@ -196,30 +198,66 @@ export function buildGardens(city, quality) {
   B.add(M.white, obs);
   const obsGlass = new THREE.CylinderGeometry(11.6, 11.6, 3, 32, 1, true); obsGlass.translate(GROVE[0][0], 51.8, GROVE[0][1]);
   B.add(M.darkGlass, obsGlass);
+  // OCBC Skyway: a 2.8 m deck 22 m up on a 0.6 m steel edge beam, a mesh balustrade (alpha-tested, its bars handing
+  // over to their average coverage as they shrink: the Supertree lattice's treatment, on the same texture) under a
+  // handrail on posts, hung from the nearest trees' trunks by pairs of steel rods
   const skyRoad = city.roads.find(r => r.n === 'OCBC Skyway');
   const skyPts = [];
   if (skyRoad) for (let i = 0; i < skyRoad.p.length; i += 2) skyPts.push([skyRoad.p[i], skyRoad.p[i + 1]]);
   if (skyPts.length > 1) {
-    const deckY = 22, w = 1.4;
-    const pos = [], rail = [];
+    const deckY = 22, w = 1.4, beam = 0.6, rail = 1.1;
+    const fascia = new THREE.MeshStandardMaterial({ color: 0xdfe3e4, roughness: 0.45, metalness: 0.5 });
+    const meshMat = new THREE.MeshStandardMaterial({ color: 0xbfc5c9, roughness: 0.45, metalness: 0.6, map: lat, alphaTest: 0.45, transparent: true, side: THREE.DoubleSide, forceSinglePass: true });
+    meshMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <alphatest_fragment>', LATTICE_ALPHA); };
+    meshMat.customProgramCacheKey = () => 'lmskymesh';
+    const deck = [], edge = [], under = [], net = [], netUV = [];
+    const quad = (out, a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    let s = 0, post = 0;
     for (let i = 0; i < skyPts.length - 1; i++) {
       const [ax, az] = skyPts[i], [bx, bz] = skyPts[i + 1];
       const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.01) continue;
       const nx = -dz / l * w, nz = dx / l * w;
-      pos.push(ax - nx, deckY, az - nz, bx + nx, deckY, bz + nz, bx - nx, deckY, bz - nz, ax - nx, deckY, az - nz, ax + nx, deckY, az + nz, bx + nx, deckY, bz + nz);
-      for (const sgn of [-1, 1]) {
-        const px = ax + nx * sgn, pz = az + nz * sgn, qx = bx + nx * sgn, qz = bz + nz * sgn;
-        rail.push(px, deckY, pz, qx, deckY, qz, qx, deckY + 1.2, qz, px, deckY, pz, qx, deckY + 1.2, qz, px, deckY + 1.2, pz);
+      quad(deck, [ax - nx, deckY, az - nz], [ax + nx, deckY, az + nz], [bx + nx, deckY, bz + nz], [bx - nx, deckY, bz - nz]);
+      quad(under, [ax - nx, deckY - beam, az - nz], [bx - nx, deckY - beam, bz - nz], [bx + nx, deckY - beam, bz + nz], [ax + nx, deckY - beam, az + nz]);
+      for (const sg of [-1, 1]) {
+        const p = [ax + nx * sg, az + nz * sg], q = [bx + nx * sg, bz + nz * sg];
+        quad(edge, [p[0], deckY - beam, p[1]], [q[0], deckY - beam, q[1]], [q[0], deckY + 0.08, q[1]], [p[0], deckY + 0.08, p[1]]);
+        quad(net, [p[0], deckY + 0.08, p[1]], [q[0], deckY + 0.08, q[1]], [q[0], deckY + rail, q[1]], [p[0], deckY + rail, p[1]]);
+        const u0 = s / 1.2, u1 = (s + l) / 1.2, v = (rail - 0.08) / 1.2;
+        netUV.push(u0, 0, u1, 0, u1, v, u0, 0, u1, v, u0, v);
+        B.add(M.steel, new THREE.BoxGeometry(l + 0.04, 0.06, 0.08).rotateY(Math.atan2(-dz, dx)).translate((p[0] + q[0]) / 2, deckY + rail + 0.03, (p[1] + q[1]) / 2));
       }
+      for (; post < s + l; post += 2.4) {
+        const t = (post - s) / l;
+        for (const sg of [-1, 1]) B.add(M.steel, new THREE.BoxGeometry(0.05, rail, 0.05).translate(ax + dx * t + nx * sg, deckY + rail / 2, az + dz * t + nz * sg));
+      }
+      s += l;
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const nn = g.attributes.normal.array; for (let i = 0; i < nn.length; i += 3) { nn[i] = 0; nn[i + 1] = 1; nn[i + 2] = 0; }
-    B.add(M.steel, g);
-    const under = g.clone(); under.translate(0, -0.35, 0); const un = under.attributes.normal.array; for (let i = 1; i < un.length; i += 3) un[i] = -1;
-    B.add(M.darkSteel, under);
-    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rail, 3)); rg.computeVertexNormals();
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xdfe8ea, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
-    B.add(railMat, rg);
+    const geo = (pos, uv = null) => {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals(); return g;
+    };
+    // (the path's points wind either way: the deck is wound to face up, its underside down)
+    const facing = (g, dir) => { const n = g.attributes.normal.array, p = g.attributes.position.array; for (let i = 0; i < p.length; i += 9) if (n[i + 1] * dir < 0) for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; } g.computeVertexNormals(); return g; };
+    B.add(M.concrete, facing(geo(deck), 1));
+    B.add(M.darkSteel, facing(geo(under), -1));
+    B.add(fascia, geo(edge)); B.add(fascia, flipFaces(geo(edge)));
+    B.add(meshMat, geo(net, netUV));
+    // hangers: every ~9 m a pair of rods from the deck's edges up to the trunk of the nearest tree within reach
+    let acc = 0;
+    for (let i = 0; i < skyPts.length - 1; i++) {
+      const [ax, az] = skyPts[i], [bx, bz] = skyPts[i + 1], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.01) continue;
+      for (; acc < l; acc += 9) {
+        const x = ax + dx * acc / l, z = az + dz * acc / l;
+        const t = GROVE.map(([tx, tz, h]) => ({ tx, tz, h, d: Math.hypot(tx - x, tz - z) })).sort((p, q) => p.d - q.d)[0];
+        if (t.d > 16 || t.h < 34) continue;
+        const k = t.h / ST_H, ay = Math.min(deckY + 11, ST_CANOPY * k - 0.5), r = trunkR(ay / k) * k * 0.95;
+        const ux = (x - t.tx) / t.d, uz = (z - t.tz) / t.d, top = new THREE.Vector3(t.tx + ux * r, ay, t.tz + uz * r);
+        for (const sg of [-1, 1]) B.add(M.darkSteel, strut(new THREE.Vector3(x - dz / l * w * sg, deckY + 0.05, z + dx / l * w * sg), top, 0.045, 5));
+      }
+      acc -= l;
+    }
   }
 
   // ---- conservatories
@@ -294,6 +332,20 @@ export function buildGardens(city, quality) {
     B.add(new THREE.MeshStandardMaterial({ color: 0xe8f4f8, roughness: 0.2, emissive: 0x99bbcc, emissiveIntensity: 0.15 }), wf);
     domeExclusions.push(cf);
   }
+  // the Visitors Centre east of the grove: OSM's 9 levels drew a 30 m office slab in the gardens; it is a low glazed
+  // pavilion under an oversailing planted roof
+  const visitors = city.buildings.find(b => b.id === VISITORS_CENTRE), vcColliders = [];
+  if (visitors) {
+    const r = ringOf(visitors), roof = offsetRing(r, 1.8);
+    B.add(M.darkGlass, extrudeFootprint(r, 0, 3.9, { top: false }));
+    B.add(M.white, extrudeFootprint(offsetRing(r, 0.15), 3.9, 4.7, { top: false }));
+    B.add(M.darkGlass, extrudeFootprint(r, 4.7, 8.4, { top: false }));
+    B.add(M.white, extrudeFootprint(roof, 8.4, 9.2, { top: false, bottom: true }));
+    B.add(M.planter, capGeometry(roof, 9.2));
+    for (const [x, z] of resampleRing(roof, Math.round(r.length * 2))) B.add(M.white, new THREE.CylinderGeometry(0.18, 0.18, 8.4, 8).translate(x, 4.2, z));
+    const g = extrudeFootprint(r, 0, 8.4);
+    vcColliders.push({ type: 'trimesh', vertices: new Float32Array(g.attributes.position.array), indices: new Uint32Array([...Array(g.attributes.position.count).keys()]) });
+  }
   const staticMeshes = B.build({ name: 'gardens' });
   staticMeshes.forEach(m => group.add(m));
   domeMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; group.add(m); });
@@ -302,10 +354,10 @@ export function buildGardens(city, quality) {
   const grove = city.buildings.filter(b => b.c === 0x76c82e);
   // two untagged garden structures by the grove (a 45 m curved screen, a round kiosk) the city drew as 4-storey
   // brick shophouses in the middle of the gardens
-  const fillers = city.buildings.filter(b => b.id === 7200 || b.id === 6838);
+  const fillers = city.buildings.filter(b => b.id === 7200 || b.id === 6838 || b.id === VISITORS_CENTRE);
   const exclusions = exclusionsForBuildings([...grove, ...domeExclusions, ...fillers]);
 
-  const colliders = trees.map(([x, z, h]) => ({ type: 'cylinder', center: [x, h * 0.3, z], radius: 2.6 * h / ST_H, halfHeight: h * 0.3 }));
+  const colliders = [...vcColliders, ...trees.map(([x, z, h]) => ({ type: 'cylinder', center: [x, h * 0.3, z], radius: 2.6 * h / ST_H, halfHeight: h * 0.3 }))];
   for (const d of [fd, cf]) if (d) { const c = areaCentroid(ringOf(d)); colliders.push({ type: 'cylinder', center: [c[0], 12, c[1]], radius: d === fd ? 45 : 38, halfHeight: 12 }); }
 
   // lighting: calm, slowly drifting purples/blues between shows; Garden Rhapsody (19:45 and 20:45, 15 min) runs fast
@@ -339,7 +391,7 @@ export function buildGardens(city, quality) {
   }
 
   return {
-    group, exclusions, colliders, update,
+    group, exclusions, colliders, update, furniture: gardenBeds(city, trees, quality),
     reflective: [...staticMeshes],
     // the grove stands in an open plaza (park trees around it buried the trunks); the garden outliers in small lawns
     clearings: [{ x: 1666, z: 564, r: 105 }, ...trees.slice(GROVE.length).map(([x, z, h]) => ({ x, z, r: canopyR(1) * h / ST_H + 4 }))],
@@ -350,6 +402,48 @@ export function buildGardens(city, quality) {
       { id: 'cloudforest', name: 'Cloud Forest', x: 1897, y: 0, z: 345 },
     ],
   };
+}
+
+/**
+ * The grove's planting, as street furniture (world/streetpieces.js 'bed' and 'gardenPalm': instanced near the
+ * camera with the city's furniture, no draw of its own): two rings of beds round every tree's granite apron with a
+ * few palms among them, and island beds in the lawns between the paths. [kind, x, z, yaw, h]
+ */
+function gardenBeds(city, trees, quality) {
+  const C = { x: 1666, z: 564, r: 100 }, hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const segs = [];
+  for (const r of city.roads) {
+    if (r.b) continue;
+    for (let i = 0; i + 3 < r.p.length; i += 2) if (Math.hypot(r.p[i] - C.x, r.p[i + 1] - C.z) < C.r + 80) segs.push(r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], r.w / 2);
+  }
+  const pathDist = (x, z) => {
+    let d = Infinity;
+    for (let i = 0; i < segs.length; i += 5) {
+      const ax = segs[i], az = segs[i + 1], vx = segs[i + 2] - ax, vz = segs[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
+      d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t) - segs[i + 4]);
+    }
+    return d;
+  };
+  const aprons = trees.map(([x, z, h]) => { const k = h / ST_H; return [x, z, trunkR(0) * k + 6.5 * k + 2.5]; });
+  const out = [], taken = [];
+  const free = (x, z, r) => aprons.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar + 0.4) && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > r) && pathDist(x, z) > 1.6;
+  const put = (kind, x, z) => { const h = hash(x, z); out.push([kind, x, z, h * 6.283, hash(z, x)]); taken.push([x, z]); };
+  for (const [x, z, rp] of aprons) for (const [dr, step] of [[1.7, 2.2], [4.2, 2.5]]) {
+    const R = rp + dr, n = Math.round(2 * Math.PI * R / step);
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2 + x, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R;
+      if (free(px, pz, 1.9)) put(dr > 3 && hash(px * 0.7, pz) < 0.12 ? 'gardenPalm' : 'bed', px, pz);
+    }
+  }
+  // islands: where a few long waves add up, between the paths
+  const step = quality === 'low' ? 3.4 : 2.6;
+  for (let gx = C.x - C.r; gx <= C.x + C.r; gx += step) for (let gz = C.z - C.r; gz <= C.z + C.r; gz += step) {
+    const x = gx + (hash(gx, gz) - 0.5) * step * 0.6, z = gz + (hash(gz, gx) - 0.5) * step * 0.6;
+    if (Math.hypot(x - C.x, z - C.z) > C.r) continue;
+    if (Math.sin(x * 0.07) + Math.sin(z * 0.06 + 1.3) + Math.sin((x + z) * 0.045 + 0.7) < 1.2 || !free(x, z, 2.2)) continue;
+    put(hash(z * 1.3, x) < 0.06 ? 'gardenPalm' : 'bed', x, z);
+  }
+  return out;
 }
 
 function addInterior(B, ring, c, n, R, mat, maxH) {

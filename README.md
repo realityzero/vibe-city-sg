@@ -115,8 +115,15 @@ treads water. **WASD** front crawl, **Shift** faster, swim into a low edge (or *
 - **City services:** Chope 'n' Spray respray garages (clears your wanted level), hawker stalls that heal,
   the capsule-hotel safehouse to save and sleep.
 - **Law:** stars only come from crimes the police actually witness — a patrol car or the Air Wing with a line of
-  sight, or one of the red-light/enforcement cameras on poles at busy junctions. SPF patrol cars chase you, and at 3+
-  stars an Air Wing helicopter joins with a searchlight. Busted = S$500 fine.
+  sight, or one of the red-light/enforcement cameras on poles at busy junctions. One star brings the Traffic Police on
+  motorcycles, two the patrol cars, three the Air Wing (searchlight at night) and roadblocks across the road ahead.
+  Units drive the road network to you (traffic pulls over for the siren), then PIT your rear quarter or box you in
+  when you slow. Break their line of sight and the stars blink while a search area flashes on the radar: get out of
+  it and stay out to lose them. SPF control's radio chatter runs as subtitles. Busted = S$500 fine.
+- **Fine City:** speed and red-light cameras, hospital horns and jaywalking cost money (into debt if you're broke)
+  and demerit points (the licence meter under your cash). 24 points suspend your licence: every enforcement camera
+  that sees you driving then calls the police. AXS kiosks by the MRT exits reinstate it (composition fee and a
+  Basic Theory Test retest) or work off a debt with a Corrective Work Order.
 - **Toughness:** Tommy has 150 health; a burning car gives you six seconds to bail before it blows, and the blast
   hurts less the further away you are. Cars differ in durability — bikes and sports cars give out first, SUVs,
   police cars, lorries and buses take a beating.
@@ -125,6 +132,10 @@ treads water. **WASD** front crawl, **Shift** faster, swim into a low edge (or *
 - **Living city:** Satay Street — Boon Tat Street beside Lau Pa Sat closes to cars every night from 19:00 and fills
   with tables, smoking grills and diners; tourists photographing the Merlion; office lunch crowds at Raffles Place;
   crowds for the Supertree show; district-appropriate pedestrians (aunties in Chinatown, suits in the CBD).
+  E-scooter riders zipping down the pavements (walkers scatter), the karung guni uncle with his cart and horn,
+  "no durians" signs at every MRT entrance, a Hungry Ghost getai at an HDB estate every night (the front row left
+  empty for the spirits, joss paper burning in the bins), and NDP rehearsal Saturdays: a Chinook flying the flag
+  over Marina Bay, the Red Lions dropping onto the Padang, fireworks over the Float.
 - **Hype economy:** stunts go viral and raise your startup's valuation; arrests and crashes make the news.
   Near misses at speed (a car or a pedestrian within a metre) pay cash — chain them for a multiplier.
   **B** in a car = Kopi Gao boost (caffeine nitro).

@@ -2,6 +2,9 @@
 // once into a 2D canvas (atlases, signs, liveries) or built as a typed array (ground wear, light field), uploaded,
 // and never touched again — yet the canvas backing stores alone were ~260 MB (on iOS they are IOSurfaces in the
 // GPU process, counted against the same memory budget that gets the tab killed).
+// Those canvases are painted with getContext('2d', { willReadFrequently: true }): Safari then keeps them in the
+// page's memory, freed the moment they are emptied, rather than as GPU-process IOSurfaces, which WebKit's surface pool
+// holds on to for a while after release — ~60 MB of them still there when play starts, the tab's memory peak.
 //
 // three.js calls texture.onUpdate(texture) right after every upload; a prototype accessor makes that hook run for
 // every texture. On upload the source is shrunk (canvas -> 0x0, ImageBitmap closed, typed array dropped) and
@@ -12,6 +15,7 @@
 // ?keepsrc turns it all off for A/B runs. A texture whose source was released must never be re-uploaded: version
 // bumps after the release are reported in the console.
 import * as THREE from 'three';
+import { freeNow } from './geomrelease.js';
 
 const OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).has('keepsrc');
 let freed = 0, count = 0;
@@ -57,6 +61,7 @@ function release(t) {
     // skeleton bones) and some of ours are rewritten and re-uploaded
     if (!t.userData?.releaseSource) return;
     bytes = d.data.byteLength;
+    freeNow(d.data); // (made for the texture alone: its memory goes now, not at the next collection)
   } else return; // cube faces, arrays of images, unknown: leave alone
   const stub = { width: w, height: h, depth, __released: true };
   for (const s of all.length ? all : [t.source]) s.data = stub;

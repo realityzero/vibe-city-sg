@@ -9,7 +9,7 @@ import { Marker } from './markers.js';
 import { mergeStatic } from '../gfx/mergeStatic.js';
 
 function mrtSignTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
   g.fillStyle = '#d6202a'; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.fill();
   g.strokeStyle = '#ffffff'; g.lineWidth = 22; g.lineCap = 'round';
@@ -64,7 +64,7 @@ export class Ambient {
       const sign2 = sign.clone(); sign2.rotation.y = Math.PI; sign2.position.z = 1.23; g.add(sign2);
       game.scene.add(g); kiosks.push(g);
       const entry = pos.clone().add(new THREE.Vector3(0, 0, -1.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
-      this.stations.push({ name, pos: entry, signMat, cool: 0 });
+      this.stations.push({ name, pos: entry, kiosk: pos, yaw, signMat, cool: 0 }); // (kiosk, yaw: where its signs stand, world/spice.js)
     }
     mergeStatic(game.scene, kiosks, 'mrtKiosks'); // (the glass panes stay per kiosk)
     this.signMat = signMat;
@@ -113,7 +113,7 @@ export class Ambient {
     const day = Math.floor((g.U.time.value * (g.timeScale || 1 / 60)) / 24);
     if (t >= 21 && t < 21.17 && !g.paused) {
       this.fwT -= dt;
-      if (this.fwT <= 0) { this.fwT = 0.25 + Math.random() * 0.5; this.fw.burst(new THREE.Vector3(950 + (Math.random() - 0.5) * 300, 110 + Math.random() * 90, 120 + (Math.random() - 0.5) * 200), 260); if (g.player.position.distanceTo(new THREE.Vector3(950, 0, 120)) < 1200) g.audio?.sfx?.('explosion', { position: new THREE.Vector3(950, 150, 120), volume: 0.25 }); }
+      if (this.fwT <= 0) { this.fwT = 0.25 + Math.random() * 0.5; this.fw.launch(new THREE.Vector3(950 + (Math.random() - 0.5) * 300, 110 + Math.random() * 90, 120 + (Math.random() - 0.5) * 200)); if (g.player.position.distanceTo(new THREE.Vector3(950, 0, 120)) < 1200) g.audio?.sfx?.('explosion', { position: new THREE.Vector3(950, 150, 120), volume: 0.25 }); }
     }
     this.fw.update(dt);
     // planes heading east to Changi

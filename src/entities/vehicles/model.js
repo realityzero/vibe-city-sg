@@ -47,6 +47,23 @@ export function getTypeAssets(type, lod = 'high', opts = {}) {
   return A;
 }
 
+/** How far an AI car's body may roll / pitch on its springs (radians) before a wheel arch comes down onto its tyre:
+ * the body turns about a point between the axles and the wheels stay on the road (TrafficRenderer.setTransform), so
+ * the arches furthest out move most — a bus's front arch reached its tyre at the full dive. 70% of the clearance. */
+const tiltRooms = new Map();
+export function tiltRoom(type) {
+  let r = tiltRooms.get(type);
+  if (r) return r;
+  const A = getTypeAssets(type, 'low'), b = A.design?.body;
+  r = { pitch: Infinity, roll: Infinity };
+  if (b) {
+    const clear = (b.archR ?? b.wr + 0.065) - b.wr - Math.max(0, b.wr - (b.archY ?? b.wr));
+    for (const w of A.wheels) { r.pitch = Math.min(r.pitch, 0.7 * clear / Math.max(0.5, Math.abs(w.z))); r.roll = Math.min(r.roll, 0.7 * clear / Math.max(0.3, Math.abs(w.x))); }
+  }
+  tiltRooms.set(type, r);
+  return r;
+}
+
 function headlightAnchors(P, b) {
   const t = 0.03, y = P.ys(t) - 0.05, z = P.zF + 0.08;
   return [{ x: b.W / 2 * 0.62, y, z }, { x: -b.W / 2 * 0.62, y, z }];
@@ -56,7 +73,7 @@ let _poolTex = null;
 export function poolTexture() {
   if (_poolTex) return _poolTex;
   const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, 'rgba(255,240,210,1)'); gr.addColorStop(0.4, 'rgba(255,230,190,0.45)'); gr.addColorStop(1, 'rgba(255,220,180,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
@@ -68,7 +85,7 @@ const _blurTex = {};
 function blurTexture(blades) {
   if (_blurTex[blades]) return _blurTex[blades];
   const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
   gr.addColorStop(0, 'rgba(255,255,255,0.0)'); gr.addColorStop(0.12, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.32)');
   gr.addColorStop(0.9, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.97, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)');

@@ -197,10 +197,16 @@ console.timeEnd('water');
 
 // ---------- green / paving ----------
 const greenEls = await load('green');
-const ponds = [];
+const ponds = [], pontoons = [];
 for (const el of greenEls) {
   const t = el.tags || {};
   let g = 0, b = 0, land = false;
+  // floating pontoons (jetties, the light show's platforms) ride on the water: not land in the mask (they stood 1.4 m
+  // over the bay as paving slabs, people on them); the city draws them at the waterline
+  if (t.man_made === 'pier' && t.floating === 'yes') {
+    for (const poly of polygonsOf(el)) if (poly.outer.length >= 3) pontoons.push(poly.outer.flatMap(([x, z]) => [r1(x), r1(z)]));
+    continue;
+  }
   if (['park', 'garden', 'common', 'nature_reserve', 'dog_park', 'recreation_ground', 'village_green'].includes(t.leisure) || ['grass', 'meadow', 'village_green', 'recreation_ground', 'cemetery'].includes(t.landuse) || ['grassland', 'heath'].includes(t.natural)) g = 255;
   else if (['forest'].includes(t.landuse) || ['wood', 'scrub', 'wetland'].includes(t.natural)) g = 180;
   else if (t.leisure === 'pitch' || t.leisure === 'golf_course') g = 100;
@@ -271,11 +277,11 @@ for (const el of bEls) {
     if (b.isPart) continue;
     let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
     for (const [x, z] of b.outer) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
-    let has = false, ground = false, minPart = Infinity;
+    let has = false, ground = false, minPart = Infinity, partArea = 0;
     for (let gx = Math.floor(minx / cell); gx <= Math.floor(maxx / cell); gx++)
       for (let gz = Math.floor(minz / cell); gz <= Math.floor(maxz / cell); gz++)
         for (const p of grid.get(`${gx},${gz}`) || []) if (pointInRing(p.c[0], p.c[1], b.outer)) {
-          has = true;
+          has = true; partArea += p.area;
           if (!p.outline || p.outline.area > b.area) p.outline = b; // (the smallest outline round the part)
           const pm = parseNum(p.t.min_height) > 0 ? parseNum(p.t.min_height) : (parseNum(p.t['building:min_level']) > 0 ? parseNum(p.t['building:min_level']) * 3.3 : 0);
           if (pm < 3) ground = true; else minPart = Math.min(minPart, pm);
@@ -283,6 +289,11 @@ for (const el of bEls) {
     b.hasParts = has;
     // parts that only cover the upper floors (roof crowns etc.): keep the outline as the body below them
     if (has && !ground && minPart < Infinity) b.capH = minPart;
+    // parts that are a detail of the building (a minaret, a tower, a porch: under a tenth of its area) don't replace
+    // it: the outline is the building too (Masjid Jamae, Thian Hock Keng and the Old Customs House had vanished under
+    // one small part each). Not an outline tagged under 3 m with no levels (a site or a plinth: the Flyer's, the
+    // Cenotaph's)
+    else if (has && partArea < b.area * 0.1 && !(parseNum(b.t.height) < 3 && !(parseNum(b.t['building:levels']) > 0))) b.detailParts = true;
   }
 }
 // a freestanding hut of a few square metres with no height in OSM (kiosk, guard post, lift or pump house) is one storey,
@@ -295,8 +306,9 @@ let seed = 1337;
 const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const buildings = [];
 let bid = 0;
-// ids must stay stable for landmark exclusions: bodies under elevated-only parts are appended at the end
-const order = rawB.filter(b => !b.hasParts).concat(rawB.filter(b => b.hasParts && b.capH));
+// ids must stay stable for landmark exclusions: bodies under elevated-only parts are appended at the end, and after
+// them the buildings whose parts are details
+const order = rawB.filter(b => !b.hasParts).concat(rawB.filter(b => b.hasParts && b.capH), rawB.filter(b => b.detailParts));
 for (const b of order) {
   const { t, btype, area } = b;
   const kiosk = isKiosk(b);
@@ -572,7 +584,7 @@ const riverChains = (() => {
 await mkdir(outDir, { recursive: true });
 const city = {
   meta: { lat0: LAT0, lon0: LON0, kx: KX, kz: KZ, bbox: BBOX, xmin: r1(XMIN), xmax: r1(XMAX), zmin: r1(ZMIN), zmax: r1(ZMAX), res: RES, w: W, h: H, attribution: '© OpenStreetMap contributors (ODbL)' },
-  buildings, roads, graph, trees, rail, pois, river: riverChains,
+  buildings, roads, graph, trees, rail, pois, river: riverChains, pontoons,
 };
 const json = JSON.stringify(city);
 await writeFile(join(outDir, 'city.json'), json);

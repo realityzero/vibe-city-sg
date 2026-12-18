@@ -20,9 +20,9 @@ const l2s = v => {
 };
 function halve(src) {
   const w = src.width, h = src.height, W = w >> 1, H = h >> 1;
-  const sd = src.getContext('2d').getImageData(0, 0, w, h).data;
+  const sd = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
   const dst = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
-  const ctx = dst.getContext('2d'), out = ctx.createImageData(W, H), d = out.data;
+  const ctx = dst.getContext('2d', { willReadFrequently: true }), out = ctx.createImageData(W, H), d = out.data;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const a = ((y * 2) * w + x * 2) * 4, b = a + 4, c = a + w * 4, e = c + 4, o = (y * W + x) * 4;
     for (let k = 0; k < 3; k++) d[o + k] = l2s((S2L[sd[a + k]] + S2L[sd[b + k]] + S2L[sd[c + k]] + S2L[sd[e + k]]) * 0.25);
@@ -46,7 +46,7 @@ export const REGIONS = {
 export class Atlas {
   constructor() {
     this.canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(SIZE, SIZE) : Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE });
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     this.ctx.clearRect(0, 0, SIZE, SIZE);
     this.ctx.fillStyle = '#fff';
     this.ctx.fillRect(...REGIONS.white);

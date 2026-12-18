@@ -7,7 +7,11 @@
 // the coastline): positive inside, negative when the true edge leaves the texel centre outside. Bilinearly interpolated
 // over the four texels round a pixel, that distance reproduces a straight edge exactly wherever it falls, so the shader
 // draws crisp, sub-texel edges (and kerbs, coping and edging bands at a known distance from them) at no memory cost.
-// R, G and B stay exactly as they were: everything that queries the mask on the CPU sees the same data.
+// That needs every texel's class to be the one the vector geometry has at its centre: where the rasteriser decided
+// otherwise (strokes, aprons dilated in whole texels), the shader saw the raster's class on both sides of a quad and
+// the edge stepped along the texel grid instead of following the kerb. So within two texels of a class change R, G
+// and B are rewritten to the vector class at the texel centre, and a single texel left with no neighbour of its class
+// (a sliver thinner than the raster) takes its neighbours' class instead of drawing a dot.
 //
 // Alpha = 127.5 + s / SMAX * 127.5 (s in metres, clamped to +-SMAX); 255 where no other class is within a texel.
 
@@ -159,6 +163,7 @@ export function bakeGroundSdf({ mask, sea, W, H, RES, XMIN, ZMIN, polys, strokes
   // ---- per band texel: features near it, the class they make, the distance to the nearest change of class
   const F = { n: 0, sd: new Float64Array(256), mem: new Uint8Array(256), g: new Uint8Array(256), b: new Uint8Array(256), land: new Uint8Array(256), water: new Uint8Array(256), sea: new Uint8Array(256) };
   const add = (sd, g, b, land, water, seaF) => { const k = F.n++; F.sd[k] = sd; F.mem[k] = sd < 0 ? 1 : 0; F.g[k] = g; F.b[k] = b; F.land[k] = land; F.water[k] = water; F.sea[k] = seaF; };
+  const RGB = [0, 0, 0]; // the codes evalClass() last classified
   const evalClass = () => {
     let seaM = 0, wat = 0, land = 0, G = 0, B = 0;
     for (let k = 0; k < F.n; k++) {
@@ -166,7 +171,8 @@ export function bakeGroundSdf({ mask, sea, W, H, RES, XMIN, ZMIN, polys, strokes
       if (F.sea[k]) seaM = 1; if (F.water[k]) wat = 1; if (F.land[k]) land = 1;
       if (F.g[k] > G) G = F.g[k]; if (F.b[k] > B) B = F.b[k];
     }
-    return classOf((seaM || wat) && !land ? 0 : 255, G, B);
+    RGB[0] = (seaM || wat) && !land ? 0 : 255; RGB[1] = G; RGB[2] = B;
+    return classOf(RGB[0], G, B);
   };
   const order = new Int32Array(256);
   // smallest |sd| at which the class turns into (want = true) / away from (want = false) class c: single features
@@ -189,18 +195,10 @@ export function bakeGroundSdf({ mask, sea, W, H, RES, XMIN, ZMIN, polys, strokes
     return best;
   };
 
-  let band = 0, mismatched = 0;
+  // the features at texel (i, j)'s centre, into F
   const near = new Map();
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const t = j * W + i, c = cls[t];
-    let edge = false;
-    for (let dj = -1; dj <= 1 && !edge; dj++) for (let di = -1; di <= 1; di++) {
-      const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue;
-      if (cls[jj * W + ii] !== c) { edge = true; break; }
-    }
-    if (!edge) { mask[t * 4 + 3] = 255; continue; }
-    band++;
-    const x = cx(i), z = cz(j);
+  const gather = (i, j) => {
+    const t = j * W + i, x = cx(i), z = cz(j);
     F.n = 0;
     // polygons
     near.clear();
@@ -240,12 +238,63 @@ export function bakeGroundSdf({ mask, sea, W, H, RES, XMIN, ZMIN, polys, strokes
       if (d < coastReach && (sd < 0) === !!sea[t]) seaSd = sd;
     }
     add(seaSd, 0, 0, 0, 0, 1);
+  };
+  // does a texel within r of (i, j) have another class than (i, j) in c?
+  const nearChange = (c, i, j, r) => {
+    const k = c[j * W + i];
+    for (let jj = Math.max(0, j - r); jj <= Math.min(H - 1, j + r); jj++)
+      for (let ii = Math.max(0, i - r); ii <= Math.min(W - 1, i + r); ii++) if (c[jj * W + ii] !== k) return true;
+    return false;
+  };
+  const setCodes = (t, r, g, b) => { mask[t * 4] = r; mask[t * 4 + 1] = g; mask[t * 4 + 2] = b; };
 
-    const c0 = evalClass();
+  // ---- 1. classes from the vector geometry at texel centres, within two texels of a change of class in the raster
+  const raster = cls.slice();
+  let reclassed = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const t = j * W + i;
+    if (!nearChange(raster, i, j, 2)) continue;
+    gather(i, j);
+    const c = evalClass();
+    if (c === cls[t]) continue;
+    // (water keeps the code of the water next to it: pond or sea)
+    let r = RGB[0];
+    if (c === CLS.water) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const u = (j + dj) * W + i + di; if (u >= 0 && u < W * H && raster[u] === CLS.water) r = mask[u * 4]; }
+    setCodes(t, r, RGB[1], RGB[2]); cls[t] = c; reclassed++;
+  }
+  // ---- 2. slivers: a texel with no neighbour of its class joins the class most of its neighbours have
+  const snapped = new Uint8Array(W * H), votes = new Uint8Array(8);
+  let slivers = 0;
+  for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {
+    const t = j * W + i, c = cls[t];
+    let alone = true; votes.fill(0);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const u = t + dj * W + di; if (cls[u] === c) { alone = false; break; } votes[cls[u]]++;
+    }
+    if (!alone) continue;
+    let best = 0; for (let k = 1; k < 8; k++) if (votes[k] > votes[best]) best = k;
+    pick: for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const u = t + dj * W + di; if (cls[u] === best) { setCodes(t, mask[u * 4], mask[u * 4 + 1], mask[u * 4 + 2]); break pick; }
+    }
+    cls[t] = best; snapped[t] = 1; slivers++;
+  }
+
+  // ---- 3. per texel next to another class: the distance from its centre to the edge of its class
+  let band = 0, mismatched = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const t = j * W + i, c = cls[t];
+    if (!nearChange(cls, i, j, 1)) { mask[t * 4 + 3] = 255; continue; }
+    band++;
     let s;
-    if (c0 === c) s = Math.min(SMAX, reach(c, false));
-    else { mismatched++; const d = reach(c, true); s = d < BIG ? -Math.min(SMAX, d) : 0; }
+    if (snapped[t]) s = RES / 2; // (the sliver dropped: no edge of its new class here)
+    else {
+      gather(i, j);
+      const c0 = evalClass();
+      if (c0 === c) s = Math.min(SMAX, reach(c, false));
+      else { mismatched++; const d = reach(c, true); s = d < BIG ? -Math.min(SMAX, d) : 0; }
+    }
     mask[t * 4 + 3] = Math.max(0, Math.min(255, Math.round(127.5 + s / SMAX * 127.5)));
   }
-  console.log(`ground sdf: ${band} edge texels (${(band / (W * H) * 100).toFixed(1)}%), ${mismatched} off the raster's class, ${Date.now() - t0} ms`);
+  console.log(`ground sdf: ${band} edge texels (${(band / (W * H) * 100).toFixed(1)}%), ${reclassed} reclassed from the vector geometry, ${slivers} slivers, ${mismatched} still off it, ${Date.now() - t0} ms`);
 }

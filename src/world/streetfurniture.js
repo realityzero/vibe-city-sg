@@ -1,16 +1,20 @@
 // Street furniture around the camera: kopitiam tables and umbrellas, planters, benches, shared bikes, pushcarts, potted
-// plants, void-deck stone tables and bicycles, aircon condensers, playgrounds and fitness corners, tents, tree grates and
-// shelters on the squares, and the hawker centres' stalls, tables, fans and tray returns. The city builder places them
-// (world/worker/streetscape.js); each piece's geometry (world/streetpieces.js, a few colour variants per kind) lives
-// once in a BatchedMesh drawn with the city's structure material, so all of it is one multi-draw call (and its shadow).
-// Only the pieces near the camera are instances, refilled as it moves (like StreetDetail's near pools); playgrounds
-// and fitness corners show from further away than a stool.
+// plants, void-deck stone tables and bicycles, aircon condensers, playgrounds and fitness corners, tents, the squares'
+// trees in grates and raised beds, benches, bins, bollards and shelters, a night market's stalls after dark, and the
+// hawker centres' stalls, tables, fans and tray returns. The city builder places them (world/worker/streetscape.js);
+// each piece's geometry (world/streetpieces.js, a few colour variants per kind) lives once in a BatchedMesh drawn with
+// the city's structure material, so all of it is one multi-draw call (and its shadow). Only the pieces near the camera
+// are instances, refilled as it moves (like StreetDetail's near pools); playgrounds and fitness corners show from
+// further away than a stool.
 import * as THREE from 'three';
 import { Kit, PIECE, VARIANTS, KINDS } from './streetpieces.js';
 
 const CELL = 64, NEAR = 150, FAR = 420, CAP = 1500;
 // (seen from further off: playgrounds, fitness corners, tents and hawker stalls, whose lit boards hang from afar)
 const BIG = new Set(['playground', 'fitness', 'tent', 'stall'].map(k => KINDS.indexOf(k)));
+// the night markets' stalls stand from dusk till late (pedestrians.js gathers shoppers at them then)
+const PASAR = KINDS.indexOf('pasar');
+export const marketOpen = t => t >= 18.5 && t < 23.5;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 
 /** a SIMPLE_LAYOUT writer (sv / tri / vc, like the city builder's Geo) collecting one piece */
@@ -56,7 +60,7 @@ export class StreetFurniture {
       const k = Math.floor(F[i * 6 + 1] / CELL) * 100003 + Math.floor(F[i * 6 + 3] / CELL);
       let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(i);
     }
-    this.live = 0; this.at = new THREE.Vector3(1e9, 0, 0); this._cand = [];
+    this.live = 0; this.at = new THREE.Vector3(1e9, 0, 0); this._cand = []; this.market = marketOpen(game.sky?.time ?? 12);
     const p = game.player?.position || game.camera.position;
     this.refresh(p.x, p.z);
   }
@@ -69,7 +73,7 @@ export class StreetFurniture {
         const a = this.grid.get(gx * 100003 + gz); if (!a) continue;
         for (const i of a) {
           const d2 = (F[i * 6 + 1] - x) ** 2 + (F[i * 6 + 3] - z) ** 2, r = BIG.has(F[i * 6]) ? FAR : NEAR;
-          if (d2 < r * r) C.push(i, d2);
+          if (d2 < r * r && (F[i * 6] !== PASAR || this.market)) C.push(i, d2);
         }
       }
     // (more than the pool holds: nearest first)
@@ -88,7 +92,8 @@ export class StreetFurniture {
   }
 
   update() {
-    const c = this.game.camera.position;
-    if (Math.hypot(c.x - this.at.x, c.z - this.at.z) > 25) this.refresh(c.x, c.z);
+    const c = this.game.camera.position, market = marketOpen(this.game.sky.time);
+    if (market !== this.market) { this.market = market; this.refresh(c.x, c.z); }
+    else if (Math.hypot(c.x - this.at.x, c.z - this.at.z) > 25) this.refresh(c.x, c.z);
   }
 }

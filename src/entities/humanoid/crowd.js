@@ -93,11 +93,12 @@ function buildCrowdGeometry(lod = 'high') {
     const rx = i >= 7 ? (i === 7 ? t.rx + 0.065 : 0) : t.rx + 0.012 + 0.06 * k;
     return { c: [0, y, t.zc + 0.005], rx, rz: i >= 7 ? (i === 7 ? t.rz + 0.07 : 0) : t.rz + 0.012 + 0.065 * k };
   }), 12, () => D(J.hips, P.bottom, { piece: PIECE.skirt }));
-  // backpack + straps
+  // backpack + straps (the back is at z ~0.125)
+  const strap = s => [[s * 0.1, 1.36, 0.13], [s * 0.11, 1.45, 0.07], [s * 0.105, 1.47, -0.02], [s * 0.1, 1.42, -0.11], [s * 0.1, 1.28, -0.13], [s * 0.11, 1.12, -0.12]];
   {
     const bz = 0.125 + 0.075;
     b.sphere([0, 1.21, bz], d => 1 / Math.pow(Math.abs(d[0] / 0.145) ** 4 + Math.abs(d[1] / 0.2) ** 4 + Math.abs(d[2] / 0.075) ** 4, 0.25), 6, 10, () => D(J.torso, P.acc, { piece: PIECE.backpack }));
-    for (const s of [-1, 1]) b.pathTube([[s * 0.1, 1.36, 0.13], [s * 0.11, 1.45, 0.07], [s * 0.105, 1.47, -0.02], [s * 0.1, 1.42, -0.11], [s * 0.1, 1.28, -0.13], [s * 0.11, 1.12, -0.12]], 0.012, 4, false, () => D(J.torso, P.acc, { piece: PIECE.backpack }));
+    for (const s of [-1, 1]) b.pathTube(strap(s), 0.012, 4, false, () => D(J.torso, P.acc, { piece: PIECE.backpack }));
   }
   // bag in the left hand
   {
@@ -150,13 +151,43 @@ function buildCrowdGeometry(lod = 'high') {
     T(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 5).rotateZ(Math.PI / 2), P.dark, 0, 0.91, -0.09);
     for (const s of [-1, 1]) T(new THREE.CylinderGeometry(0.075, 0.075, 0.035, seg).rotateZ(Math.PI / 2), P.dark, s * 0.17, 0, 0, new THREE.Matrix4().makeTranslation(...axle));
   }
-  // insulated food-delivery box on the back
-  b.geometry(new THREE.BoxGeometry(0.4, 0.38, 0.34), new THREE.Matrix4().makeTranslation(0, 1.2, 0.33), () => D(J.torso, P.acc, { piece: PIECE.box }));
+  // insulated food-delivery box worn on the back, on straps (it hung 3 cm off the back, a card floating beside the rider)
+  b.geometry(new THREE.BoxGeometry(0.4, 0.38, 0.32), new THREE.Matrix4().makeTranslation(0, 1.2, 0.125 + 0.16), () => D(J.torso, P.acc, { piece: PIECE.box }));
+  for (const s of [-1, 1]) b.pathTube(strap(s), 0.012, 4, false, () => D(J.torso, P.dark, { piece: PIECE.box }));
   // glasses
   for (const s of [-1, 1]) {
     const e = headPoint(EYE_DIR(s));
     b.geometry(new THREE.TorusGeometry(0.02, 0.003, 3, 8), new THREE.Matrix4().makeTranslation(e[0], e[1], e[2] - 0.012), () => D(J.head, P.dark, { piece: PIECE.glasses }));
   }
+  const g = b.toGeometry({ skin: false, crowd: true });
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** The far crowd's body (~300 triangles for people a few pixels tall: entities/farcrowd.js): the same joints, parts and
+ * pieces as the others, so clothes, hair, gait, umbrellas and delivery boxes match the person it hands over to */
+function buildFarGeometry() {
+  const b = new MeshBuilder(), rest = makeRest({}), shape = makeShape({});
+  const D = (joint, part, extra = {}) => ({ w: [[0, 1]], joint, part, ...extra });
+  b.tube([1.525, 1.456, 1.29, 1.1, 0.92, 0.828].map(y => { const t = shape.torso(y); return { c: [0, y, t.zc], rx: t.rx, rz: t.rz }; }), 6,
+    (r, th, p) => D(p[1] < 0.99 ? J.hips : J.torso, P.torso, { uv: [wrapU((th - Math.PI / 2) / (Math.PI * 2)), Math.min(1, Math.max(0, (1.53 - p[1]) / 0.72))] }));
+  for (const s of [-1, 1]) {
+    const L = s < 0, ua = rest[L ? 'upperArmL' : 'upperArmR'], hd = rest[L ? 'handL' : 'handR'];
+    const ax = y => lerp(hd[0], ua[0], (y - hd[1]) / (ua[1] - hd[1])), az = y => lerp(hd[2], ua[2], (y - hd[1]) / (ua[1] - hd[1]));
+    b.tube([1.472, 1.35, 1.155, 0.95, 0.85].map(y => ({ c: [ax(y), y, az(y)], rx: shape.armR(y) + 0.006, rz: shape.armR(y) + 0.006 })), 4,
+      (r, th, p) => D(p[1] > 1.17 ? (L ? J.uaL : J.uaR) : (L ? J.laL : J.laR), P.arm, { uv: [wrapU(th / (Math.PI * 2) * 0.33 + (L ? 0.1 : 0.5)), Math.min(1, (1.5 - p[1]) / 0.72)] }));
+    const ul = rest[L ? 'upperLegL' : 'upperLegR'], ft = rest[L ? 'footL' : 'footR'];
+    const lx = y => lerp(ft[0], ul[0], (y - ft[1]) / (ul[1] - ft[1])), lz = y => lerp(ft[2], ul[2], (y - ft[1]) / (ul[1] - ft[1]));
+    b.tube([0.995, 0.78, 0.515, 0.27, 0.1].map(y => { const r = shape.legR(y) + 0.008; return { c: [lx(y), y, lz(y)], rx: r, rz: r }; }), 4,
+      (r, th, p) => D(p[1] > 0.515 ? (L ? J.ulL : J.ulR) : (L ? J.llL : J.llR), P.leg));
+    b.ellipsoid([ft[0] + s * 0.004, 0.05, ft[2] - 0.062], [0.05, 0.05, 0.12], 2, 4, D(L ? J.ftL : J.ftR, P.shoe));
+  }
+  b.sphere(HEAD_C, d => headRadius(d), 4, 6, () => D(J.head, P.skin));
+  for (const [name, piece] of [['short', 1], ['long', 2], ['bob', 3], ['bun', 4]]) b.sphere(HEAD_C, d => hairShellRadius(HAIR_STYLES[name], d) + 0.004, 3, 6, () => D(J.head, P.hair, { piece }), { phi0: 0, phi1: 2.1 });
+  // an umbrella's canopy (held in the right hand: built in the arm's rest frame, see buildCrowdGeometry) and a box
+  const hd = rest.handR, m = new THREE.Matrix4().makeTranslation(hd[0], hd[1] - 0.075, hd[2]).multiply(new THREE.Matrix4().makeRotationX(UMBRELLA_LEAN - UMBRELLA_ARM.fwd - UMBRELLA_ARM.elbow));
+  b.geometry(new THREE.CylinderGeometry(0.02, 0.5, 0.17, 6, 1, true).translate(0, 0.73, 0), m, () => D(J.laR, P.acc2, { piece: PIECE.umbrella }));
+  b.geometry(new THREE.BoxGeometry(0.4, 0.38, 0.34), new THREE.Matrix4().makeTranslation(0, 1.2, 0.33), () => D(J.torso, P.acc, { piece: PIECE.box }));
   const g = b.toGeometry({ skin: false, crowd: true });
   g.computeBoundingSphere();
   return g;
@@ -413,9 +444,11 @@ const packRGB = hex => (hex >>> 0) & 0xffffff;
  *   scale with height). knockAt: crowd clock (crowd.time) when a 'knocked' fall started.
  */
 export class Crowd {
+  /** opts.lod 'high' | 'low' | 'far'; opts.host: another Crowd whose material (program, clock, atlas) this one draws
+   * with — it casts no shadow and its owner calls sync() instead of update() */
   constructor(maxCount = 400, opts = {}) {
-    const lod = opts.lod || 'high';
-    const baseGeo = baseGeos[lod] || (baseGeos[lod] = buildCrowdGeometry(lod));
+    const lod = opts.lod || 'high', host = opts.host;
+    const baseGeo = baseGeos[lod] || (baseGeos[lod] = lod === 'far' ? buildFarGeometry() : buildCrowdGeometry(lod));
     this.max = maxCount;
     const g = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(baseGeo.attributes)) g.setAttribute(k, baseGeo.attributes[k]);
@@ -425,15 +458,19 @@ export class Crowd {
     g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
     this.geometry = g;
-    this.uniforms = { uCrowdTime: { value: 0 }, uCrowdAtlas: { value: getAtlas() }, uPatRect: { value: PATTERN_LIST.map(c => cellRect(c)) }, uNight: U.night };
-    this.material = markMoving(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }));
-    patchMaterial(this.material, false, this.uniforms);
-    withLampField(this.material); // pedestrians under a street lamp are lit by it
-    this.depthMaterial = new THREE.MeshDepthMaterial();
-    patchMaterial(this.depthMaterial, true, this.uniforms);
+    this.host = host || null;
+    if (host) ({ uniforms: this.uniforms, material: this.material, depthMaterial: this.depthMaterial } = host);
+    else {
+      this.uniforms = { uCrowdTime: { value: 0 }, uCrowdAtlas: { value: getAtlas() }, uPatRect: { value: PATTERN_LIST.map(c => cellRect(c)) }, uNight: U.night };
+      this.material = markMoving(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }));
+      patchMaterial(this.material, false, this.uniforms);
+      withLampField(this.material); // pedestrians under a street lamp are lit by it
+      this.depthMaterial = new THREE.MeshDepthMaterial();
+      patchMaterial(this.depthMaterial, true, this.uniforms);
+    }
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.customDepthMaterial = this.depthMaterial;
-    this.mesh.castShadow = true; this.mesh.receiveShadow = true;
+    this.mesh.castShadow = !host; this.mesh.receiveShadow = true;
     this.mesh.name = 'crowd';
     this.count = 0;
     this.time = 0;
@@ -478,6 +515,10 @@ export class Crowd {
   update(dt) {
     this.time += dt;
     this.uniforms.uCrowdTime.value = this.time;
+    this.sync();
+  }
+  /** upload this frame's instances and fit the bounds round them (update() does it; a hosted crowd calls it alone) */
+  sync() {
     for (const a of [this.aPose, this.aAnim]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, this.count) * 4); a.needsUpdate = true; }
     if (this._dirtyLook) { this.aCol0.needsUpdate = this.aCol1.needsUpdate = this.aStyle.needsUpdate = this.aBody.needsUpdate = true; this._dirtyLook = false; }
     // bounding sphere around all active instances (keeps frustum culling correct)
@@ -489,7 +530,7 @@ export class Crowd {
     bs.center.set((minx + maxx) / 2, (miny + maxy) / 2 + 0.9, (minz + maxz) / 2);
     bs.radius = Math.hypot(maxx - minx, maxy - miny, maxz - minz) / 2 + 2;
   }
-  dispose() { this.mesh.removeFromParent(); this.geometry.dispose(); this.material.dispose(); this.depthMaterial.dispose(); }
+  dispose() { this.mesh.removeFromParent(); this.geometry.dispose(); if (!this.host) { this.material.dispose(); this.depthMaterial.dispose(); } }
 }
 
 // ---------- Singapore pedestrian looks ----------

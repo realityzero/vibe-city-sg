@@ -40,7 +40,7 @@ export function signedArea(r) { let a = 0; for (let i = 0; i < r.length; i++) { 
 export function pointInRing(x, z, r) {
   let inside = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, zi] = r[i], [xj, zj] = r[j];
+    const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1]; // (no destructuring: an iterator per vertex)
     if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
@@ -458,7 +458,7 @@ export function palmGeometry(x, y, z, h = 6, R = Math.random) {
 // ---------------------------------------------------------------- textures
 export function canvasTexture(w, h, draw, { repeat = true, srgb = true, aniso = 8 } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const ctx = c.getContext('2d', { willReadFrequently: true }); draw(ctx, w, h);
   const t = new THREE.CanvasTexture(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -475,6 +475,9 @@ float lmHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32
 /**
  * Facade material with procedural window grid driven by the `facade` attribute (metres along wall, metres up).
  * opts: wall, glass colors; cell [colW, floorH]; frame [marginX, sill, head]; lit fraction; warm/cool lights.
+ * At night rooms light the way the city's towers do (gfx/materials.js), in levels of detail each the mean of the one
+ * below, so a far skyline reads as floors lit and never as confetti: the room; its tenancy (an office floor's span of
+ * 6-12 bays, two or three rooms of a hotel or flat: `homes`); a block of 6 floors, as one full-width band; the building.
  */
 export function facadeMaterial(opts = {}) {
   const o = Object.assign({
@@ -486,7 +489,8 @@ export function facadeMaterial(opts = {}) {
     wallGlowY: [0, 1, 1], // floodlit from below: the wall glow full at y0, fading to the floor share by y1 (1: even)
     accent: 0, accentA: 0x3f7fbf, accentB: 0xe08a3c,
     curtains: 0.45, // share of lit rooms with the curtains drawn (dim)
-    vary: 1, // room-to-room variation of occupancy, brightness and glass tint (0: one even glow, as shop glazing)
+    vary: 1, // room-to-room variation of brightness and glass tint (0: one even glow, as shop glazing: every room lit)
+    homes: false, // lit by the flat or hotel room (2-3 rooms together) rather than by the office tenancy
   }, opts);
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.2 });
   mat.onBeforeCompile = sh => {
@@ -506,6 +510,7 @@ export function facadeMaterial(opts = {}) {
     sh.uniforms.uWallGlow = { value: new THREE.Color(o.wallGlowColor).multiplyScalar(o.wallGlow) };
     sh.uniforms.uWallGlowY = { value: new THREE.Vector3(...o.wallGlowY) };
     sh.uniforms.uVary = { value: o.vary };
+    sh.uniforms.uHomes = { value: o.homes ? 1 : 0 };
     sh.uniforms.uAccent = { value: o.accent };
     sh.uniforms.uCurtains = { value: o.curtains };
     sh.uniforms.uAccA = { value: new THREE.Color(o.accentA) };
@@ -517,60 +522,66 @@ export function facadeMaterial(opts = {}) {
       .replace('#include <common>', `#include <common>
 varying vec2 vFacade;
 uniform float uNight, uLit, uLitI, uSeed, uBands, uYMin;
-uniform vec3 uWall, uGlass, uFrame, uWarm, uCool, uWallGlow, uWallGlowY, uAccA, uAccB; uniform float uAccent, uCurtains, uVary;
+uniform vec3 uWall, uGlass, uFrame, uWarm, uCool, uWallGlow, uWallGlowY, uAccA, uAccB; uniform float uAccent, uCurtains, uVary, uHomes;
 uniform vec2 uCell; uniform vec4 uRough;
 ${GLSL_HASH}
-float lmFarOcc(vec2 id, float lit, float seed) {
-  // a block's share of lit rooms: as the near occupancy, by floor and by room, mean lit
-  float floorOcc = 0.55 + 0.9 * lmHash(vec2(id.y, seed * 3.0));
-  return step(lmHash(id * 1.37 + seed) / floorOcc, lit) * (0.4 + 1.2 * lmHash(id * 2.1 + 9.0));
-}
-float fWin, fFar, fFarAmp; vec2 fId, fF, fBlock;`)
+float fWin, fFar; vec2 fId, fF, fFw;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 c = vFacade / uCell; fId = floor(c); vec2 f = fract(c); fF = f;
-  float aa = fwidth(c.x) + fwidth(c.y);
-  float wx = smoothstep(uFrame.x - aa, uFrame.x + aa, f.x) * (1.0 - smoothstep(1.0 - uFrame.x - aa, 1.0 - uFrame.x + aa, f.x));
-  float wy = smoothstep(uFrame.y - aa, uFrame.y + aa, f.y) * (1.0 - smoothstep(1.0 - uFrame.z - aa, 1.0 - uFrame.z + aa, f.y));
+  vec2 fw = vec2(fwidth(c.x), fwidth(c.y)); fFw = fw;
+  float wx = smoothstep(uFrame.x - fw.x, uFrame.x + fw.x, f.x) * (1.0 - smoothstep(1.0 - uFrame.x - fw.x, 1.0 - uFrame.x + fw.x, f.x));
+  float wy = smoothstep(uFrame.y - fw.y, uFrame.y + fw.y, f.y) * (1.0 - smoothstep(1.0 - uFrame.z - fw.y, 1.0 - uFrame.z + fw.y, f.y));
+  // each axis of the grid fades to its own average coverage where its period goes sub-pixel (no sparkle): a curtain
+  // wall's floor bands outlast its columns
+  vec2 farA = smoothstep(vec2(0.3), vec2(0.9), fw);
+  wx = mix(wx, 1.0 - 2.0 * uFrame.x, farA.x); wy = mix(wy, 1.0 - uFrame.y - uFrame.z, farA.y);
   fWin = wx * wy * step(uYMin, vFacade.y);
-  // cells smaller than a pixel: blend to the average window coverage instead of aliasing into sparkle
-  fFar = smoothstep(0.3, 0.9, max(fwidth(c.x), fwidth(c.y)));
-  fWin = mix(fWin, (1.0 - 2.0 * uFrame.x) * (1.0 - uFrame.y - uFrame.z) * step(uYMin, vFacade.y), fFar);
-  // ...but keep some of the building's variation, per floor and per run of four rooms, at a lower contrast that fades
-  // out once whole floors shrink well under a pixel (where it would shimmer)
-  fBlock = floor(c / vec2(4.0, 1.0)); fFarAmp = 0.6 * (1.0 - smoothstep(1.0, 2.5, fwidth(c.y)));
+  fFar = max(farA.x, farA.y);
   float grime = 0.92 + 0.08 * lmHash(floor(vFacade * vec2(0.5, 0.25)) + uSeed);
   vec3 wall = uWall * grime;
   { float ah = lmHash(fId * 0.73 + 17.0 + uSeed); if (ah < uAccent) wall = mix(uAccA, uAccB, step(0.5, lmHash(fId + 5.0))) * grime; }
   float band = uBands * (1.0 - wy);
   wall = mix(wall, wall * 0.8, band);
-  float tint = 1.0 + 0.3 * uVary * (mix(lmHash(fId + uSeed * 7.0), mix(0.5, lmHash(fBlock + uSeed * 7.0), fFarAmp), fFar) - 0.5);
+  float tint = 1.0 + 0.3 * uVary * (mix(lmHash(fId + uSeed * 7.0), 0.5, fFar) - 0.5);
   diffuseColor.rgb *= mix(wall, uGlass * tint, fWin);
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(uRough.y, uRough.x, fWin);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(uRough.w, uRough.z, fWin);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-{
-  // occupancy clusters by floor and by groups of rooms (whole floors dark, a corridor of lit suites), not salt-and-pepper;
-  // many lit rooms have curtains drawn (dim, warm)
-  float floorOcc = 0.55 + 0.9 * lmHash(vec2(fId.y, uSeed * 3.0));
-  float h = uVary * lmHash(fId * 1.37 + uSeed) / floorOcc;
-  float on = step(h, uLit) * fWin * uNight;
-  vec3 lc = mix(uWarm, uCool, step(0.72, lmHash(fId + 3.1 + uSeed)));
-  float dh = lmHash(fId * 2.1 + 9.0);
-  float dim = mix(0.8, dh < uCurtains ? 0.18 + 0.2 * dh : 0.55 + 0.45 * dh, uVary);
-  // a room's light falls off toward its side walls and the ceiling line: soft panes, not solid lit rectangles
+if (uNight > 0.0) {
+  // the block of 6 floors this room is in, and its share of lit rooms about the building's
+  float blkF = mod(fId.y, 6.0), blkY = fId.y - blkF;
+  float blkLit = clamp(uLit * mix(1.0 - 0.65 * (1.0 - 0.6 * uHomes), 1.0 + 0.65 * (1.0 - 0.6 * uHomes), lmHash(vec2(blkY * 0.37, uSeed * 59.0))), 0.0, 1.0);
+  // the room's tenancy: an office tenant's span of a floor, lit floors of a block running together (each floor's rank
+  // in it a rotation of 0..5, a span lit with a chance ramping down over two ranks from the block's share); a hotel's
+  // or flat's few rooms, lit at the block's share
+  float spanW = uHomes > 0.5 ? 2.0 + step(0.5, fract(uSeed * 3.1)) : 6.0 + floor(lmHash(vec2(fId.y * 1.37, uSeed * 61.0)) * 7.0);
+  float span = floor((fId.x + spanW * lmHash(vec2(fId.y * 2.11 + 3.0, uSeed * 7.0))) / spanW);
+  float hBlk = lmHash(vec2(blkY * 1.91 + 5.0, uSeed * 43.0)), hs = lmHash(vec2(span * 7.7 + fId.y * 1.31, uSeed * 17.0));
+  float rank = mod(blkF * (hBlk < 0.5 ? 1.0 : 5.0) + floor(fract(hBlk * 7.0) * 6.0), 6.0);
+  bool spanOn = uVary < 0.01 || (uHomes > 0.5 ? hs < blkLit : rank + 2.0 * hs < blkLit * 6.0 + 0.5 * min(blkLit * 6.0, 1.0));
+  float hr = lmHash(fId * 1.37 + uSeed), dh = lmHash(fId * 2.1 + 9.0);
+  float on = spanOn && hr < 0.94 ? 1.0 : 0.0;   // (a room or two of a lit span dark)
+  // lamps and curtains by the room (an office's open plan varies little); a room's light falls off toward its side
+  // walls and the ceiling line: soft panes, not solid lit rectangles
+  float dim = mix(0.8, dh < uCurtains ? 0.18 + 0.2 * dh : 0.55 + 0.45 * dh, uVary * (0.4 + 0.6 * uHomes));
   float pane = (0.55 + 0.45 * smoothstep(0.0, 0.42, min(fF.x, 1.0 - fF.x))) * (0.75 + 0.25 * (1.0 - fF.y));
-  vec3 cell = lc * on * uLitI * dim * pane;
-  // far away: the mean of the above (no per-room hash sparkle), varied by floor and run of rooms
-  float occ = mix(uLit, lmFarOcc(fBlock, uLit, uSeed), fFarAmp * uVary);
-  cell = mix(cell, mix(uWarm, uCool, 0.28) * occ * uLitI * 0.62 * fWin * uNight, fFar);
-  totalEmissiveRadiance += cell;
+  vec3 lc = mix(uWarm, uCool, step(0.72, lmHash(vec2(span, fId.y) + 3.1 + uSeed)));
+  // the share lit, level by level: the room up close; its tenancy where columns go sub-pixel; the block where
+  // floors go under ~1.5 px; the building where blocks do
+  vec2 lod = vec2(smoothstep(0.5, 0.85, max(fFw.y, fFw.x / spanW)), smoothstep(3.0, 5.0, fFw.y));
+  float farLit = smoothstep(0.3, 1.1, max(fFw.x, fFw.y));
+  float share = mix(mix(spanOn ? 1.0 : 0.0, blkLit, lod.x), uVary < 0.01 ? 1.0 : uLit, lod.y);
+  float litAmt = mix(on, share * 0.94, farLit);
+  float dimAvg = mix(0.8, uCurtains * (0.18 + 0.1 * uCurtains) + (1.0 - uCurtains) * (0.775 + 0.225 * uCurtains), uVary * (0.4 + 0.6 * uHomes));
+  vec3 col = mix(lc, mix(uWarm, uCool, 0.28), lod.x);
+  totalEmissiveRadiance += col * litAmt * uLitI * mix(dim * pane, dimAvg * 0.72, farLit) * fWin * uNight;
   float up = 1.0 - smoothstep(uWallGlowY.x, uWallGlowY.y, vFacade.y);
   totalEmissiveRadiance += uWallGlow * (1.0 - fWin) * uNight * (uWallGlowY.z + (1.0 - uWallGlowY.z) * up * up);
 }`);
   };
-  mat.customProgramCacheKey = () => 'lmfacade5';
+  mat.customProgramCacheKey = () => 'lmfacade6';
   return mat;
 }
 

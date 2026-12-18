@@ -1,5 +1,5 @@
 // Esplanade – Theatres on the Bay: the two "durian" domes clad in thousands of triangular aluminium sunshades.
-import { THREE, Bucket, materials, domeGeometry, ringOf, exclusionsForBuildings, areaCentroid, nightGlowMaterial, pointInRing } from './common.js';
+import { THREE, Bucket, materials, domeGeometry, ringOf, exclusionsForBuildings, areaCentroid, nightGlowMaterial, pointInRing, resampleRing, signedArea, pca } from './common.js';
 
 // the Outdoor Theatre on the waterfront: a stage with the bay behind it, terraced seating rising toward the podium,
 // under the wave canopy the city draws (OSM 329, 15-16 m) on slim columns
@@ -16,6 +16,24 @@ function ringDist(x, z, r) {
     d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
   }
   return d;
+}
+
+/** A dome's plan: the footprint's convex hull drawn most of the way to its best-fit ellipse, resampled and smoothed
+ *  (scaled back to its area). OSM's outline has a long straight side meeting the curve at a corner: the dome over it
+ *  was flat there, its shades all facing one way, a seam down the dome's shoulder where they met the curved part. */
+function domePlan(ring, n = 140, passes = 3, round = 0.65) {
+  const p = ring.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = list => { const h = []; for (const q of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  const hull = [...half(p), ...half(p.slice().reverse())], area = q => Math.abs(signedArea(q)), a0 = area(hull);
+  const P = pca(hull), [ux, uz] = P.dir, ea = P.len / 2, eb = P.wid / 2;
+  let r = resampleRing(hull, n).map(([x, z]) => {
+    const u = (x - P.c[0]) * ux + (z - P.c[1]) * uz, v = -(x - P.c[0]) * uz + (z - P.c[1]) * ux, d = Math.hypot(u, v) || 1;
+    const re = 1 / Math.hypot(u / d / ea, v / d / eb), k = (d + (re - d) * round) / d;
+    return [P.c[0] + (u * ux - v * uz) * k, P.c[1] + (u * uz + v * ux) * k];
+  });
+  for (let k = 0; k < passes; k++) r = r.map((q, i) => { const a = r[(i - 1 + n) % n], b = r[(i + 1) % n]; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4]; });
+  const [cx, cz] = areaCentroid(r), s = Math.sqrt(a0 / area(r));
+  return r.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s]);
 }
 
 export function buildEsplanade(city, quality) {
@@ -59,7 +77,7 @@ export function buildEsplanade(city, quality) {
   const exList = [];
   domes.forEach((d, di) => {
     const H = di === 0 ? 34 : 39;
-    const { geo, rows, c } = domeGeometry(ringOf(d), H, { sides: 0.5, n: 140, k: 20 });
+    const { geo, rows, c } = domeGeometry(domePlan(ringOf(d)), H, { sides: 0.5, n: 140, k: 20 });
     B.add(glassMat, geo);
     const k = rows.length - 1, n = rows[0].length;
     // every shade on every preset (they are one instanced draw, and the spikes are what make the domes read), up to the

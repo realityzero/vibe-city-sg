@@ -21,6 +21,7 @@
   border: calc(var(--u) * .45) solid rgba(207,24,64,.85); border-radius: calc(var(--u) * .7); color: rgba(207,24,64,.85);
   font: 400 calc(var(--u) * 2.9)/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; mix-blend-mode: multiply; opacity: 0; transform: rotate(-13deg) scale(2.4); }
 .vc-ticket.go .stamp { animation: vc-stamp .26s .38s cubic-bezier(.5,0,.75,.4) forwards; }
+.vc-ticket.warn .amt { color: #9a8fae; text-decoration: line-through calc(var(--u) * .45) rgba(207,24,64,.8); }
 @keyframes vc-stamp { to { opacity: 1; transform: rotate(-13deg) scale(1); } }
 
 /* the camera's flash: only exists (has a layer) while it plays */

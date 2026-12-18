@@ -86,6 +86,10 @@ export class Path {
   }
 }
 
+/** How far a carriageway of class `cls` is drawn above its lanes (the city builder lifts road ribbons off the ground,
+ * major roads on top): where a car's tyres meet the road. */
+export const roadSurface = cls => 0.05 + (7 - Math.min(7, cls)) * 0.004;
+
 /** Lane / sidewalk centreline `off` metres beside an edge's polyline (+ = right of the a->b direction), into `st`.
  * p: the edge's flat [x, z, ...] points; ys: per-point heights (elevated roads) or null; reverse: run b->a. */
 function offsetPath(st, p, ys, off, reverse = false) {

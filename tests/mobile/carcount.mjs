@@ -11,6 +11,7 @@ const ONLY = arg('only', 'junction-traffic,bridge-sheares,cbd-street,play-drivin
 const ALL = [
   ['merlion-wide', 17.2, [720, 22, 120], [600, 6, 10]],
   ['esplanade-bay', 17.5, [860, 22, -150], [700, 15, -310]],
+  ['raffles-skyline-day', 9.5, [1010, 24, 250], [300, 95, 360]],
   ['cbd-street', 13, [262, 2, 470], [300, 8, 520]],
   ['clarke-quay-evening', 19.25, [-470, 6, -330], [-300, 10, -250]],
   ['clarke-quay-river', 20.5, [-520, 8, -300], [-460, 4, -380]],
@@ -75,7 +76,8 @@ for (const [name, t, pos, look, hud] of list) {
     if (hud === 'drive') { g.cameraRig.override = null; void g.debugTp(-60, 1000, 0); void g.debugCar('infernus'); g.autopilot.engage({ x: 900, z: 250 }); }
     else if (hud === 'foot') { g.cameraRig.override = null; g.player.teleport(new V(-380, 0, 410), 2.2); }
     else {
-      g.player.teleport(new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25), 0);
+      const at = new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25);
+      g.player.teleport(g.safe.find(at) || at, 0); // (on land: one dropped in the bay swam in shot)
       g.cameraRig.override = { position: new V(...pos), lookAt: new V(...look), snap: true, fov: 62 };
     }
   }, [pos, look, hud]);

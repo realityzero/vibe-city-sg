@@ -6,7 +6,7 @@
 // raked like sails) and Suntec City's four towers round the Fountain of Wealth (raked crowns rising away from it). The
 // massing is OSM's building parts; each tower's foot gets a canopy over the pavement.
 import {
-  THREE, Bucket, materials, facadeMaterial, nightGlowMaterial, extrudeFootprint, ringOf, centroidOf, pointInRing, offsetRing, rectPoly,
+  THREE, Bucket, facadeMaterial, nightGlowMaterial, extrudeFootprint, ringOf, centroidOf, pointInRing, offsetRing, rectPoly,
   exclusionsForBuildings, signedArea, fixWinding,
 } from './common.js';
 
@@ -90,14 +90,17 @@ function footCanopy(B, mats, ring, kerb, y = 5.2) {
 export function buildRaffles(city) {
   const parts = {};
   for (const [k, s] of Object.entries(SITES)) parts[k] = city.buildings.filter(b => b.pt && b.h >= s.minH && pointInRing(...centroidOf(ringOf(b)), s.zone));
-  // champagne aluminium with punched windows; silver aluminium with ribbon windows; granite with glass strips
-  const oubSkin = facadeMaterial({ wall: 0xcbc4c2, glass: 0x34404a, cell: [1.7, 3.6], frame: [0.2, 0.26, 0.2], lit: 0.5, seed: 81, wallRough: 0.4, wallMetal: 0.65, glassMetal: 0.5, litIntensity: 1.8 });
-  const uobSkin = facadeMaterial({ wall: 0xb9bec1, glass: 0x48606c, cell: [3.0, 3.9], frame: [0.015, 0.3, 0.12], lit: 0.5, seed: 82, wallRough: 0.35, wallMetal: 0.7, glassMetal: 0.5, litIntensity: 1.8 });
-  const republicSkin = facadeMaterial({ wall: 0xc3b8b1, glass: 0x3f6378, cell: [2.2, 3.9], frame: [0.27, 0.02, 0.02], lit: 0.5, seed: 83, wallRough: 0.45, wallMetal: 0.15, glassMetal: 0.55, litIntensity: 1.8 });
+  // champagne aluminium with punched windows; silver aluminium with ribbon windows; granite with glass strips. The
+  // aluminium is bright and mostly metal, the glass in it dark: they stand out pale against the CBD's glass towers
+  const oubSkin = facadeMaterial({ wall: 0xddd8d2, glass: 0x252e36, cell: [1.7, 3.6], frame: [0.27, 0.3, 0.24], lit: 0.5, seed: 81, wallRough: 0.3, wallMetal: 0.82, glassMetal: 0.5, litIntensity: 1.0 });
+  const uobSkin = facadeMaterial({ wall: 0xd8dcdf, glass: 0x2c3841, cell: [3.0, 3.9], frame: [0.015, 0.4, 0.16], lit: 0.5, seed: 82, wallRough: 0.28, wallMetal: 0.85, glassMetal: 0.5, litIntensity: 1.0 });
+  const republicSkin = facadeMaterial({ wall: 0xc3b8b1, glass: 0x3f6378, cell: [2.2, 3.9], frame: [0.27, 0.02, 0.02], lit: 0.5, seed: 83, wallRough: 0.45, wallMetal: 0.15, glassMetal: 0.55, litIntensity: 1.0 });
   // blue glass banded with white spandrels and balconies (The Sail, Suntec City)
-  const bandSkin = facadeMaterial({ wall: 0xe8edef, glass: 0x3b6a86, cell: [2.6, 3.4], frame: [0.03, 0.34, 0.06], lit: 0.5, seed: 84, wallRough: 0.45, glassMetal: 0.45, litIntensity: 1.7 });
+  const bandSkin = facadeMaterial({ wall: 0xe8edef, glass: 0x3b6a86, cell: [2.6, 3.4], frame: [0.03, 0.34, 0.06], lit: 0.5, seed: 84, wallRough: 0.45, glassMetal: 0.45, litIntensity: 1.0 });
   const crown = nightGlowMaterial(0xf2f6ff, 2.4, { base: 0xdfe3e6, rough: 0.35, metal: 0.6 });
-  const M = materials(), canopy = { slab: new THREE.MeshStandardMaterial({ color: 0x8f969c, roughness: 0.4, metalness: 0.6 }), light: nightGlowMaterial(0xfff1dc, 1.6, { base: 0xe8e8e4, rough: 0.5 }) };
+  // the raked crowns' roofs: pale fritted glass (dark mirror glass read as black ellipses from above)
+  const crownRoof = new THREE.MeshStandardMaterial({ color: 0xaebcc3, roughness: 0.32, metalness: 0.45 });
+  const canopy = { slab: new THREE.MeshStandardMaterial({ color: 0x8f969c, roughness: 0.4, metalness: 0.6 }), light: nightGlowMaterial(0xfff1dc, 1.6, { base: 0xe8e8e4, rough: 0.5 }) };
   const byId = new Map(city.buildings.map(b => [b.id, b]));
   const roads = city.roads.filter(r => r.c < 7);
   // distance from a point to the nearest kerb (the roads in this part of town)
@@ -130,14 +133,14 @@ export function buildRaffles(city) {
   if (oue) {
     const r = ringOf(oue);
     add(oubSkin, { ...oue, h: oue.h - 10 }, r, false);
-    rakedCrown(B, oubSkin, M.darkGlass, crown, offsetRing(r, -1.2), oue.h - 10, 16, [-1, 0]);
+    rakedCrown(B, oubSkin, crownRoof, crown, offsetRing(r, -1.2), oue.h - 10, 16, [-1, 0]);
     extra.push(oue);
   }
   // The Sail: two banded blue towers, their tops raked up towards the bay like a pair of sails
   for (const id of THE_SAIL) {
     const b = byId.get(id); if (!b) continue;
     add(bandSkin, b, ringOf(b), false);
-    rakedCrown(B, bandSkin, M.darkGlass, crown, ringOf(b), b.h, 18, [0.71, -0.71]);
+    rakedCrown(B, bandSkin, crownRoof, crown, ringOf(b), b.h, 18, [0.71, -0.71]);
     extra.push(b);
   }
   // Suntec City: four 45-storey towers round the Fountain of Wealth, crowns raked up away from it; tower 5 low and flat
@@ -147,7 +150,7 @@ export function buildRaffles(city) {
     for (const t of suntec) {
       for (const b of t) add(bandSkin, b, ringOf(b), false);
       const r = ringOf(t[2]), [cx, cz] = centroidOf(r), l = Math.hypot(cx - fc[0], cz - fc[1]);
-      rakedCrown(B, bandSkin, M.darkGlass, crown, r, t[2].h, 12, [(cx - fc[0]) / l, (cz - fc[1]) / l]);
+      rakedCrown(B, bandSkin, crownRoof, crown, r, t[2].h, 12, [(cx - fc[0]) / l, (cz - fc[1]) / l]);
       extra.push(...t);
     }
     const t5 = byId.get(SUNTEC_TOWER5);

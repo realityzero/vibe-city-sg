@@ -1,7 +1,12 @@
-// The Merlion (8.6 m): lion head with a curly mane on a scaled fish body rising from sculpted waves,
-// spouting a water jet into Marina Bay. Plus the Merlion cub behind it.
+// The Merlion (8.6 m, Lim Nang Seng, 1972): a lion's head with its mouth open in a compact mane of scroll curls (rows
+// of them hugging the face, over the crown and down the nape), on a scaled fish body that rises out of curling waves,
+// bends back at its foot and lifts its tail behind; it spouts a jet into Marina Bay. Plus the 2 m Merlion cub behind
+// it, the same model at a lower tessellation. The sculpture is indexed geometry, one draw per material for both.
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THREE, U, Bucket, canvasTexture, rng, lerp, smooth, circlePoly, frameFromAngle } from './common.js';
 import { WATER_LEVEL } from '../../core/constants.js';
+
+const V3 = THREE.Vector3;
 
 // the head, mane, fins and waves: cement-fondu skin, faintly mottled
 function stoneTexture() {
@@ -12,157 +17,278 @@ function stoneTexture() {
   });
 }
 
+// Fish scales, drawn by the body's shader on its uv grid (x: SCALE_COLS columns round the body, y: along it toward the
+// tail, in column widths): rows of overlapping domes, each row lying over the next (the free edges face the tail). The
+// dome's slope tilts the normal (sunlight and floodlight pick out every scale) and its rim is a dark groove; once a
+// scale is down to a few pixels both give way to their average, so the body doesn't shimmer.
+const SCALE_COLS = 26, SCALE_ROW = 0.55, SCALE_R = 0.8, SCALE_DEPTH = 0.05;
+const SCALES_GLSL = /* glsl */`
+{
+  vec2 sp = vec2(vMapUv.x * ${SCALE_COLS}.0, vMapUv.y);
+  float j0 = floor(sp.y / ${SCALE_ROW}), sR = ${SCALE_R};
+  vec2 q = vec2(0.0, sR); bool hit = false;
+  for (int k = 0; k < 2; k++) {        // the row ahead first: it lies on top
+    float j = j0 - 1.0 + float(k), off = 0.5 * mod(j, 2.0), n = floor(sp.x - off) + off;
+    for (int m = 0; m < 2; m++) {
+      vec2 d = sp - vec2(n + float(m), j * ${SCALE_ROW});
+      if (!hit && d.y >= 0.0 && dot(d, d) < sR * sR) { q = d; hit = true; }
+    }
+  }
+  float r = length(q) / sR, cellPx = max(fwidth(sp.x), fwidth(sp.y)), detail = 1.0 - smoothstep(0.22, 0.55, cellPx);
+  // height (m) = depth * (1 - r^2): its gradient in uv, then per screen pixel, then on the surface (Mikkelsen's
+  // surface gradient: no tangents needed)
+  vec2 dH = -2.0 * q / (sR * sR) * ${SCALE_DEPTH} * detail * vec2(${SCALE_COLS}.0, 1.0);
+  vec2 duvx = dFdx(vMapUv), duvy = dFdy(vMapUv);
+  float hx = dot(dH, duvx), hy = dot(dH, duvy);
+  vec3 dpx = dFdx(vFlP), dpy = dFdy(vFlP), r1 = cross(dpy, flN), r2 = cross(flN, dpx);
+  float det = dot(dpx, r1);
+  if (abs(det) > 1e-12) flN = normalize(flN - (r1 * hx + r2 * hy) / det);
+  normal = normalize((viewMatrix * vec4(flN, 0.0)).xyz);
+  float groove = mix(0.14, smoothstep(0.72, 1.0, r), detail);
+  diffuseColor.rgb *= 1.0 - 0.42 * groove;
+}`;
+
 /**
- * The statues' stone, floodlit at night by lamps on the deck in front of them (lamps: Vector4s, world position and
- * strength): each surface lit by how squarely it faces them, falling off with distance — chest, face and jaw bright,
- * the crown of the mane and the back in shadow — rather than glowing evenly all over.
+ * The statues' stone, floodlit at night by lamps set in the deck in front of them (lamps: Vector4s, world position and
+ * strength; cols: their colours, cycled by update()): each surface lit by how squarely it faces them, falling off with
+ * distance — chest, face and jaw bright, the crown of the mane and the back in shadow — rather than glowing evenly.
  */
-function floodlit(map, lamps, { base = 0xffffff, rough = 0.62 } = {}) {
-  const mat = new THREE.MeshStandardMaterial({ color: base, map, roughness: rough, emissive: 0xffe2bc, emissiveMap: map });
+function floodlit(map, lamps, cols, { base = 0xffffff, rough = 0.62, scales = false } = {}) {
+  const mat = new THREE.MeshStandardMaterial({ color: base, map, roughness: rough, emissive: 0xffffff, emissiveMap: map });
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uNight = U.night; sh.uniforms.uLamps = { value: lamps };
+    sh.uniforms.uNight = U.night; sh.uniforms.uLamps = { value: lamps }; sh.uniforms.uLampCol = { value: cols };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFlP, vFlN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlP = (modelMatrix * vec4(transformed, 1.0)).xyz; vFlN = mat3(modelMatrix) * objectNormal;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uNight; uniform vec4 uLamps[${lamps.length}]; varying vec3 vFlP, vFlN;`)
+      .replace('#include <common>', `#include <common>\nuniform float uNight; uniform vec4 uLamps[${lamps.length}]; uniform vec3 uLampCol[${lamps.length}]; varying vec3 vFlP, vFlN;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 flN = normalize(vFlN);${scales ? SCALES_GLSL : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
-  vec3 n = normalize(vFlN); float k = 0.02;
-  for (int i = 0; i < ${lamps.length}; i++) { vec3 d = uLamps[i].xyz - vFlP; float r = length(d); k += uLamps[i].w * max(dot(n, d / r), 0.0) / (1.0 + r * r * 0.03); }
+  vec3 k = vec3(0.02);
+  for (int i = 0; i < ${lamps.length}; i++) { vec3 d = uLamps[i].xyz - vFlP; float r = length(d); k += uLampCol[i] * (uLamps[i].w * max(dot(flN, d / r), 0.0) / (1.0 + r * r * 0.018)); }
   totalEmissiveRadiance *= uNight * k;
 }`);
   };
-  mat.customProgramCacheKey = () => 'lmflood' + lamps.length;
+  mat.customProgramCacheKey = () => 'lmflood2' + lamps.length + (scales ? 's' : '');
   return mat;
 }
 
-function scaleTexture() {
-  return canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#e9e5dc'; ctx.fillRect(0, 0, w, h);
-    const rows = 8, cols = 8, rw = w / cols, rh = h / rows;
-    for (let r = -1; r <= rows; r++) for (let c = -1; c <= cols; c++) {
-      const x = c * rw + (r % 2 ? rw / 2 : 0), y = r * rh;
-      const g = ctx.createRadialGradient(x + rw / 2, y + rh * 0.2, 2, x + rw / 2, y + rh * 0.3, rw * 0.75);
-      g.addColorStop(0, '#f1eee7'); g.addColorStop(0.75, '#ddd8cd'); g.addColorStop(1, '#b9b2a4');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.ellipse(x + rw / 2, y + rh * 0.35, rw * 0.56, rh * 0.85, 0, 0, Math.PI); ctx.fill();
-      ctx.strokeStyle = 'rgba(120,110,95,0.55)'; ctx.lineWidth = 2; ctx.stroke();
-    }
-  });
+// ---------------------------------------------------------------- the sculpture's pieces (indexed geometry)
+/** an ellipsoid (radii rx, ry, rz) at c, turned by Euler angles e */
+function ell(c, rx, ry, rz, seg, e = null) {
+  const g = new THREE.SphereGeometry(1, seg, Math.max(6, Math.round(seg * 0.66)));
+  g.scale(rx, ry, rz);
+  if (e) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...e)));
+  return g.translate(c[0], c[1], c[2]);
 }
 
-/** Builds a merlion in local space (facing +x, base at y=0). Returns {bucket, mouth: Vector3, height} */
-function merlionGeometry(B, mats, seed = 1) {
-  const R = rng(seed);
-  const { body, stone, dark, base } = mats;
-  // --- wave base
-  const wave = new THREE.CylinderGeometry(2.6, 3.2, 1.6, 28, 4);
-  const wp = wave.attributes.position;
-  for (let i = 0; i < wp.count; i++) {
-    const x = wp.getX(i), y = wp.getY(i), z = wp.getZ(i); const a = Math.atan2(z, x);
-    const k = 1 + 0.12 * Math.sin(a * 5 + y * 2) + 0.06 * Math.sin(a * 13);
-    wp.setXYZ(i, x * k, y + (y > 0.7 ? 0.25 * Math.sin(a * 6) : 0), z * k);
-  }
-  wave.computeVertexNormals(); wave.translate(0, 0.8, 0);
-  B.add(stone, wave);
-  // --- fish body: tube along a spine from the waves up to the neck
-  const spine = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.4, 1.0, 0), new THREE.Vector3(-0.2, 2.6, 0), new THREE.Vector3(0.05, 4.2, 0), new THREE.Vector3(0.2, 5.4, 0), new THREE.Vector3(0.25, 6.1, 0),
-  ]);
-  const rad = t => lerp(1.55, 1.05, smooth(t)) * (1 + 0.08 * Math.sin(t * Math.PI));
-  const bodyGeo = varTube(spine, rad, 40, 24);
-  B.add(body, bodyGeo);
-  // tail: rises behind and curls with a fin
-  const tail = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.9, 1.3, 0), new THREE.Vector3(-2.0, 1.7, 0.2), new THREE.Vector3(-2.8, 2.6, 0.1), new THREE.Vector3(-3.0, 3.8, -0.1), new THREE.Vector3(-2.6, 4.6, 0),
-  ]);
-  B.add(body, varTube(tail, t => lerp(0.95, 0.28, t), 30, 16));
-  // tail fin
-  const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.quadraticCurveTo(0.9, 0.6, 1.4, 1.5); fin.quadraticCurveTo(0.5, 1.1, 0, 0.9); fin.quadraticCurveTo(-0.5, 1.1, -1.4, 1.5); fin.quadraticCurveTo(-0.9, 0.6, 0, 0);
-  const finGeo = new THREE.ExtrudeGeometry(fin, { depth: 0.18, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 10 });
-  finGeo.translate(0, 0, -0.09); finGeo.rotateY(Math.PI / 2); finGeo.rotateZ(0.35); finGeo.translate(-2.55, 4.5, 0);
-  B.add(stone, finGeo);
-  // pectoral fins (side)
-  for (const s of [-1, 1]) {
-    const pf = new THREE.Shape(); pf.moveTo(0, 0); pf.quadraticCurveTo(0.8, -0.4, 1.4, -1.3); pf.quadraticCurveTo(0.4, -1.0, 0, -0.6);
-    const g = new THREE.ExtrudeGeometry(pf, { depth: 0.12, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 1 });
-    g.rotateX(Math.PI / 2 * s * 0.7); g.translate(0.5, 3.9, s * 1.15);
-    B.add(stone, g);
-  }
-  // --- head
-  const H = new THREE.Vector3(0.55, 7.2, 0);
-  const skull = new THREE.SphereGeometry(1.2, 28, 20); skull.scale(1.05, 1.0, 0.95); skull.translate(H.x - 0.1, H.y + 0.15, H.z);
-  B.add(stone, skull);
-  const muzzle = new THREE.SphereGeometry(0.85, 24, 16); muzzle.scale(1.05, 0.78, 1.05); muzzle.translate(H.x + 0.95, H.y - 0.2, 0);
-  B.add(stone, muzzle);
-  const nose = new THREE.SphereGeometry(0.3, 16, 12); nose.scale(0.9, 0.65, 1.25); nose.translate(H.x + 1.7, H.y + 0.02, 0);
-  B.add(stone, nose);
-  // brow ridges
-  for (const s of [-1, 1]) {
-    const br = new THREE.SphereGeometry(0.42, 16, 10); br.scale(1.2, 0.5, 0.9); br.translate(H.x + 0.85, H.y + 0.5, s * 0.42); B.add(stone, br);
-    const eye = new THREE.SphereGeometry(0.13, 12, 8); eye.scale(0.6, 0.8, 1); eye.translate(H.x + 1.2, H.y + 0.26, s * 0.44); B.add(dark, eye);
-    
-  }
-  // open mouth: dark cavity + lower jaw
-  const cav = new THREE.SphereGeometry(0.4, 16, 10); cav.scale(1.0, 0.5, 1.1); cav.translate(H.x + 1.5, H.y - 0.62, 0); B.add(dark, cav);
-  const jaw = new THREE.SphereGeometry(0.62, 18, 12); jaw.scale(1.15, 0.45, 0.95); jaw.translate(H.x + 1.0, H.y - 0.98, 0); B.add(stone, jaw);
-  // --- mane: overlapping flame-like locks in rows framing the face, sweeping back and down over the shoulders
-  const lock = new THREE.SphereGeometry(1, 10, 8); lock.scale(0.3, 0.8, 0.19); lock.translate(0, 0.6, 0);
-  const up = new THREE.Vector3(0, 1, 0);
-  const center = new THREE.Vector3(H.x - 0.2, H.y + 0.05, 0);
-  for (let row = 0; row < 4; row++) {
-    const ringR = 0.98 + row * 0.15;            // distance from head centre
-    const back = -0.2 - row * 0.3;             // rows step backwards
-    const count = 15 + row * 3;
-    for (let i = 0; i < count; i++) {
-      // angle around the face (in the y-z plane), skipping the chin
-      const a = -Math.PI * 0.62 + (i / (count - 1)) * Math.PI * 1.24 + (row % 2) * 0.08;
-      const dy = Math.cos(a), dz = Math.sin(a);
-      const d = new THREE.Vector3(-0.35 - row * 0.2, dy, dz).normalize();
-      const p = center.clone().add(new THREE.Vector3(back, dy * ringR, dz * ringR));
-      const g = lock.clone();
-      // lock points outward from the face and is swept back
-      const dir = new THREE.Vector3(-1.0 - row * 0.25, dy * 0.85, dz * 0.85).normalize();
-      const q = new THREE.Quaternion().setFromUnitVectors(up, dir);
-      const twist = new THREE.Quaternion().setFromAxisAngle(dir, (R() - 0.5) * 0.6 + a * 0.3);
-      q.premultiply(twist);
-      const sc = (0.75 + R() * 0.3) * (1 + row * 0.1);
-      g.applyMatrix4(new THREE.Matrix4().compose(p, q, new THREE.Vector3(sc, sc * (1 + (dy < -0.2 ? 0.5 : 0)), sc)));
-      B.add(stone, g);
-    }
-  }
-  // mane cape down the back of the neck
-  for (let i = 0; i < 22; i++) {
-    const a = Math.PI * 0.5 + (i / 21 - 0.5) * Math.PI * 1.1;
-    const p = new THREE.Vector3(Math.cos(a) * 1.2 - 0.25, 6.0 + (i % 3) * 0.3, Math.sin(a) * 1.2);
-    const g = lock.clone();
-    const q = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(Math.cos(a) * 0.7, -1, Math.sin(a) * 0.7).normalize());
-    g.applyMatrix4(new THREE.Matrix4().compose(p, q, new THREE.Vector3(1.25, 1.5, 1.25)));
-    B.add(stone, g);
-  }
-  return { mouth: new THREE.Vector3(H.x + 1.75, H.y - 0.62, 0), height: 8.6 };
-}
-
-/** Tube with variable radius r(t). */
-function varTube(curve, rad, segs, radial) {
-  const frames = curve.computeFrenetFrames(segs, false);
-  const pos = [], nor = [], uv = [], idx = [];
+/**
+ * A scroll curl in its own frame (the mane's locks, the waves' crests): a tube coiled `turns` times inward and rising
+ * into a domed spiral, the coil in the xz plane and y out of the surface it sits on, both ends rounded off. Unit size:
+ * the coil's outer radius is 1 and it stands ~1 proud of its base. hand: 1 / -1 for the mirror image.
+ */
+function curlGeometry(segs, radial, hand = 1, turns = 1.35, T = 0.5) {
+  const th1 = turns * Math.PI * 2, pos = [], nor = [], uv = [], idx = [];
+  const centre = (t, out) => { const th = t * th1 * hand, rho = 1 - 0.8 * t; return out.set(rho * Math.cos(th), T * (0.6 + 1.25 * Math.sin(t * Math.PI / 2)), rho * Math.sin(th)); };
+  const radius = t => T * (1 - 0.62 * t);
+  const P = new V3(), A = new V3(), Bv = new V3(), Tg = new V3(), S = new V3(), W = new V3(), up = new V3(0, 1, 0);
+  const frame = t => { centre(Math.min(1, t + 0.005), A); centre(Math.max(0, t - 0.005), Bv); Tg.subVectors(A, Bv).normalize(); S.crossVectors(Tg, up).normalize(); W.crossVectors(S, Tg); centre(t, P); };
   for (let i = 0; i <= segs; i++) {
-    const t = i / segs; const P = curve.getPointAt(t); const N = frames.normals[i], Bn = frames.binormals[i]; const r = rad(t);
+    const t = i / segs, r = radius(t);
+    frame(t);
     for (let j = 0; j <= radial; j++) {
-      const v = j / radial * Math.PI * 2; const c = Math.cos(v), s = Math.sin(v);
-      const n = new THREE.Vector3().addScaledVector(N, c).addScaledVector(Bn, s);
-      pos.push(P.x + n.x * r, P.y + n.y * r, P.z + n.z * r); nor.push(n.x, n.y, n.z); uv.push(j / radial * 3, t * 4);
+      const v = j / radial * Math.PI * 2, c = Math.cos(v), s = Math.sin(v);
+      const nx = S.x * c + W.x * s, ny = S.y * c + W.y * s, nz = S.z * c + W.z * s;
+      pos.push(P.x + nx * r, P.y + ny * r, P.z + nz * r); nor.push(nx, ny, nz); uv.push(j / radial, t * turns);
     }
   }
-  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) {
-    const a = i * (radial + 1) + j, b = a + radial + 1;
-    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) { const a = i * (radial + 1) + j, b = a + radial + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  // round ends: a point a radius past each end section
+  for (const [t, ring, dir] of [[1, segs * (radial + 1), 1], [0, 0, -1]]) {
+    frame(t);
+    const tip = pos.length / 3, r = radius(t);
+    pos.push(P.x + Tg.x * r * dir, P.y + Tg.y * r * dir, P.z + Tg.z * r * dir); nor.push(Tg.x * dir, Tg.y * dir, Tg.z * dir); uv.push(0.5, t * turns);
+    for (let j = 0; j < radial; j++) dir > 0 ? idx.push(ring + j, tip, ring + j + 1) : idx.push(ring + j + 1, tip, ring + j);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
+  return g;
+}
+
+const _ref = new V3(), _t1 = new V3(), _t2 = new V3(), _n = new V3(), _m = new THREE.Matrix4();
+/** a curl template placed at p, its face along n (spun by `spin` about it), its outer radius `size` */
+function placeCurl(tpl, p, n, size, spin) {
+  _n.copy(n).normalize();
+  _ref.set(0, 1, 0); if (Math.abs(_n.y) > 0.9) _ref.set(1, 0, 0);
+  _t1.crossVectors(_ref, _n).normalize().applyAxisAngle(_n, spin);
+  _t2.crossVectors(_t1, _n);
+  _m.makeBasis(_t1, _n, _t2).scale(new V3(size, size, size)).setPosition(p);
+  return tpl.clone().applyMatrix4(_m);
+}
+
+/** the body: a tube along the spine (x, y pairs in the statue's plane), section radius r(s) and lateral squash kz(s)
+ * by arc length s 0..1; uv.x round it, uv.y along it in scale columns (scales shrink as the tail narrows) */
+function fishBody(spine, rad, kz, segs, radial) {
+  const curve = new THREE.CatmullRomCurve3(spine.map(([x, y]) => new V3(x, y, 0)), false, 'centripetal');
+  const pos = [], nor = [], uv = [], idx = [], P = new V3(), Tg = new V3(), N = new V3(), Z = new V3(0, 0, 1);
+  let along = 0, prev = null;
+  for (let i = 0; i <= segs; i++) {
+    const s = i / segs, r = rad(s), k = kz(s);
+    curve.getPointAt(s, P); curve.getTangentAt(s, Tg);
+    N.crossVectors(Z, Tg).normalize(); // in the statue's plane, square to the spine
+    if (prev) along += P.distanceTo(prev) / (2 * Math.PI * r / SCALE_COLS);
+    prev = P.clone();
+    for (let j = 0; j <= radial; j++) {
+      const v = j / radial * Math.PI * 2, c = Math.cos(v), sn = Math.sin(v);
+      pos.push(P.x + N.x * c * r, P.y + N.y * c * r, sn * r * k);
+      const nx = N.x * c * k, ny = N.y * c * k, nz = sn, l = Math.hypot(nx, ny, nz); // (an ellipse's normal)
+      nor.push(nx / l, ny / l, nz / l); uv.push(j / radial, along);
+    }
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) { const a = i * (radial + 1) + j, b = a + radial + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return { geo: g, curve };
+}
+
+// statue-local frame: facing +x, up +y, base on the deck at y = 0; ~8.6 m to the crown of the mane. The head and its
+// mane are modelled at HEAD_S = 1 and scaled up round HEAD: a lion's head a third again as wide as the fish's body
+const HEAD = new V3(0.45, 6.8, 0), HEAD_S = 1.18;
+const MOUTH = new V3(HEAD.x + 1.5 * HEAD_S, HEAD.y - 0.72 * HEAD_S, 0);
+// the fish: up from the neck inside the head, down the chest into the waves, bending back at the foot, the tail lifted
+// behind (its fin at the end)
+const SPINE = [[0.32, 6.5], [0.28, 5.5], [0.14, 4.3], [-0.06, 3.1], [-0.42, 2.0], [-1.05, 1.22], [-1.9, 1.02], [-2.62, 1.45], [-3.02, 2.3], [-3.1, 3.25], [-2.88, 4.05]];
+const BODY_R = [[0, 0.95], [0.12, 1.14], [0.3, 1.12], [0.45, 0.98], [0.6, 0.76], [0.8, 0.48], [1, 0.26]];
+const bodyR = s => { let i = 1; while (i < BODY_R.length - 1 && BODY_R[i][0] < s) i++; const [s0, r0] = BODY_R[i - 1], [s1, r1] = BODY_R[i]; return lerp(r0, r1, smooth(Math.min(1, Math.max(0, (s - s0) / (s1 - s0))))); };
+const bodyKz = s => lerp(1, 0.72, smooth(Math.min(1, Math.max(0, (s - 0.35) / 0.45))));
+
+/**
+ * One statue in its local frame, pieces per material: { stone: [], body: [], dark: [] } (indexed geometries).
+ * lod 1: the hero's tessellation; lower for the cub (2 m tall: the same shapes, fewer facets).
+ */
+function merlionPieces(lod) {
+  const P = { stone: [], body: [], dark: [] }, R = rng(7);
+  const q = n => Math.max(3, Math.round(n * lod));
+  const sph = q(22), small = q(12);
+  const H = (x, y, z) => [HEAD.x + x, HEAD.y + y, HEAD.z + z];
+  const mirror = f => { for (const s of [-1, 1]) f(s); };
+
+  // ---- waves: a sculpted mound with a ring of curling crests round it, a smaller ring higher up
+  {
+    const prof = [[3.2, 0], [3.15, 0.3], [2.9, 0.7], [2.4, 1.05], [1.8, 1.3], [1.0, 1.45], [0.02, 1.5]].map(([r, y]) => new THREE.Vector2(r, y));
+    const mound = new THREE.LatheGeometry(prof, q(30));
+    const mp = mound.attributes.position;
+    for (let i = 0; i < mp.count; i++) {
+      const x = mp.getX(i), y = mp.getY(i), z = mp.getZ(i), a = Math.atan2(z, x), k = 1 + 0.07 * Math.sin(a * 7 + y * 2.2) + 0.04 * Math.sin(a * 13 - y);
+      mp.setXYZ(i, x * k, y * (1 + 0.06 * Math.sin(a * 5)), z * k);
+    }
+    mound.computeVertexNormals();
+    P.stone.push(mound);
+    for (const [n, rr, y, tilt, size, a0] of [[9, 2.6, 0.6, 0.25, 0.5, 0.2], [7, 1.85, 1.12, 0.5, 0.4, 0.55]]) {
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        const tpl = curlGeometry(q(16), q(6), i % 2 ? 1 : -1, 1.2, 0.46);
+        P.stone.push(placeCurl(tpl, new V3(c * rr, y, s * rr), new V3(c * (1 - tilt), tilt + 0.25, s * (1 - tilt)), size * (0.9 + 0.2 * R()), R() * 6.28));
+      }
+    }
+  }
+
+  // ---- the fish body and its tail fin (the fin fans out in the statue's plane past the tail's end)
+  const { geo: body, curve } = fishBody(SPINE, bodyR, bodyKz, q(64), q(30));
+  P.body.push(body);
+  {
+    const E = curve.getPointAt(1), T = curve.getTangentAt(1), N = new V3().crossVectors(new V3(0, 0, 1), T).normalize();
+    const fin = new THREE.Shape();
+    fin.moveTo(-0.1, -0.24);
+    fin.bezierCurveTo(0.45, -0.5, 0.95, -0.95, 1.38, -1.02);  // one lobe out to its tip...
+    fin.quadraticCurveTo(1.08, -0.45, 0.82, 0.0);            // ...back in to the notch
+    fin.quadraticCurveTo(1.08, 0.45, 1.38, 1.02);
+    fin.bezierCurveTo(0.95, 0.95, 0.45, 0.5, -0.1, 0.24);
+    fin.lineTo(-0.1, -0.24);
+    const fg = mergeVertices(new THREE.ExtrudeGeometry(fin, { depth: 0.1, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: q(10) }).deleteAttribute('uv').translate(0, 0, -0.05));
+    fg.computeVertexNormals();
+    // shape x along the tail's tangent, y across it in the statue's plane, extrusion sideways
+    const toTail = new THREE.Matrix4().makeBasis(T, N, new V3(0, 0, 1)).setPosition(E);
+    P.stone.push(addUV(fg).applyMatrix4(toTail));
+    // the fin's rays, raised on both faces
+    for (let k = -3; k <= 3; k++) {
+      if (k === 0) continue;
+      const tipY = k / 3 * 0.95, tipX = 1.3 - 0.4 * Math.abs(Math.abs(k / 3) - 1) - (Math.abs(k) === 1 ? 0.35 : 0);
+      for (const side of [-1, 1]) {
+        const a = new V3(0.05, 0, side * 0.1), b = new V3(tipX - 0.08, tipY, side * 0.1);
+        const ray = new THREE.CylinderGeometry(0.035, 0.05, a.distanceTo(b), q(5), 1, true);
+        const d = b.clone().sub(a).normalize();
+        ray.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d))).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        P.stone.push(ray.applyMatrix4(toTail));
+      }
+    }
+  }
+
+  // ---- the head: the mane's mass behind the face, the skull, brow, eyes, nose, cheeks and the open mouth (pieces from
+  // here on are the head's, scaled round HEAD at the end)
+  const n0 = P.stone.length, d0 = P.dark.length;
+  P.stone.push(ell(H(-0.38, 0.0, 0), 1.05, 1.4, 1.4, sph));          // mane mass (the curls sit on it)
+  P.stone.push(ell(H(0.15, 0.08, 0), 0.98, 1.02, 0.92, sph));         // skull and face
+  P.stone.push(ell(H(0.75, 0.44, 0), 0.42, 0.3, 0.72, sph));          // forehead
+  mirror(s => {
+    P.stone.push(ell(H(0.98, 0.36, s * 0.36), 0.3, 0.15, 0.36, small, [s * 0.28, 0, 0])); // brow ridge, frowning in
+    P.stone.push(ell(H(1.0, 0.18, s * 0.42), 0.13, 0.15, 0.15, small));                   // eyeball in its socket
+    P.dark.push(ell(H(1.11, 0.18, s * 0.45), 0.05, 0.075, 0.065, q(8)));                   // pupil
+    P.stone.push(ell(H(1.15, -0.32, s * 0.36), 0.42, 0.32, 0.36, sph));                   // cheek / whisker pad
+    P.stone.push(ell(H(1.34, -0.52, s * 0.3), 0.3, 0.13, 0.3, small));                    // upper lip
+    P.dark.push(ell(H(1.62, -0.17, s * 0.15), 0.06, 0.05, 0.08, q(8)));                    // nostril
+    P.stone.push(ell(H(-0.12, 0.98, s * 0.74), 0.13, 0.24, 0.12, small, [s * 0.5, 0, 0])); // ear, in the mane
+    // fangs: two down from the upper jaw, two up from the lower
+    for (const [x, y, z, len, dir] of [[1.5, -0.6, 0.22, 0.17, -1], [1.36, -0.92, 0.2, 0.13, 1]]) {
+      const f = new THREE.ConeGeometry(0.05, len, q(6), 1, true);
+      if (dir < 0) f.rotateX(Math.PI);
+      P.stone.push(f.translate(...H(x, y + dir * len / 2, s * z)));
+    }
+  });
+  P.stone.push(ell(H(1.12, 0.05, 0), 0.3, 0.32, 0.22, small));                          // bridge of the nose
+  P.stone.push(ell(H(1.48, -0.12, 0), 0.24, 0.2, 0.36, small));                         // nose
+  P.dark.push(ell(H(1.27, -0.73, 0), 0.42, 0.25, 0.42, small));                         // the open mouth
+  P.stone.push(ell(H(1.0, -1.02, 0), 0.55, 0.22, 0.48, sph));                           // lower jaw...
+  P.stone.push(ell(H(1.28, -0.98, 0), 0.3, 0.18, 0.32, small));                         // ...and chin
+
+  // ---- the mane: tight scroll curls in rows round the face (each row further back and turned further out), over the
+  // crown and down the nape, mirrored left and right (their spirals too)
+  const cs = q(20), cr = q(6), tpl = [curlGeometry(cs, cr, 1), curlGeometry(cs, cr, -1)];
+  const lock = (x, y, z, n, size) => {
+    const side = z < -0.02 ? 0 : z > 0.02 ? 1 : (R() < 0.5 ? 0 : 1);
+    P.stone.push(placeCurl(tpl[side], new V3(...H(x, y, z)), n, size * (0.92 + 0.16 * R()), (z >= 0 ? 1 : -1) * (0.6 + 0.8 * R())));
+  };
+  // rows: count, x of the ring, its radius, how far its curls face forward (1) / out (0) / back (-), their size, the
+  // arc it spans from the crown (the bottom is the jaw and the chest)
+  const ROWS = [[11, 0.3, 1.04, 0.72, 0.21, 2.2], [13, -0.04, 1.33, 0.38, 0.22, 2.35], [15, -0.44, 1.43, 0.02, 0.23, 2.5], [14, -0.86, 1.27, -0.45, 0.23, 2.6], [10, -1.2, 0.88, -0.8, 0.22, Math.PI]];
+  ROWS.forEach(([n, x, rho, fwd, size, span], row) => {
+    for (let i = 0; i < n; i++) {
+      const t = row === 4 ? i / n : i / (n - 1), phi = -span + t * 2 * span + (row % 2 ? 0.5 : 0) * (2 * span / n);
+      const dy = Math.cos(phi), dz = Math.sin(phi), side = Math.sqrt(Math.max(0, 1 - fwd * fwd));
+      lock(x, dy * rho, dz * rho, new V3(fwd, dy * side, dz * side), size);
+    }
+  });
+  lock(-1.43, 0, 0, new V3(-1, 0, 0), 0.22);
+  // the nape: two rows cascading down behind the neck
+  for (const [n, y, rr, size] of [[7, -1.25, 1.18, 0.22], [6, -1.78, 1.1, 0.22]]) {
+    for (let i = 0; i < n; i++) {
+      const th = Math.PI * (0.64 + 0.72 * i / (n - 1)) + (n % 2 ? 0 : 0.05), c = Math.cos(th), s = Math.sin(th);
+      lock(c * rr - 0.15, y, s * rr, new V3(c, -0.3, s), size);
+    }
+  }
+  const head = new THREE.Matrix4().makeTranslation(HEAD.x, HEAD.y, HEAD.z).scale(new V3(HEAD_S, HEAD_S, HEAD_S)).multiply(new THREE.Matrix4().makeTranslation(-HEAD.x, -HEAD.y, -HEAD.z));
+  for (const g of [...P.stone.slice(n0), ...P.dark.slice(d0)]) g.applyMatrix4(head);
+  return P;
+}
+
+/** (an extrusion's uv dropped above: a box projection, enough for the mottling) */
+function addUV(g) {
+  const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) + p.getZ(i); uv[i * 2 + 1] = p.getY(i); }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
 
@@ -171,10 +297,11 @@ function varTube(curve, rad, segs, radial) {
  * face the camera (never under ~1.5 px wide, fainter by as much as it was widened): a clear glassy rope at the mouth,
  * bright at its edges, turning white and aerated as it falls, with glints running down it. Where it lands, a churned
  * patch of foam on the water (a flat quad in the same mesh) and a burst of spray: the Points are droplets thrown up
- * from the landing point and a drifting mist, plus a few drops shed along the arc. Lit like the scene (sky by day, the
- * deck's floodlights at night): never a beam. jets: [{ mouth, v0 (world space), count, size, water }]
+ * from the landing point and a drifting mist, plus a few drops shed along the arc. Lit like the scene by day; at night
+ * the deck's uplights shine up the stream (uGlow: their colour), so the fountain glows in it and the foam with it.
+ * jets: [{ mouth, v0 (world space), count, size, water }]
  */
-function waterJets(jets) {
+function waterJets(jets, uGlow) {
   const total = jets.reduce((n, j) => n + j.count, 0);
   const seeds = new Float32Array(total * 4), launch = new Float32Array(total * 4), vel = new Float32Array(total * 4), drop = new Float32Array(total * 2);
   const R = rng(3), arcs = [];
@@ -210,11 +337,12 @@ function waterJets(jets) {
   g.setAttribute('drop', new THREE.Float32BufferAttribute(drop, 2));
   // (positions come from the shader: bound the arcs and their splashes for culling)
   g.boundingSphere = new THREE.Sphere().setFromPoints(arcs); g.boundingSphere.radius += 4;
-  // what lights the water: the sky by day, the deck's warm floodlights at night (dim, and less of it out over the bay)
-  const LIGHT = /* glsl */`vec3 jetLight(float along) { return mix(vec3(0.86, 0.93, 1.0), vec3(0.17, 0.14, 0.11) * (1.0 - 0.55 * along), uNight); }`;
+  // what lights the water: the sky by day; at night the uplights' colour, brightest at the mouth over the deck and
+  // fading as the stream falls away from them over the bay
+  const LIGHT = /* glsl */`vec3 jetLight(float along) { return mix(vec3(0.86, 0.93, 1.0), uGlow * (1.0 - 0.6 * along), uNight); }`;
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 } },
+    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 }, uGlow },
     vertexShader: /* glsl */`
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -251,7 +379,7 @@ function waterJets(jets) {
       }`,
     fragmentShader: /* glsl */`
       #include <logdepthbuf_pars_fragment>
-      varying float vA, vGlint, vAlong; uniform float uNight;
+      varying float vA, vGlint, vAlong; uniform float uNight; uniform vec3 uGlow;
       ${LIGHT}
       void main() {
         #include <logdepthbuf_fragment>
@@ -270,7 +398,7 @@ function waterJets(jets) {
   ribbon.computeBoundingSphere();
   const streamMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 } },
+    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 }, uGlow },
     vertexShader: /* glsl */`#include <common>
       #include <logdepthbuf_pars_vertex>
       attribute vec3 tang, rib; uniform float uPxH;
@@ -289,7 +417,7 @@ function waterJets(jets) {
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */`#include <logdepthbuf_pars_fragment>
-      varying vec3 vRib; varying float vCover; uniform float uTime, uNight;
+      varying vec3 vRib; varying float vCover; uniform float uTime, uNight; uniform vec3 uGlow;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
       ${LIGHT}
@@ -368,6 +496,27 @@ function plazaGeometry(isWater) {
   return g;
 }
 
+// the uplights' colours at night: a warm white key on the face, and coloured washes from either side and behind that
+// drift slowly round the wheel, each out of step with the others
+const KEY = new THREE.Color(1.0, 0.86, 0.7);
+const WHEEL = [0.92, 0.76, 0.55, 0.47, 0.1, 0.0].map(h => new THREE.Color().setHSL(h, 0.9, 0.55));
+function wheelColour(t, out) {
+  const n = WHEEL.length, f = ((t % n) + n) % n, i = Math.floor(f);
+  return out.copy(WHEEL[i]).lerp(WHEEL[(i + 1) % n], smooth(Math.min(1, (f - i) * 1.6)));
+}
+
+/** the back of the park, by One Fullerton: rain trees in raised granite beds every 12 m, a bench facing the statue
+ * between each two and a bin (street furniture the city builder sets out: [kind, x, z, yaw, h]) */
+function parkFurniture(isWater) {
+  const out = [], dry = (x, z, r) => [0, 1, 2, 3, 4, 5, 6, 7].every(k => !isWater(x + Math.cos(k * Math.PI / 4) * r, z + Math.sin(k * Math.PI / 4) * r));
+  const x = PLAZA.west + 8;
+  for (let z = PLAZA.z; z <= PLAZA.z + 24; z += 12) {
+    if (onPlaza(x, z) && dry(x, z, 4)) out.push(['treeBed', x, z, 0, ((z * 0.37) % 1 + 1) % 1]);
+    if (onPlaza(x + 2.4, z + 6) && dry(x + 2.4, z + 6, 2)) out.push(['bench', x + 2.4, z + 6, Math.PI / 2, 0], ['bin', x + 2.4, z + 7.4, 0, 0.2]);
+  }
+  return out;
+}
+
 export function buildMerlion(city, quality, renderer, env = {}) {
   const statues = [
     // the hero statue a touch over life size (8.6 m -> ~10.8 m): read from across the bay against the CBD behind it
@@ -375,52 +524,80 @@ export function buildMerlion(city, quality, renderer, env = {}) {
     { x: 590, z: 22.4, yaw: -0.05, scale: 0.26, name: 'Merlion Cub', id: 'merlion_cub', water: 0.6 },
   ];
   const frameOf = s => frameFromAngle(s.x, s.z, s.yaw, s.hero ? 0.02 : 0.6).multiply(new THREE.Matrix4().makeScale(s.scale, s.scale, s.scale));
-  // floodlights set in the deck in front of each statue (local: +x is where it faces), aimed up at it
-  const lamps = [];
+  // uplights set in the deck in front of each statue (local: +x is where it faces), aimed up at it; [x, z, strength,
+  // phase on the colour wheel (null: the warm key)]
+  const lamps = [], cols = [], phases = [];
   for (const s of statues) {
-    const F = frameOf(s), at = (x, y, z, w) => { const p = new THREE.Vector3(x, y, z).applyMatrix4(F); lamps.push(new THREE.Vector4(p.x, p.y, p.z, w)); };
-    if (s.hero) { at(3.9, 0.2, -2.4, 0.32); at(4.2, 0.2, 0, 0.3); at(3.9, 0.2, 2.4, 0.32); at(-3.4, 0.2, 0, 0.08); }
-    else at(4.2, 0.2, 0, 0.1);
+    const F = frameOf(s);
+    const set = s.hero ? [[3.9, -2.4, 0.42, 0], [4.2, 0, 0.15, null], [3.9, 2.4, 0.42, 0.7], [-3.6, 0, 0.16, 1.4]] : [[4.2, 0, 0.12, 1.2]];
+    for (const [x, z, w, ph] of set) {
+      const p = new THREE.Vector3(x, 0.2, z).applyMatrix4(F);
+      lamps.push(new THREE.Vector4(p.x, p.y, p.z, w)); cols.push(new THREE.Color().copy(ph === null ? KEY : WHEEL[0])); phases.push(ph);
+    }
   }
-  const body = floodlit(scaleTexture(), lamps);
-  const stone = floodlit(stoneTexture(), lamps, { base: 0xe6e1d6, rough: 0.7 });
+  const tex = stoneTexture();
+  const body = floodlit(tex, lamps, cols, { base: 0xe9e5dc, rough: 0.6, scales: true });
+  const stone = floodlit(tex, lamps, cols, { base: 0xe6e1d6, rough: 0.7 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2c2a27, roughness: 0.9 });
   const plinth = new THREE.MeshStandardMaterial({ color: 0xb8b0a2, roughness: 0.85 });
   const group = new THREE.Group(); group.name = 'Merlion';
   const pois = [], colliders = [];
-  const B = new Bucket(), jets = []; // both statues: one draw per material, one for their jets
+  const parts = { stone: [], body: [] }, B = new Bucket(), jets = []; // both statues: one draw per material, one for their jets
   for (const s of statues) {
-    const S = new Bucket();
-    const { mouth } = merlionGeometry(S, { body, stone, dark, base: plinth }, 7);
+    const F = frameOf(s), P = merlionPieces(s.hero ? 1 : 0.45);
+    for (const k of ['stone', 'body']) for (const g of P[k]) parts[k].push(g.applyMatrix4(F));
+    for (const g of P.dark) B.add(dark, g, F);
     // platform the statue stands on (main merlion: semicircular viewing deck at the water's edge)
     if (s.hero) {
-      const deck = new THREE.CylinderGeometry(4.2, 4.4, 1.8, 32); deck.translate(0, -0.9 + 0.02, 0); S.add(plinth, deck);
+      const deck = new THREE.CylinderGeometry(4.2, 4.4, 1.8, 32); deck.translate(0, -0.9 + 0.02, 0); B.add(plinth, deck, F);
     } else {
-      const ped = new THREE.CylinderGeometry(2.6, 2.8, 2.2, 20); ped.translate(0, -1.1, 0); S.add(plinth, ped);
-      const basin = new THREE.TorusGeometry(5.5, 0.35, 6, 32); basin.rotateX(Math.PI / 2); basin.translate(6, -2.4, 0); S.add(plinth, basin);
+      const ped = new THREE.CylinderGeometry(2.6, 2.8, 2.2, 20); ped.translate(0, -1.1, 0); B.add(plinth, ped, F);
+      const basin = new THREE.TorusGeometry(5.5, 0.35, 6, 32); basin.rotateX(Math.PI / 2); basin.translate(6, -2.4, 0); B.add(plinth, basin, F);
     }
-    const F = frameOf(s);
-    B.addBucket(S, F);
     // jet in world space
     const dir = new THREE.Vector3(Math.cos(s.yaw), 0, -Math.sin(s.yaw));
     jets.push({
-      mouth: mouth.clone().applyMatrix4(F), v0: dir.multiplyScalar(7.2 * Math.sqrt(s.scale)).add(new THREE.Vector3(0, 1.6 * Math.sqrt(s.scale), 0)),
+      mouth: MOUTH.clone().applyMatrix4(F), v0: dir.multiplyScalar(7.2 * Math.sqrt(s.scale)).add(new THREE.Vector3(0, 1.6 * Math.sqrt(s.scale), 0)),
       count: s.hero ? 280 : 70, size: s.hero ? 0.55 : 0.35, water: s.hero ? WATER_LEVEL : 0.1,
     });
     pois.push({ id: s.id, name: s.name, x: s.x, y: 0, z: s.z });
     colliders.push({ type: 'cylinder', center: [s.x, 4.3 * s.scale, s.z], radius: 2.5 * s.scale, halfHeight: 4.3 * s.scale });
   }
-  for (const m of B.build({ name: 'merlion' })) group.add(m);
-  group.add(waterJets(jets));
+  const sculpture = [];
+  for (const [k, mat] of [['stone', stone], ['body', body]]) {
+    const g = mergeGeometries(parts[k], false);
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    const m = new THREE.Mesh(g, mat);
+    m.name = 'merlion'; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false;
+    sculpture.push(m);
+  }
+  for (const m of [...sculpture, ...B.build({ name: 'merlion' })]) group.add(m);
+  const glow = { value: new THREE.Color() };
+  group.add(waterJets(jets, glow));
   const plaza = env.isWater && plazaGeometry(env.isWater);
   if (plaza) {
     const m = new THREE.Mesh(plaza, new THREE.MeshStandardMaterial({ map: graniteTexture(), roughness: 0.78, metalness: 0 }));
     m.name = 'merlion_plaza'; m.receiveShadow = true; group.add(m);
   }
+
+  // the uplights' colours drift (a hue step every ~9 s); the jet takes the mean of the hero's lamps
+  const SPEED = 1 / 9;
+  function update() {
+    if (U.night.value <= 0.01) return;
+    const t = U.time.value * SPEED;
+    phases.forEach((ph, i) => { if (ph !== null) wheelColour(t + ph, cols[i]); });
+    const hero = cols.slice(0, 4);
+    glow.value.setRGB(0, 0, 0); for (const c of hero) glow.value.add(c); glow.value.multiplyScalar(0.62 / hero.length);
+  }
+  update();
+
+  // (the park's own trees, in their beds, are the only ones left standing on it)
+  const furniture = env.isWater ? parkFurniture(env.isWater) : [], beds = furniture.filter(f => f[0] === 'treeBed');
   return {
-    group, colliders, pois,
-    clearings: [{ x: PLAZA.x, z: PLAZA.z, r: PLAZA.r, inside: (x, z) => x >= PLAZA.west - 2 }],
+    group, colliders, pois, update,
+    clearings: [{ x: PLAZA.x, z: PLAZA.z, r: PLAZA.r, inside: (x, z) => x >= PLAZA.west - 2 && !beds.some(b => Math.hypot(b[1] - x, b[2] - z) < 0.5) }],
     exclusions: [circlePoly(612.5, 22.5, 5, 12)],
     reflective: group.children.filter(c => c.isMesh),
+    furniture,
   };
 }

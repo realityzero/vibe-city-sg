@@ -29,7 +29,8 @@ self.onmessage = async e => {
 // ---------- growable buffers ----------
 // They start small: every chunk owns ~40 of them (7 geometry kinds x their attributes), most nearly empty. At 64 KB
 // apiece they once held ~1 GB of zeros at the end of the build — part of a 3.5 GB peak that, being a thread of the
-// tab, iOS charged to Safari's tab (killing it). Doubling growth costs little.
+// tab, iOS charged to Safari's tab (killing it). They grow by half (not double): at the end of the build, its memory
+// peak, they hold ~25 MB less room they never fill.
 // The hot paths write through p1..p4 / pa (fixed arity, no rest/spread arrays): the build emits ~2M vertices, and a
 // spread or literal per vertex was a good part of the 1.7 GB of garbage it once churned through in two seconds —
 // garbage JavaScriptCore lets pile up long enough to matter on a phone.
@@ -43,7 +44,7 @@ class Buf {
   p4(x, y, z, w) { if (this.n + 4 > this.a.length) this.grow(this.n + 4); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; a[n + 3] = w; this.n = n + 4; }
   // ArrayBuffer.transfer reallocates and detaches the old buffer at once: its memory is released now, not whenever
   // the garbage collector gets round to it (JavaScriptCore, busy in a tight build loop, gets round to it late)
-  grow(min) { let s = this.a.length * 2; while (s < min) s *= 2; if (XFER) { this.a = new this.T(this.a.buffer.transfer(s * this.a.BYTES_PER_ELEMENT)); return; } const b = new this.T(s); b.set(this.a.subarray(0, this.n)); this.a = b; }
+  grow(min) { let s = Math.ceil(this.a.length * 1.5); while (s < min) s = Math.ceil(s * 1.5); if (XFER) { this.a = new this.T(this.a.buffer.transfer(s * this.a.BYTES_PER_ELEMENT)); return; } const b = new this.T(s); b.set(this.a.subarray(0, this.n)); this.a = b; }
   /** the contents, exactly sized; the Buf is spent afterwards */
   out() { if (XFER) { const r = new this.T(this.a.buffer.transfer(this.n * this.a.BYTES_PER_ELEMENT)); this.a = null; return r; } return this.a.slice(0, this.n); }
   free() { if (XFER && this.a) this.a.buffer.transfer(0); this.a = null; }
@@ -59,45 +60,49 @@ let F32_NORMALS = false; // ?f32normals: A/B against full-precision normals
 // so packing re-rolls no wall's streaks or mould.
 const wallBin = (x, z) => Math.floor(Math.atan2(z, x) * 2 + 10);
 // Facades (glass panes mirror the sky; a 0.4° tilt visibly moves a sharp reflection across a whole pane) take 16 bits.
-function packNormals(a, n, bits16 = false) {
-  const v = n / 3, M = bits16 ? 32767 : 127, o = bits16 ? new Int16Array(v * 4) : new Int8Array(v * 4), q = x => Math.round((x > 1 ? 1 : x < -1 ? -1 : x) * M);
-  for (let i = 0; i < v; i++) {
-    const x = a[i * 3], y = a[i * 3 + 1], z = a[i * 3 + 2];
-    let qx = q(x), qz = q(z);
-    if (Math.abs(y) <= 0.7 && (qx || qz)) {
-      const bin = wallBin(x, z);
-      if (wallBin(qx, qz) !== bin) {
-        const ang = Math.atan2(z, x); let best = null, be = Infinity;
-        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-          const cx = qx + dx, cz = qz + dz; if (Math.abs(cx) > M || Math.abs(cz) > M || wallBin(cx, cz) !== bin) continue;
-          const e = Math.abs(Math.atan2(cz, cx) - ang); if (e < be) { be = e; best = [cx, cz]; }
-        }
-        if (best) { qx = best[0]; qz = best[1]; }
+// Packed as each vertex is written (from its float32 value, as when the floats were kept and packed at the end): the
+// float normals were 12 bytes a vertex of the build's peak for nothing.
+const qn = (x, M) => Math.round((x > 1 ? 1 : x < -1 ? -1 : x) * M);
+function packNormal(o, x, y, z, M) {
+  x = Math.fround(x); y = Math.fround(y); z = Math.fround(z);
+  let qx = qn(x, M), qz = qn(z, M);
+  if (Math.abs(y) <= 0.7 && (qx || qz)) {
+    const bin = wallBin(x, z);
+    if (wallBin(qx, qz) !== bin) {
+      const ang = Math.atan2(z, x); let bx = 0, bz = 0, be = Infinity;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const cx = qx + dx, cz = qz + dz; if (Math.abs(cx) > M || Math.abs(cz) > M || wallBin(cx, cz) !== bin) continue;
+        const e = Math.abs(Math.atan2(cz, cx) - ang); if (e < be) { be = e; bx = cx; bz = cz; }
       }
+      if (be < Infinity) { qx = bx; qz = bz; }
     }
-    o[i * 4] = qx; o[i * 4 + 1] = q(y); o[i * 4 + 2] = qz;
   }
-  return o;
+  o.p4(qx, qn(y, M), qz, 0);
 }
 class Geo {
-  constructor(layout) { this.layout = layout; this.b = {}; for (const k in layout) this.b[k] = new Buf(); this.idx = new IBuf(); this.vc = 0; }
+  constructor(layout) {
+    this.layout = layout; this.b = {}; for (const k in layout) this.b[k] = new Buf(); this.idx = new IBuf(); this.vc = 0;
+    this.nM = F32_NORMALS ? 0 : layout === WALL_LAYOUT ? 32767 : 127; // normals' packing scale (0: floats)
+    if (this.nM) this.b.normal = new Buf(256, this.nM > 127 ? Int16Array : Int8Array);
+  }
+  nrm(x, y, z) { if (this.nM) packNormal(this.b.normal, x, y, z, this.nM); else this.b.normal.p3(x, y, z); }
   // v: object of arrays per attribute name (the general form; the hot paths use the positional writers below)
-  vert(v) { for (const k in this.layout) { if (k === 'aRec') this.b.aRec.p1(recIndex(v.aF1, v.aF2)); else this.b[k].pa(v[k]); } return this.vc++; }
+  vert(v) { for (const k in this.layout) { if (k === 'aRec') this.b.aRec.p1(recIndex(v.aF1, v.aF2)); else if (k === 'normal') this.nrm(v.normal[0], v.normal[1], v.normal[2]); else this.b[k].pa(v[k]); } return this.vc++; }
   /** WALL_LAYOUT vertex: position, normal n[3], colour col[3], aWall (u, v), facade record (f1, f2) */
-  wv(x, y, z, n, col, u, v, f1, f2) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); B.aWall.p2(u, v); B.aRec.p1(recIndex(f1, f2)); return this.vc++; }
+  wv(x, y, z, n, col, u, v, f1, f2) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); B.aWall.p2(u, v); B.aRec.p1(recIndex(f1, f2)); return this.vc++; }
   /** SIMPLE_LAYOUT vertex */
-  sv(x, y, z, n, col) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); return this.vc++; }
+  sv(x, y, z, n, col) { const B = this.b; B.position.p3(x, y, z); this.nrm(n[0], n[1], n[2]); B.color.p3(col[0], col[1], col[2]); return this.vc++; }
   /** ROOF_LAYOUT vertex: normal as scalars, aRoof r[4] */
-  rv(x, y, z, nx, ny, nz, col, r) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(nx, ny, nz); B.color.p3(col[0], col[1], col[2]); B.aRoof.p4(r[0], r[1], r[2], r[3]); return this.vc++; }
+  rv(x, y, z, nx, ny, nz, col, r) { const B = this.b; B.position.p3(x, y, z); this.nrm(nx, ny, nz); B.color.p3(col[0], col[1], col[2]); B.aRoof.p4(r[0], r[1], r[2], r[3]); return this.vc++; }
   /** ROAD_LAYOUT vertex: aRoad (r0..r3), aLanes (l0..l3), aJunc (j0..j3) */
-  dv(x, y, z, nx, ny, nz, r0, r1, r2, r3, l0, l1, l2, l3, j0, j1, j2, j3) { const B = this.b; B.position.p3(x, y, z); B.normal.p3(nx, ny, nz); B.aRoad.p4(r0, r1, r2, r3); B.aLanes.p4(l0, l1, l2, l3); B.aJunc.p4(j0, j1, j2, j3); return this.vc++; }
+  dv(x, y, z, nx, ny, nz, r0, r1, r2, r3, l0, l1, l2, l3, j0, j1, j2, j3) { const B = this.b; B.position.p3(x, y, z); this.nrm(nx, ny, nz); B.aRoad.p4(r0, r1, r2, r3); B.aLanes.p4(l0, l1, l2, l3); B.aJunc.p4(j0, j1, j2, j3); return this.vc++; }
   tri(a, b, c) { this.idx.p3(a, b, c); TC[TAG] = (TC[TAG] || 0) + 1; }
   empty() { return this.vc === 0; }
   out() {
     const o = { attributes: {}, index: this.idx.out(), count: this.vc };
     for (const k in this.layout) {
       const b = this.b[k];
-      if (k === 'normal' && !F32_NORMALS) { o.attributes[k] = { array: packNormals(b.a, b.n, this.layout === WALL_LAYOUT), itemSize: 4, normalized: true }; b.free(); }
+      if (k === 'normal' && this.nM) o.attributes[k] = { array: b.out(), itemSize: 4, normalized: true };
       else o.attributes[k] = { array: b.out(), itemSize: this.layout[k] };
     }
     return o;
@@ -138,7 +143,7 @@ const SIMPLE_LAYOUT = { position: 3, normal: 3, color: 3 };
 
 // ---------- geometry helpers ----------
 function area2(r) { let a = 0; for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a; }
-function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 function ringOf(flat) { const r = []; for (let i = 0; i < flat.length; i += 2) r.push([flat[i], flat[i + 1]]); return r; }
 function centroidOf(r) { let a = 0, cx = 0, cz = 0; for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; const f = p[0] * q[1] - q[0] * p[1]; a += f; cx += (p[0] + q[0]) * f; cz += (p[1] + q[1]) * f; } if (Math.abs(a) < 1e-6) { let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } return [x / r.length, z / r.length]; } return [cx / (3 * a), cz / (3 * a)]; }
 // minimum-area oriented bounding box: {cx, cz, ux, uz (long axis unit), L (long), Wd (short)}
@@ -472,12 +477,20 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       if (rand() < 0.3) continue;
       const estate = Math.floor(jx / 420) * 7 + Math.floor(jz / 420) * 13;
       const ang = (hash1(estate) < 0.5 ? 0 : Math.PI / 2) + (hash1(estate * 1.7) - 0.5) * 0.5 + (rand() < 0.2 ? Math.PI / 2 : 0);
-      const kind = rand();
+      // each estate has its era: old towns of 10-13 storey slabs, new towns of 26-40 storey blocks, landed streets of
+      // low houses, the rest mixed — the skyline beyond the city rises and falls by estate (an even field read as
+      // any city). (Hash-picked: the builder's rand() sequence, and every tree planted after this, stays the same.)
+      const era = hash1(estate * 3.3 + 0.7);
+      let kind = rand();
+      if (era > 0.8) kind = 0.94 + kind * 0.06;
       let L, Wd, h, style, levels;
       if (kind < 0.62) { L = 48 + rand() * 26; Wd = 12 + rand() * 3; levels = 12 + Math.floor(rand() * 14); h = levels * 2.85 + 3; style = STYLE.hdb; }
       else if (kind < 0.82) { L = 22 + rand() * 6; Wd = 22 + rand() * 6; levels = 16 + Math.floor(rand() * 24); h = levels * 2.85 + 3; style = STYLE.hdb; }
       else if (kind < 0.94) { L = 26 + rand() * 12; Wd = 26 + rand() * 10; levels = 24 + Math.floor(rand() * 20); h = levels * 3.2; style = STYLE.resi; }
       else { L = 30 + rand() * 30; Wd = 20 + rand() * 20; levels = 3; h = 10 + rand() * 6; style = STYLE.lowrise; }
+      if (style === STYLE.hdb && era < 0.3) { levels = 10 + levels % 4; h = levels * 2.85 + 3; }
+      else if (style === STYLE.hdb && era < 0.58) { levels = 26 + levels % 15; h = levels * 2.85 + 3; }
+      else if (era > 0.8) { L *= 0.5; Wd *= 0.6; levels = hash1(oid * 0.37) < 0.5 ? 2 : 3; h = levels * 3.2 + 1.5; }
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const pts = [[-L / 2, -Wd / 2], [L / 2, -Wd / 2], [L / 2, Wd / 2], [-L / 2, Wd / 2]].map(([u, v]) => [jx + u * ca - v * sa, jz + u * sa + v * ca]);
       outskirts.push({ id: oid++, p: pts.flat(), h, s: style, l: levels, noPhys: true });
@@ -1343,7 +1356,17 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   };
   const faceCol = srgbToLin(c3(0xaaa498)), copeCol = srgbToLin(c3(0xbfbaaf));
   const railBays = new Buf(4096); // quay railing: x, z, yaw, length per bay (drawn near the camera by StreetDetail)
-  const segs = [];
+  // A crossing is named by the texel edge it lies on (horizontal edge (i, j)-(i+1, j): 2k, vertical (i, j)-(i, j+1):
+  // 2k + 1, k = j * w + i), the segments by their two crossings: neighbouring cells meet on the same names, and nothing
+  // is allocated per cell (an array per point and a table per cell were ~70 MB of the build's garbage).
+  const X = k => M.xmin + (k + 0.5) * res, Z = k => M.zmin + (k + 0.5) * res;
+  const lerp = (a, b) => a / (a - b);
+  const W = mask.w;
+  const ptX = e => { const k = e >> 1, i = k % W, j = (k - i) / W; return e & 1 ? X(i) : X(i + lerp(waterField(i, j), waterField(i + 1, j))); };
+  const ptZ = e => { const k = e >> 1, i = k % W, j = (k - i) / W; return e & 1 ? Z(j + lerp(waterField(i, j), waterField(i, j + 1))) : Z(j); };
+  // marching-squares cases -> segments as pairs of the cell's sides (0 top, 1 right, 2 bottom, 3 left)
+  const CASES = [[], [3, 0], [0, 1], [3, 1], [1, 2], [3, 0, 1, 2], [0, 2], [3, 2], [2, 3], [2, 0], [0, 1, 2, 3], [2, 1], [1, 3], [1, 0], [0, 3], []];
+  const segs = new Buf(4096, Int32Array); // crossing names, two per segment
   for (let j = 0; j < mask.h - 1; j++) {
     for (let i = 0; i < mask.w - 1; i++) {
       // (the shader weighs the water class only where a water texel is one of the four: elsewhere a land texel's
@@ -1353,43 +1376,53 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       if (D[o00 + 3] === 255 && D[o10 + 3] === 255 && D[o01 + 3] === 255 && D[o11 + 3] === 255) continue; // one class all round
       const v00 = waterField(i, j), v10 = waterField(i + 1, j), v01 = waterField(i, j + 1), v11 = waterField(i + 1, j + 1);
       const c = (v00 < 0 ? 1 : 0) | (v10 < 0 ? 2 : 0) | (v11 < 0 ? 4 : 0) | (v01 < 0 ? 8 : 0);
-      if (c === 0 || c === 15) continue;
-      const X = k => M.xmin + (k + 0.5) * res, Z = k => M.zmin + (k + 0.5) * res;
-      const lerp = (a, b) => a / (a - b);
-      const top = [X(i + lerp(v00, v10)), Z(j)], right = [X(i + 1), Z(j + lerp(v10, v11))], bottom = [X(i + lerp(v01, v11)), Z(j + 1)], left = [X(i), Z(j + lerp(v00, v01))];
-      const L = { 1: [[left, top]], 2: [[top, right]], 3: [[left, right]], 4: [[right, bottom]], 5: [[left, top], [right, bottom]], 6: [[top, bottom]], 7: [[left, bottom]], 8: [[bottom, left]], 9: [[bottom, top]], 10: [[top, right], [bottom, left]], 11: [[bottom, right]], 12: [[right, left]], 13: [[right, top]], 14: [[top, left]] }[c];
-      for (const s of L) segs.push(s);
+      const L = CASES[c], k = j * W + i;
+      for (let q = 0; q < L.length; q++) { const side = L[q]; segs.p1(side === 0 ? k * 2 : side === 1 ? (k + 1) * 2 + 1 : side === 2 ? (k + W) * 2 : k * 2 + 1); }
     }
   }
   TAG = 's.seawall';
   // chain the 2 m marching-squares segments into polylines and simplify them (Douglas-Peucker, 0.12 m): straight
   // quays become a few long quads instead of hundreds; faces towards the water only (the land side is buried)
-  const sk = p => p[0].toFixed(3) + ',' + p[1].toFixed(3);
-  const ends = new Map(); const usedS = new Uint8Array(segs.length);
-  segs.forEach(([a, b], i) => { for (const p of [a, b]) { const k = sk(p); let l = ends.get(k); if (!l) ends.set(k, l = []); l.push(i); } });
-  const nextSeg = (p, from) => { const l = ends.get(sk(p)); if (l) for (const i of l) if (!usedS[i] && i !== from) return i; return -1; };
-  const simplify = (pts, tol) => {
-    if (pts.length < 3) return pts;
-    const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
-    const stack = [[0, pts.length - 1]];
-    while (stack.length) {
-      const [i0, i1] = stack.pop(); const [ax, az] = pts[i0], [bx, bz] = pts[i1]; const vx = bx - ax, vz = bz - az, L = Math.hypot(vx, vz) || 1e-9;
-      let best = -1, bd = tol;
-      for (let i = i0 + 1; i < i1; i++) { const d = Math.abs((pts[i][0] - ax) * vz - (pts[i][1] - az) * vx) / L; if (d > bd) { bd = d; best = i; } }
-      if (best > 0) { keep[best] = 1; stack.push([i0, best], [best, i1]); }
-    }
-    return pts.filter((_, i) => keep[i]);
+  const S2 = segs.a, nSeg = segs.n / 2;
+  // the segments at each crossing, in order: at most two (one per cell either side of its edge)
+  const endA = new Map(), endB = new Map(), usedS = new Uint8Array(nSeg);
+  for (let i = 0; i < nSeg; i++) for (let e = 0; e < 2; e++) { const k = S2[i * 2 + e]; if (!endA.has(k)) endA.set(k, i); else endB.set(k, i); }
+  const nextSeg = (p, from) => {
+    let i = endA.get(p); if (i !== undefined && !usedS[i] && i !== from) return i;
+    i = endB.get(p); return i !== undefined && !usedS[i] && i !== from ? i : -1;
   };
-  for (let s0 = 0; s0 < segs.length; s0++) {
+  let px = new Float64Array(64), pz = new Float64Array(64), keep = new Uint8Array(64);
+  const stack = [];
+  // Douglas-Peucker over the line's points (px, pz)[0, n): marks the ones kept in keep[]
+  const simplify = (n, tol) => {
+    keep.fill(0, 0, n); keep[0] = keep[n - 1] = 1;
+    if (n < 3) return;
+    stack.length = 0; stack.push(0, n - 1);
+    while (stack.length) {
+      const i1 = stack.pop(), i0 = stack.pop(), ax = px[i0], az = pz[i0], bx = px[i1], bz = pz[i1]; const vx = bx - ax, vz = bz - az, L = Math.hypot(vx, vz) || 1e-9;
+      let best = -1, bd = tol;
+      for (let i = i0 + 1; i < i1; i++) { const d = Math.abs((px[i] - ax) * vz - (pz[i] - az) * vx) / L; if (d > bd) { bd = d; best = i; } }
+      if (best > 0) { keep[best] = 1; stack.push(i0, best, best, i1); }
+    }
+  };
+  const fwd = [], back = [];
+  for (let s0 = 0; s0 < nSeg; s0++) {
     if (usedS[s0]) continue;
     usedS[s0] = 1;
-    const line = [segs[s0][0], segs[s0][1]];
+    fwd.length = back.length = 0;
     // extend forwards from the tail, then backwards from the head
-    for (let cur = s0, tail = segs[s0][1]; ;) { const n = nextSeg(tail, cur); if (n < 0) break; usedS[n] = 1; const [a, b] = segs[n]; tail = sk(a) === sk(tail) ? b : a; line.push(tail); cur = n; }
-    for (let cur = s0, head = segs[s0][0]; ;) { const n = nextSeg(head, cur); if (n < 0) break; usedS[n] = 1; const [a, b] = segs[n]; head = sk(a) === sk(head) ? b : a; line.unshift(head); cur = n; }
-    const pts = simplify(line, 0.12);
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const a = pts[i], b = pts[i + 1];
+    for (let cur = s0, tail = S2[s0 * 2 + 1]; ;) { const n = nextSeg(tail, cur); if (n < 0) break; usedS[n] = 1; tail = S2[n * 2] === tail ? S2[n * 2 + 1] : S2[n * 2]; fwd.push(tail); cur = n; }
+    for (let cur = s0, head = S2[s0 * 2]; ;) { const n = nextSeg(head, cur); if (n < 0) break; usedS[n] = 1; head = S2[n * 2] === head ? S2[n * 2 + 1] : S2[n * 2]; back.push(head); cur = n; }
+    const np = back.length + 2 + fwd.length;
+    if (np > px.length) { const m = np * 2; px = new Float64Array(m); pz = new Float64Array(m); keep = new Uint8Array(m); }
+    for (let t = 0; t < np; t++) {
+      const e = t < back.length ? back[back.length - 1 - t] : t === back.length ? S2[s0 * 2] : t === back.length + 1 ? S2[s0 * 2 + 1] : fwd[t - back.length - 2];
+      px[t] = ptX(e); pz[t] = ptZ(e);
+    }
+    simplify(np, 0.12);
+    for (let i = 0, j = 1; j < np; j++) {
+      if (!keep[j]) continue;
+      const a = [px[i], pz[i]], b = [px[j], pz[j]]; i = j;
       const ch = chunk(chunkKey((a[0] + b[0]) / 2, (a[1] + b[1]) / 2));
       const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 0.01) continue;
       let nx = dz / l, nz = -dx / l;

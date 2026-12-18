@@ -35,7 +35,9 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
     meet, or climbs steeper than its grade.
 - `ground.png` — 2 m/px RGBA mask over the bbox. R: 255 land / 128 pond / 0 water. G: vegetation (255 park/grass, 180 woods, 100 pitch). B: paving (255 plaza, 220 sidewalk, 200 parking, 150 building apron).
   A: signed distance (+-3 m) from the texel's centre to the edge of its ground class, measured on the vector geometry the
-  raster came from (`tools/ground-sdf.mjs`): the ground shader interpolates it into crisp sub-texel class edges, with
+  raster came from (`tools/ground-sdf.mjs`; within two texels of a class edge R, G and B are rewritten to the class
+  the geometry has at the texel centre, and a sliver with no neighbour of its class takes its neighbours', so class
+  and distance agree): the ground shader interpolates it into crisp sub-texel class edges, with
   kerbs, edging courses and the quays' granite coping along them; seawalls follow the same contour. Read it with
   `world/groundmask.js` (a canvas premultiplies colour by alpha: the class codes would come back rounded);
   `City.waterEdge(x, z)` is the drawn waterline as a distance (shore shelf, landmark sites).
@@ -50,6 +52,7 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 - `Game.warmUp()` runs behind the title screen: prebuilds every traffic/hero vehicle asset, sets the final environment map, compiles every program with `compileAsync` **while a render target is bound** (output colour space is part of the program key), uploads all geometry in batches through an ortho camera, then renders one real frame with every optional post pass on and every shadow caster unculled (so depth-material variants exist). `node tests/scratch/newprogs.mjs` must report **0** programs compiled after warm-up — anything created later (missions, cheats) should reuse existing material types.
 - Create materials/meshes at load and toggle `visible`; never add/remove lights at runtime (light count is in every lit program's key — `fx.flash` and `wanted.spot` are permanent, intensity-animated). Shadow type is `PCFShadowMap` (r186 silently swaps `PCFSoftShadowMap`, recompiling everything).
 - Transparent `DoubleSide` materials get `forceSinglePass` (three.js otherwise flips `side` and bumps `material.version` twice per draw → a full program lookup every frame).
+- A material drawn both batched or instanced and plain switches program at every draw that changes between the two, and three re-derives the program's parameters each time (megabytes of garbage a second): plain meshes beside a batch or a near pool get their own copy (`twinMaterial` for patched materials: same programs). `tests/scratch/matflip.mjs` lists offenders.
 - No layout reads in per-frame UI (`ResizeObserver`-cached sizes; `restartClass()` instead of the `offsetWidth` reflow trick). Dynamic resolution resizes at most every few seconds (median frame time, hysteresis, back-off) because each resize reallocates every post target.
 - Instanced pools upload only their live prefix (`addUpdateRange`); particle pools hide themselves when empty. Line-of-sight BVHs are built for mission locations during warm-up and the rest in idle time while menus are up.
 - Tools: `tests/hitch.mjs` (start flow + clicks/pause/map with long-task attribution), `tests/profspikes.mjs` (busy spans in a CPU profile), `tests/scratch/newprogs.mjs`, `tests/scratch/matflip.mjs` (materials forcing per-draw program switches), `dev/sky.html` (sky look-dev bench).
@@ -82,13 +85,24 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 - **Height field** (`gfx/heightfield.js`): the static city rendered once from straight above into a 2.5 m/px height
   texture at load. City materials (`patch()` in materials.js) ray-march it toward the sun beyond the shadow map's box
   (far-field shadows to ~0.9 km) and sample it for street-canyon sky occlusion; tree impostors take the sun term per
-  vertex, the water its far-field sun shadow (no hard-edged shadow-map box on the bay). `?nohf` disables it.
+  vertex, the water its far-field sun shadow (no hard-edged shadow-map box on the bay). A wall's ray starts 3.6 m out,
+  clear of its own building's 2.5 m texels (the raster's staircase came back as saw-teeth of self-shadow on facades),
+  with a wider penumbra. `?nohf` disables it.
 - **Sun shadow map** (`sky.js`, `gfx/shadowfit.js`, `gfx/shadowfilter.js`): the map serves the circle of `shadowRadius`
   round the player, the height field beyond it. Its box is a fixed square (0.62 of that radius: ~1.6x the texel
   density of a box centred on the player), fitted each frame to what the camera sees of the circle and snapped to
   whole texels, so edges don't crawl as the view moves; where it can't reach (far corners of a wide view, tall
-  facades) the height field shades (`hfMapOut()`). PCF is a rotated 4-tap tent — three's taps turn by per-pixel noise,
-  a fixed dot pattern without TAA — and fades out across the box's edge band.
+  facades) the height field shades (`hfMapOut()`); a camera above 20 m adds its own height to the levels the box is
+  fitted to, so the facades it looks across at keep map shadows. PCF is a rotated 4-tap tent — three's taps turn by
+  per-pixel noise, a fixed dot pattern without TAA — and fades out across the box's edge band. Depth bias is 4 cm in
+  world units (scaled to the map's 1.4 km depth range; -0.0004 was 0.56 m, so feet, stools and tyres shadowed nothing
+  next to them) and the normal offset 1.5 texels, which the ground, roads and footways — receivers that cast nothing —
+  don't take (`RECEIVER_SHADOW_VERTEX`): it lifted their lookup off the ground and shadows began a hand's width from
+  whatever stood there. `tests/scratch/shadowab.mjs` shoots views per bias variant in one page.
+- **Contact shadows** (`world/contactshadows.js`): a soft dark blob under every person, car and piece of street
+  furniture near the camera (45 / 75 / 50 m), one instanced draw on the traffic headlight pools' program, stronger at
+  night. The sky light that can't get under them: it grounds them where the sun's map doesn't (night, rain, beyond
+  its box).
 - **Height fog** (`gfx/heightfog.js`) replaces three's fog chunks: exp² fog whose density thins with altitude. Its
   colour is the haze: `SkySystem.captureHaze()` renders the sky at 6.5° in 8 directions into an 8x1 target with each
   env refresh and reads it back asynchronously; the sky shader blends its lowest band into the same colour, so the
@@ -118,7 +132,8 @@ composited layers at device scale, ~12 MB per full-screen layer on an iPhone 12)
 for a while, so allocation *churn* during the load matters as well as what stays alive.
 - **City worker** (`cityBuilder.worker.js`): growable typed buffers start small (every chunk owns ~40) and grow / trim
   with `ArrayBuffer.transfer` (old memory released at once, not at the next GC); vertices go through the positional
-  writers (`wv/sv/rv/dv`, `p1..p4`) — no object or array literal, spread or string key per vertex. Its output is
+  writers (`wv/sv/rv/dv`, `p1..p4`) — no object or array literal, spread or string key per vertex; normals are packed
+  as they are written (no float copy of them during the build). Its output is
   checked bit-identical with `tests/mobile/workerhash.mjs`; `tests/mobile/workermem.mjs` / `workerallocs.mjs` measure it.
 - **Road network** (`world/roadnet.js`): every lane, sidewalk and junction-connector point lives in one packed
   `PathStore` (doubles; a `Path` is an offset + count into it), built with scalar math — no array per point or typed
@@ -127,6 +142,13 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Static textures drop their canvases / bitmaps after upload (`gfx/texrelease.js`); static geometry drops its arrays
   (`gfx/geomrelease.js`) and stores unit normals as normalized `Int8x4` (also the worker's output). Vehicle atlases go
   to the GPU at half size on Low (`setAtlasGpuScale`) — what a ~630 px wide phone render samples anyway.
+- Arrays nothing reads again are freed on the spot with `freeNow` (`ArrayBuffer.transfer(0)`), not left for a garbage
+  collector that runs late while the load is busy: the builder's chunks once copied into the batches, the physics
+  meshes once Rapier has them, the city's attributes and data-texture sources once uploaded.
+- Texture-source canvases are painted with `willReadFrequently`: Safari keeps those in the page's memory (freed when
+  emptied) instead of as IOSurfaces in the GPU process, where WebKit's surface pool holds released ones for a while —
+  ~60 MB of them were still there at the hand-over to play, the tab's peak. Canvases on screen (radar, map) and the
+  radar's base map, drawn into them every frame, stay accelerated.
 - Convolution reverbs exist only while something plays through them (`LazyReverb`): WebKit keeps ~7 MB per second of
   stereo impulse response per `ConvolverNode`, playing or not.
 - Nothing 3D is drawn under the opaque loading screen. The warm-up upload pass keeps the lights in (no 0-light twin of
@@ -222,25 +244,35 @@ for a while, so allocation *churn* during the load matters as well as what stays
   lane, and traffic whose way crosses or joins it waits at the line. Beyond 140 / 200 m from the camera a car is driven
   every 2nd / 3rd frame. Traffic lives around the **camera** (`Traffic.viewer`, like the crowd) and is spent where it
   looks: the quota (`target` x an hourly curve: rush hours full, a lull after midnight) appears in view beyond 170 m or
-  behind a building (one sight test a tick), just off the edges of the view ahead, or near the camera; cars left behind
-  it out of sight are let go first. A camera cut or `Game.relocate` fills the new view at once, with queues at red lights
-  and buses standing at their stops. Big roads get more of it (per-class spawn chance); expressways flow in platoons.
+  behind a building (one sight test a tick), out of view on lanes that run into the picture (so the lights in front of
+  the camera keep their queues), or near the camera; cars out of sight whose way doesn't lead into the picture are let
+  go first. A camera cut or `Game.relocate` fills the new view at once, with queues at red lights and buses standing at
+  their stops. Spawns are tried per lane-metre (a road gets traffic by its lanes and length), weighted by class (big
+  roads carry it) and towards the foreground (half the weight 120 m out); expressways flow in platoons.
   Past `farFrom` (110 m on Low, 220 m on High) from the camera and 100 m from the player a car is a **far stand-in**: no
-  physics body, drawn as a painted box with a glasshouse and lamps scaled to its type (two instanced draws for all of
-  them, sharing the wheels' material); it still drives the lane graph. Buses (kerb lanes) pull up at the StreetProps
+  physics body, drawn as a painted box with a glasshouse and lamps on four wheel blocks, scaled to its type (two
+  instanced draws for all of them, sharing the wheels' material); it still drives the lane graph. Buses (kerb lanes) pull up at the StreetProps
   shelters on their lane, indicate in and out, and stand 8-18 s. Parked cars (`world/parking.js`): along one kerb of the
   service roads and reversed into the bays of open car parks, found per 120 m cell and kept; the nearest are Traffic
-  cars in state `parked` (no AI, solid near the player, stolen with `take`, knocked loose with `wreck`).
+  cars in state `parked` (no AI, solid near the player, stolen with `take`, knocked loose with `wreck`). The city
+  draws ground-level roads 5-8 cm above the ground that lanes and physics stand on (`roadSurface(cls)`, major roads on
+  top): AI and parked cars ride that surface and a driven car's body is drawn lifted onto it; an AI body rolls and
+  pitches only as far as its wheel arches leave the tyres (`tiltRoom`). `tests/scratch/vehlineup.mjs` shoots every
+  road vehicle, AI and hero model, side-on, from the front and low.
   `tests/mobile/carcount.mjs` counts the cars (and boats) visible in the gallery's road / water views, and any cars
   inside each other (the player's included). `tests/mobile/turns.mjs` measures it (yaw rate, lateral acceleration,
   jerk, turn speeds, off-line distance, overlapping cars, red-light runs, stuck cars; `--strip` films a left and a right
   turn from above); `tests/scratch/overlaps.mjs` classifies every overlapping pair (same lane, merge, roads alongside,
   junction conflict, fresh spawn...) and lists who long-waiting cars wait for;
   `tests/mobile/trafficcpu.mjs` times `Traffic.update` at phone settings.
-- **Boats** (`world/boats.js`): ten river taxis loop the Singapore River (to starboard of its middle, turning at
-  Robertson Quay) and Marina Bay, one more and a DUCKtours amphibious bus circle an inner bay loop, ships lie at anchor
-  in the strait. Loops are Catmull-Rom through the channel middle with bend speeds; boats keep their distance, stop for
-  the player's craft or a swimmer (and nudge it aside after 5 s), are kinematic bodies, and push an additive wake.
+- **Boats** (`world/boats.js`): 22 river taxis loop the Singapore River (to starboard of its middle, turning at
+  Robertson Quay) and Marina Bay, six more and a DUCKtours amphibious bus circle an inner bay loop, eight lie at the
+  Clarke Quay and Boat Quay steps (berths found along the bank at load, fixed colliders), two dragon-boat crews train
+  inside the inner loop by day, the Spectra show's barge lies off the Event Plaza after dark (lit in the lasers' colours
+  at 20:00 and 21:00: one draw shared with the dragon boats, which are home by then; each comes or goes out of the
+  picture), and ships lie at anchor in the strait. Loops are Catmull-Rom through the channel middle with bend speeds;
+  boats keep their distance, stop for the player's craft or a swimmer (and nudge it aside after 5 s), are kinematic
+  bodies, and push an additive wake.
   `tests/scratch/boatroutes.mjs` checks every loop sample and anchorage against the water mask and sails the fleet.
 - The follow camera uses frame-rate independent smoothing, a softer vertical follow and a fast-but-not-instant pull-in.
   Thin occluders between it and Tommy (trunks, lamp posts, traffic-light poles: `core/occluders.js`, from the tree /
@@ -260,6 +292,27 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - The city remembers (`missions/citytalk.js`): big fines, viral clips, Ah Beng races, crashing into the Merlion (or
   another landmark), river jumps, arrests and the side jobs come back 8-25 s later as a DJ line on the car radio (a
   subtitle in the station's colour) or a text from a contact — templates per event and district, text only.
+- Fine City (`missions/finecity.js`): a fine comes off the cash at once, into debt if need be (`addMoney` pays a debt
+  back first; the hospital only takes what there is). Demerit points live on `progress.licence` (saved; the HUD's
+  meter under the cash, hidden at 0); at `SUSPEND_AT` (24) the licence is suspended and an enforcement camera within
+  32 m of the player at the wheel gives a wanted star. Story missions and the autopilot never fine (`free()`); the cold
+  open's speed trap is a warning letter; under `enforce` (the Getaway) the points are the job's business. AXS kiosks
+  (`missions/axs.js`, one by an MRT entrance every 650 m, merged static, a collider each, Services lists and updates
+  them) open on walking up to the screen: a Corrective Work Order writes off debt (3 h skip), reinstatement costs the
+  composition and two Basic Theory Test questions. `tests/scratch/finecity.mjs` plays debt → suspension → star →
+  kiosk.
+- Police (`entities/wanted.js`): stars bring units (`FORCE`: Traffic Police motorcycles `bike_police` at one star,
+  patrol cars from two, at most 4 on a phone, 6 elsewhere), spawned out of view 110-260 m off on a lane heading his
+  way. Beyond 45 m (or out of sight) a unit drives an A* lane-graph route to where he is going (lanes and junction
+  connectors, replanned every ~2 s, one unit a frame) with PathDriver's `follow` gap behind traffic; each unit is a
+  `traffic.obstacles` entry, and `Traffic.yieldTo` moves the car ahead over a lane for the siren. Close and in sight
+  it steers straight at him: a PIT (line up on his rear quarter, turn in) when alongside at speed, a box-in (front,
+  back, sides) once he slows below 4 m/s. At 3+ stars the Air Wing and, every ~24 s, a roadblock (patrol cars angled
+  across every lane 180-280 m along his road, officers at the kerb, placed out of view; traffic queues at it). One
+  line of sight is tested a frame; out of everyone's sight for 4 s (after a 12 s grace on each new star) the search
+  starts: the area (`Wanted.area`, 60 + 25 per star m round the last sighting) flashes on the radar, the stars blink,
+  units comb it; out of it for 4 + 2 per star s and the stars clear. SPF control's chatter is a subtitle (road names
+  from the lane graph). `tests/scratch/chase.mjs` drives a chase with Claudia at the wheel.
 - Side jobs (`missions/goviral.js`, `getaway.js`) run through the mission framework with `side: true` (replayable,
   counted in `progress.side`, not in the story): Go Viral (1M views in 3 minutes, the REC pill as the objective bar,
   three creators' set pieces) and the Fine City Getaway (Raffles Quay to SGH with zero fines: `FineCity.enforce`, slow
@@ -275,6 +328,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   "Save over my game". URLs: `?checkpoint=m4:chase` (also `m4`, `4`, `poached:chase`, `go_viral`, `getaway`,
   `freeroam`, `freeroam:3`); `?mission=N` and `?freeroam=N` are the same thing. Add `skipTitle` to skip the press-start
   gate (automation). `tests/scratch/checkpoints.mjs --url ...` starts every checkpoint on the phone profile.
+- Mission 4's set piece (`story.js` `footChase`): rammed off the road, the scout bails out with the laptop and runs
+  along the pavements (the walkway graph, always the way on that leads furthest from Tommy, straight across at street
+  crossings while traffic waits), knocking walkers aside; a marker rides over him. Caught within 1.7 m on foot (3.2 m
+  by car), he goes down and drops the laptop; past 90 m he's gone. `?checkpoint=m4:foot` starts it.
 - New game: mission 1 opens cold (`missions/coldopen.js`): sunset on the Esplanade Drive bridge, a tracking shot of the
   Infernus, a radio ident and the title card, then the camera blends into the chase view and the car cruises on until
   the player touches the controls. Time holds at sunset until Ken: once the sun stops casting shadows every lit
@@ -327,11 +384,17 @@ for a while, so allocation *churn* during the load matters as well as what stays
   tables and umbrellas near food and shopfronts, planters, benches, shared bikes, pushcarts, potted plants by
   five-foot-way piers and wares in front of the shops, condensers on shophouse back walls, stone (xiangqi) tables,
   bicycles and benches in HDB void decks, a playground and fitness corner per estate and now and then a wake's or a
-  wedding's tent, trees in grates (planted for it), benches, planters and shelters on squares of ~400 m² and more. It
-  keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m), trees and landmark
-  clearings. The pieces (`world/streetpieces.js`) are one `BatchedMesh` with the city's structure material, instanced
-  within 150 m of the camera (420 m for playgrounds, tents and hawker stalls): one draw call plus its shadow. Linkways
-  between HDB blocks are chunk `structNear` geometry.
+  wedding's tent. Squares of ~400 m² and more of plaza or forecourt paving get a tree every 13 m (rain tree, angsana
+  or tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
+  planters between, a shared-bike rack at the edge, a shelter in the larger ones, bollards along the kerb where they
+  meet a carriageway, and in some of the largest a night market's two rows of stalls (shown 18:30-23:30 by
+  `StreetFurniture`, where the crowd gathers stallholders and shoppers). Estates get mature trees on a jittered ~12 m
+  grid over the greens between the blocks and a covered linkway from each block to its bus stop or the road. Landmarks
+  set out pieces on their own ground (Clarke Quay's bar terraces, Merlion Park's rain trees in raised beds and
+  benches). It keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m),
+  trees and landmark clearings. The pieces (`world/streetpieces.js`) are one `BatchedMesh` with the city's structure
+  material, instanced within 150 m of the camera (420 m for playgrounds, tents and hawker stalls): one draw call plus
+  its shadow. Linkways are chunk `structNear` geometry.
 - `TreeColliders.trunkNear` also answers for furniture (people walk round it); sturdy pieces get low colliders.
 - Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls under a hipped roof
   (columns round the outline, a ceiling of tube lights, a tiled floor: facade flag 6) with back-to-back rows of stalls,
@@ -360,6 +423,16 @@ for a while, so allocation *churn* during the load matters as well as what stays
   beyond `popDist`, or behind a building by a ray) and recycled as soon as they're out of sight beyond that ring.
   Density per m² of view is the same on every preset (80 people / 75 m on Low, 150 / ~100 m on High); a camera cut
   or `Game.relocate` fills the new view at once. Scenes (`world/scenes.js`) also activate around the camera.
+- District x hour: on top of the hourly curve, 2.5x the people in Chinatown and the quays at night and in Raffles
+  Place / the CBD at lunch (1.5x at the commutes, 1.6x Kampong Glam and Bugis at night), 2x within 120 m of a food
+  centre or an MRT exit at meal times; estates stay calm (`RUSH`, `_boost`). The street crowd takes at most 2x of it
+  (its people cost CPU), the far crowd all of it; paths take more walkers in a rush.
+- **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, 1.2x as many people again,
+  walking the vetted walkways with no AI (one instanced draw of a ~300-triangle body with the crowd's material and
+  clock: no program of its own, no shadow, marked moving for TAA), placed where the camera sees them (a sight ray each)
+  and let go once out of the picture or hidden (one re-test a frame). A walker coming in past the view radius becomes
+  one of the street crowd (same look, pace and step) if it has room, else turns back; a street walker going out past
+  its keep radius becomes a far one. Walkways are vetted out to that range (nearest first, same budget).
 - `entities/walkways.js`: what's walkable — road sidewalks plus OSM footways / pedestrian streets, each line vetted
   lazily around the viewer (~0.35 ms a frame) with the parts inside buildings, in water or on a carriageway cut
   away (a divided road's sidewalk line runs down the other carriageway). Open paving (ground mask B ≥ 220, off the carriageway) gets
@@ -373,10 +446,20 @@ for a while, so allocation *churn* during the load matters as well as what stays
   stunts and hits get filmed — event `'filmed' { count, pos, kind }` for anything that wants "filmed by N people".
 - `world/streetlife.js`: the director stages one small scene every 20-40 s in view 25-60 m ahead (otters on a
   promenade, junglefowl crossing — traffic waits —, a jaywalking delivery rider, two uncles arguing with onlookers
-  filming, NS boys booked out at an MRT exit), recruiting people already there; critters are two instanced draws per
-  species, only while out. The 4 pm storm (`Weather.downpour`, most afternoons 15:30-16:30) takes over: people with no
+  filming, NS boys booked out at an MRT exit, an e-scooter rider weaving down the pavement — walkers jump aside —, the
+  karung guni uncle pushing his cart and sounding his horn), recruiting people already there or bringing newcomers in
+  from out of sight; critters, scooters and carts are instanced (`Prop`: one draw each, only while out). The 4 pm
+  storm (`Weather.downpour`, most afternoons 15:30-16:30) takes over: people with no
   umbrella to open run for cover (a sight-only ceiling above, else the wall), a kerb floods (one alpha-mapped sheet)
   and splashes whoever stands by it when the player drives through. `tests/scratch/spicelife.mjs` frames all of it.
+- `world/spice.js` (owned by Scenes): "no durians" signs at every MRT entrance (merged static, lit at night); the
+  Hungry Ghost getai, nightly from 19:30 at the nearest HDB estate (void-deck tables, playgrounds) with a clear 14 m
+  square — one assembly moved there while nobody sees it: stage, lit backdrop, two blinking bulb sets, stools with the
+  front row empty, posed audience, a singer, joss paper burning in two bins from the FX pools; NDP rehearsal Saturdays
+  (`day % 7 === 0`, counting midnights) from 18:45 on its own clock: a Chinook flying a cloth-simulated state flag
+  across the bay, six Red Lions (crowd people under instanced canopies, smoke trails) onto the Padang, fireworks.
+  Everything shares the crowd props' vertex-colour material or the signs' map + emissiveMap program.
+  `tests/scratch/spicefest.mjs` frames each of them.
 - Seating (`world/scenes.js`): posed members of the crowd at the builder's tables around the camera (diners at hawker
   centres and kopitiams by the hour, uncles over the void-deck xiangqi boards, wakes and weddings), the hawker behind
   each trading stall and a queue at each centre's famous one; within a budget (70 people on the phone), filled out of
@@ -427,7 +510,8 @@ src/ui/                     HUD, radar, map, menus, dialogue, phone, stunt/taxi/
 src/ui/minigames/           vibe-coding IDE, pitch, negotiation, kopi, chope rampage, Singlish quiz
 src/missions/               mission framework (manager.js), story (8 missions), side activities, taxi, stunts,
                             cheats, services (respray/save/food/Claudia texts), claudia.js ("/" prompt),
-                            firstdrive.js (mission 1's staged beats), finecity.js (cameras + fines), dragrace.js
+                            firstdrive.js (mission 1's staged beats), finecity.js (cameras, fines, the licence),
+                            axs.js (AXS kiosks), dragrace.js
                             (Ah Beng at night red lights), side jobs goviral.js / getaway.js, citytalk.js (the radio
                             and texts mention what you did), checkpoints.js (start at any mission / phase)
 tools/vo/                   offline voice-over pipeline (Edge neural TTS -> public/vo), coverage check
