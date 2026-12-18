@@ -93,11 +93,12 @@ function buildCrowdGeometry(lod = 'high') {
     const rx = i >= 7 ? (i === 7 ? t.rx + 0.065 : 0) : t.rx + 0.012 + 0.06 * k;
     return { c: [0, y, t.zc + 0.005], rx, rz: i >= 7 ? (i === 7 ? t.rz + 0.07 : 0) : t.rz + 0.012 + 0.065 * k };
   }), 12, () => D(J.hips, P.bottom, { piece: PIECE.skirt }));
-  // backpack + straps
+  // backpack + straps (the back is at z ~0.125)
+  const strap = s => [[s * 0.1, 1.36, 0.13], [s * 0.11, 1.45, 0.07], [s * 0.105, 1.47, -0.02], [s * 0.1, 1.42, -0.11], [s * 0.1, 1.28, -0.13], [s * 0.11, 1.12, -0.12]];
   {
     const bz = 0.125 + 0.075;
     b.sphere([0, 1.21, bz], d => 1 / Math.pow(Math.abs(d[0] / 0.145) ** 4 + Math.abs(d[1] / 0.2) ** 4 + Math.abs(d[2] / 0.075) ** 4, 0.25), 6, 10, () => D(J.torso, P.acc, { piece: PIECE.backpack }));
-    for (const s of [-1, 1]) b.pathTube([[s * 0.1, 1.36, 0.13], [s * 0.11, 1.45, 0.07], [s * 0.105, 1.47, -0.02], [s * 0.1, 1.42, -0.11], [s * 0.1, 1.28, -0.13], [s * 0.11, 1.12, -0.12]], 0.012, 4, false, () => D(J.torso, P.acc, { piece: PIECE.backpack }));
+    for (const s of [-1, 1]) b.pathTube(strap(s), 0.012, 4, false, () => D(J.torso, P.acc, { piece: PIECE.backpack }));
   }
   // bag in the left hand
   {
@@ -150,8 +151,9 @@ function buildCrowdGeometry(lod = 'high') {
     T(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 5).rotateZ(Math.PI / 2), P.dark, 0, 0.91, -0.09);
     for (const s of [-1, 1]) T(new THREE.CylinderGeometry(0.075, 0.075, 0.035, seg).rotateZ(Math.PI / 2), P.dark, s * 0.17, 0, 0, new THREE.Matrix4().makeTranslation(...axle));
   }
-  // insulated food-delivery box on the back
-  b.geometry(new THREE.BoxGeometry(0.4, 0.38, 0.34), new THREE.Matrix4().makeTranslation(0, 1.2, 0.33), () => D(J.torso, P.acc, { piece: PIECE.box }));
+  // insulated food-delivery box worn on the back, on straps (it hung 3 cm off the back, a card floating beside the rider)
+  b.geometry(new THREE.BoxGeometry(0.4, 0.38, 0.32), new THREE.Matrix4().makeTranslation(0, 1.2, 0.125 + 0.16), () => D(J.torso, P.acc, { piece: PIECE.box }));
+  for (const s of [-1, 1]) b.pathTube(strap(s), 0.012, 4, false, () => D(J.torso, P.dark, { piece: PIECE.box }));
   // glasses
   for (const s of [-1, 1]) {
     const e = headPoint(EYE_DIR(s));

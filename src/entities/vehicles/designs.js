@@ -568,9 +568,10 @@ DESIGNS.lorry = () => ({
     pb.add(box(1.9, 0.12, 0.08), 'black', { matrix: M4.t(0, 0.62, z1 + 0.05) });
     for (const s of [1, -1]) { pb.add(box(0.2, 0.09, 0.03), 'tail', { matrix: M4.t(s * 0.8, 0.62, z1 + 0.1) }); pb.add(box(0.08, 0.09, 0.03), s > 0 ? 'indR' : 'indL', { matrix: M4.t(s * 0.62, 0.62, z1 + 0.1) }); }
     const pl = plane(0.52, 0.12); pb.add(pl, 'decal', { matrix: M4.trs(0, 0.82, z1 + 0.025), uvRect: atlas.rect('misc2') });
-    // mudguards over rear wheels
+    // mudguards over the rear wheels: the upper half-circle (after the turn onto the axle, the half with x >= 0 is up;
+    // the other half hung behind the wheel down to the road like a second, black tyre)
     for (const s of [1, -1]) {
-      const mg = new THREE.CylinderGeometry(0.46, 0.46, 0.34, hi ? 16 : 8, 1, true, -Math.PI / 2, Math.PI); mg.deleteAttribute('uv'); mg.rotateZ(Math.PI / 2);
+      const mg = new THREE.CylinderGeometry(0.46, 0.46, 0.34, hi ? 16 : 8, 1, true, 0, Math.PI); mg.deleteAttribute('uv'); mg.rotateZ(Math.PI / 2);
       pb.add(mg, 'black', { matrix: M4.t(s * 0.82, 0.38, 1.68) });
     }
     // fuel tank + toolbox

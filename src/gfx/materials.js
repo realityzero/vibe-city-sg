@@ -5,6 +5,7 @@ import { NOISE, AA } from './shaderlib.js';
 import { makeSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL } from './signAtlas.js';
 import { makeInteriorAtlas, INTERIOR } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
+import { RECEIVER_SHADOW_VERTEX } from './shadowfilter.js';
 
 export const LIT = { office: { value: 0.0 }, resi: { value: 0.0 } };
 // planar reflection of the bay, reused (approximately) for wet roads — set by Water
@@ -36,12 +37,14 @@ const HF_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectiona
 const HF_APPLY = /* glsl */`
   { float sk = mix(0.42, 1.0, hfSky); irradiance *= sk; iblIrradiance *= sk; radiance *= mix(0.7, 1.0, hfSky); }
 `;
-function patch(mat, { uniforms = {}, vertexHead = '', vertexBody = '', fragHead = '', fragAfterMetal = '', fragAfterNormal = '', fragAfterIbl = '', fragAfterEmissive = '', key, specMul = 1, hf = true }) {
+// receiver: a surface that casts no sun shadow takes it without the normal offset (shadowfilter.js)
+function patch(mat, { uniforms = {}, vertexHead = '', vertexBody = '', fragHead = '', fragAfterMetal = '', fragAfterNormal = '', fragAfterIbl = '', fragAfterEmissive = '', key, specMul = 1, hf = true, receiver = false }) {
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, { uIblDiffuse: U.iblDiffuse, uIblSpec: U.iblSpec, uIblSpecMat: { value: specMul } });
     if (hf) Object.assign(shader.uniforms, { uHF: HF.tex, uHFRect: HF.rect, uHFOn: HF.on, uHFShadowC: HF.shadowCenter, uHFShadowR: HF.shadowR, uHFSun: U.sunDir });
     const head = 'uniform float uIblDiffuse; uniform float uIblSpec; uniform float uIblSpecMat;\n' + (hf ? HF_GLSL + 'uniform vec3 uHFSun;\n' : '') + fragHead;
     shader.vertexShader = vertexHead + '\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
+    if (receiver) shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', RECEIVER_SHADOW_VERTEX);
     shader.fragmentShader = head + '\n' + shader.fragmentShader
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + fragAfterMetal)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (hf ? HF_EVAL : '') + fragAfterNormal)
@@ -1226,7 +1229,7 @@ void pavers(vec2 p, float style, out vec3 col, out float joint, out float pid) {
 export function createRoadMaterial() {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
   return patch(mat, {
-    key: 'road-v10',
+    key: 'road-v10', receiver: true,
     uniforms: { ...COMMON_U(), ...STREET_U(), uRefl: REFL.tex, uReflMat: REFL.mat, uReflOn: REFL.on, uReflRoad: REFL.road },
     vertexHead: COMMON_VHEAD + `attribute vec4 aRoad; attribute vec4 aLanes; attribute vec4 aJunc; varying vec4 vRoad; varying vec4 vLanes; varying vec4 vJunc; uniform mat4 uReflMat; uniform float uReflRoad; varying vec4 vRC;`,
     // street-plane capture (no water on screen): project the actual road point; water-level capture: the old trick
@@ -1293,15 +1296,17 @@ export function createRoadMaterial() {
         float far2 = 1.0 - smoothstep(70.0, 160.0, camD);
         float bd = abs(fract(laneF + 0.5) - 0.5) * 3.3;
         float jw = bd - 0.16 - (vnoise(vec2(along * 0.18, laneI)) - 0.5) * 0.1;
-        float seal = (1.0 - smoothstep(0.018, 0.03 + fwidth(jw), abs(jw))) * step(0.58, vnoise(vec2(along * 0.035, laneI + 7.0))) * smoothstep(0.25, 0.6, age);
+        float seal = aaLine(jw, 0.024) * step(0.58, vnoise(vec2(along * 0.035, laneI + 7.0))) * smoothstep(0.25, 0.6, age);
         float tcell = floor(along / 9.0), htc = hash12(vec2(tcell, w + laneI * 0.1));
         float ta = along - tcell * 9.0 - 4.5 - (vnoise(vec2(s * 0.9, tcell)) - 0.5) * 0.7;
-        float trans = (1.0 - smoothstep(0.012, 0.022 + fwidth(ta), abs(ta))) * step(0.8, htc) * step(abs(s + (fract(htc * 7.3) - 0.5) * hw), hw * 0.45) * smoothstep(0.35, 0.7, age);
+        float trans = aaLine(ta, 0.017) * step(0.8, htc) * step(abs(s + (fract(htc * 7.3) - 0.5) * hw), hw * 0.45) * smoothstep(0.35, 0.7, age);
         float hc = abs(vnoise(wp * 1.6) - 0.5);
         float hair = (1.0 - smoothstep(0.0, fwidth(hc) * 1.3, hc)) * (1.0 - smoothstep(0.5, 1.4, edge)) * smoothstep(0.5, 0.8, vnoise(wp * 0.12 + 3.0)) * smoothstep(0.3, 0.7, age);
+        // (bitumen a shade under the darkest asphalt and barely glossier: a black, glossy line took the sky's blue at a
+        // glance down the road — a blue squiggle painted on the expressway)
         float sealed = max(seal, trans) * far2;
-        albedo = mix(albedo, vec3(0.018, 0.018, 0.02), sealed * 0.85);
-        rgh -= sealed * 0.45; bh += sealed * 0.0015;
+        albedo = mix(albedo, vec3(0.028, 0.028, 0.03), sealed * 0.85);
+        rgh -= sealed * 0.08; bh += sealed * 0.0015;
         albedo *= 1.0 - 0.45 * hair * far2;
         // lane-wide reinstatement patches: fresh black asphalt, or an older patch a shade off the road round it (its
         // grain kept), cut a little out of true and edged with a glossy band of tar sealant
@@ -1315,7 +1320,7 @@ export function createRoadMaterial() {
           float seam = inP * (1.0 - aaBand(pa, a0 + 0.06, a1 - 0.06) * aaBand(pl, l0 + 0.018, l1 - 0.018));
           vec3 pcol = fract(hp * 3.3) > 0.45 ? vec3(0.03, 0.03, 0.033) * (0.9 + 0.2 * n2) : albedo * vec3(0.84, 0.85, 0.88);
           albedo = mix(albedo, pcol, inP * 0.92);
-          albedo = mix(albedo, vec3(0.012), seam * 0.75); rgh -= seam * 0.3;
+          albedo = mix(albedo, vec3(0.022), seam * 0.75); rgh -= seam * 0.1;
           bh += inP * 0.003;
         }
         // long utility-trench reinstatement
@@ -1553,7 +1558,7 @@ export function createGroundMaterial(maskTex, meta, { shore = true } = {}) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0 });
   const sizeW = meta.w * meta.res, sizeH = meta.h * meta.res;
   return patch(mat, {
-    key: shore ? 'ground-v8-shore' : 'ground-v8',
+    key: shore ? 'ground-v8-shore' : 'ground-v8', receiver: true,
     uniforms: { ...COMMON_U(), ...STREET_U(), uMask: { value: maskTex }, uMaskOrigin: { value: new THREE.Vector2(meta.xmin, meta.zmin) }, uMaskSize: { value: new THREE.Vector2(sizeW, sizeH) }, uGrass: { value: _grassTex || (_grassTex = grassDetail()) } },
     vertexHead: COMMON_VHEAD, vertexBody: COMMON_VBODY,
     fragHead: COMMON_HEAD + STREET_GLSL + `uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize; uniform sampler2D uGrass;
@@ -1595,8 +1600,9 @@ float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w)
       // pavings, 3 the water's edge; edgeD metres from the edge; edgeW the pixel's half-width across it). Read
       // everywhere, not only where the filtered mask varies across the pixel quad: the GPU's filter weights come in
       // steps, so such a test comes and goes in rings near every class border (a dot lattice over sidewalks and plazas)
+      // (no pitch turf from the filtered mask: its mips put pitch-coloured squares round every lawn edge; pitches
+      // come from the crisp classes up close, and far off a lawn and a pitch are both mown turf)
       vec3 cv = vec3(smoothstep(0.36, 0.42, g + edgeN), 0.0, b > 0.4 && g < 0.55 ? smoothstep(0.44, 0.5, b + edgeN) : 0.0);
-      cv.y = cv.x * (1.0 - smoothstep(0.42, 0.62, g + edgeN));
       float bc = b, edgeK = 0.0, edgeD = 9.0, edgeW = 0.01;
       bool wet = !outside && m.r < 0.627;
       if (!outside) {
@@ -1663,15 +1669,21 @@ float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w)
           bh += (gt.g - 0.5) * 0.008 * gnear;
         }
         grass = mix(grass, grass * vec3(0.8, 1.15, 0.7), smoothstep(0.7, 0.8, vnoise(wp * 0.9 + 5.0)) * 0.5);
-        vec3 pitch = mix(vec3(0.08, 0.2, 0.04), vec3(0.11, 0.26, 0.05), step(0.5, fract(wp.x * 0.1)));
+        // mowing stripes, 5 m bands (box-filtered: an even average once they're sub-pixel), a few percent either way:
+        // always on a pitch (its turf a shade greener than the lawn round it, not a block of brighter tiles), on a lawn
+        // where a slow noise says it was mown that way
+        float stripe = aaPulse(wp.x * 0.1, 0.5);
+        vec3 pitch = grass * vec3(1.02, 1.12, 0.98) * (0.94 + 0.12 * stripe);
         vec3 dirt = mix(vec3(0.17, 0.12, 0.08), vec3(0.12, 0.13, 0.06), n1);
         col = mix(dirt, grass, smoothstep(0.3, 0.6, n1 + 0.25));
         // (woods darker than lawn and a pitch's brighter turf fade across the filtered mask: switching per 2 m texel drew
         // squares wherever a stray pitch or woods texel sits in a lawn)
         vec3 lawn = grass * mix(0.75, 1.0, smoothstep(0.74, 0.97, g + edgeN * 1.5));
+        lawn *= 1.0 + (stripe - 0.5) * 0.1 * smoothstep(0.56, 0.7, vnoise(wp * 0.011 + 17.0));
         col = mix(col, mix(lawn, pitch, cv.y / max(gv, 1e-3)), gv);
         // a verge along a kerb: a dark contact line, then patches of trodden earth for a hand's width
-        if (edgeK < -0.5) col = mix(mix(col, vec3(0.1, 0.075, 0.05) * (0.8 + 0.4 * n1), bandF(edgeD, 0.0, 0.25, edgeW) * smoothstep(0.35, 0.75, vnoise(wp * 2.7)) * 0.5), vec3(0.02, 0.016, 0.012), bandF(edgeD, 0.0, 0.035, edgeW));
+        // (the patches fade out by 40 m: their 2.7/m noise frays the edge into a saw-tooth once it's sub-pixel)
+        if (edgeK < -0.5) col = mix(mix(col, vec3(0.1, 0.075, 0.05) * (0.8 + 0.4 * n1), bandF(edgeD, 0.0, 0.25, edgeW) * smoothstep(0.35, 0.75, vnoise(wp * 2.7)) * 0.5 * (1.0 - smoothstep(25.0, 40.0, camD))), vec3(0.02, 0.016, 0.012), bandF(edgeD, 0.0, 0.035, edgeW));
       }
       // paving channel
       if (pavW > 0.0) {

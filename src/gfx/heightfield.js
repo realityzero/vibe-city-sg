@@ -29,16 +29,20 @@ uniform sampler2D uHF; uniform vec4 uHFRect; uniform float uHFOn; uniform vec3 u
 float hfH(vec2 xz) { return texture2D(uHF, (xz - uHFRect.xy) * uHFRect.zw).r; }
 // sun visibility from the height field (1 lit, 0 shadowed), soft with distance along the ray
 float hfSunVis(vec3 p, vec3 n, vec3 L) {
-  if (L.y < 0.02) return 1.0;
-  vec3 o = p + n * 0.6;
-  float vis = 1.0, t = 4.0;
+  if (L.y < 0.02 || dot(n, L) <= 0.0) return 1.0; // (a surface facing away from the sun takes no sun to shadow)
+  // a wall starts its ray clear of its own building: the texels a bilinear tap blends reach 2.5 m either way, and the
+  // raster's staircase along a wall that isn't axis-aligned came back as saw-teeth of self-shadow on the facade; the
+  // penumbra is wider there too (neighbours' staircased roof edges)
+  float vert = 1.0 - smoothstep(0.5, 0.9, abs(n.y));
+  vec3 o = p + n * mix(0.6, 3.6, vert);
+  float vis = 1.0, t = 4.0, soft = 0.6 + 1.4 * vert;
   // 13 steps growing 1.45x reach ~0.9 km along the ray: long low-sun shadows of the CBD towers; stop once the ray
   // is above everything in the city
   for (int i = 0; i < 13; i++) {
     vec3 q = o + L * t;
     if (q.y > 320.0) break;
     float h = hfH(q.xz);
-    vis = min(vis, clamp((q.y - h) / (0.6 + t * 0.03), 0.0, 1.0));
+    vis = min(vis, clamp((q.y - h) / (soft + t * 0.03), 0.0, 1.0));
     if (vis < 0.02) break; // fully in shadow already
     t *= 1.45;
   }

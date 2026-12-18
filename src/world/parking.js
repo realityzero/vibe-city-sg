@@ -4,6 +4,7 @@
 // when you come back); the nearest occupied ones are Traffic cars in state 'parked' — drawn by the traffic renderer, no
 // AI, solid near the player, and a hard knock (Traffic.wreck) or a thief (Traffic.take) makes them real vehicles.
 import { VEHICLE_SPECS, pickTrafficType } from '../entities/vehicles/index.js';
+import { roadSurface } from './roadnet.js';
 
 const CELL = 120;
 const key = (gx, gz) => gx * 100003 + gz;
@@ -41,12 +42,12 @@ export class Parking {
     const g = this.game, city = g.city, net = g.roadnet;
     const parkingAt = (x, z) => { const b = city.maskAt(x, z, 2); return b >= 195 && b <= 205; };
     const free = (x, z, r) => !city.isWater(x, z) && !g.safe.insideBuilding(x, z, r) && !((net.nearestLane(x, z, 8)?.dist ?? 99) < 6);
-    const add = (x, z, yaw, k) => {
+    const add = (x, z, yaw, k, y = 0) => {
       if (Math.floor(x / CELL) !== gx || Math.floor(z / CELL) !== gz) return; // each spot belongs to one cell
       let type = pickTrafficType(() => hash(x, z, k + 1));
       if (type === 'bus' || type === 'lorry') type = 'van';
       const cols = VEHICLE_SPECS[type].colours;
-      out.push({ x, z, yaw, type, color: cols[Math.floor(hash(x, z, k + 2) * cols.length)], car: null, gone: false });
+      out.push({ x, y, z, yaw, type, color: cols[Math.floor(hash(x, z, k + 2) * cols.length)], car: null, gone: false });
     };
     for (const r of this.roads.get(c) || []) {
       const P = r.p, hw = r.w / 2;
@@ -69,7 +70,7 @@ export class Parking {
             for (let t = 4; t < L - 4; t += 6.6) {
               const x = ax + ux * t + nx * (hw - 1.05), z = az + uz * t + nz * (hw - 1.05);
               if (s0 + t < 12 || s0 + t > total - 12 || hash(x, z) > 0.55 || !free(x, z, 0.8)) continue;
-              add(x, z, Math.atan2(-ux, -uz), 1);
+              add(x, z, Math.atan2(-ux, -uz), 1, roadSurface(r.c)); // (on the road; bays are on the ground's paving)
             }
           }
         }
