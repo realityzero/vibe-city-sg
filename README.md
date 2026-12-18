@@ -26,6 +26,10 @@ Useful URL flags: `?q=low|medium|high|ultra` · `?skipTitle&newgame` · `?missio
 
 Regenerate the map from OpenStreetMap: `node tools/fetch-osm.mjs && node tools/build-city.mjs`.
 
+Deploy: a static Vite site that fits Vercel's free Hobby tier. Import the repo (framework Vite, build `npm run build`,
+output `dist`) or run `vercel` from the repo root; `.vercelignore` keeps the CLI upload to what the build needs.
+`node tools/deploy-size.mjs` prints the upload size and fails past 90% of the Hobby caps (100 MB, 15,000 files).
+
 ## The city
 
 - ~6 km × 4.2 km of central Singapore built from live OSM data: 8,500 real buildings with real heights and
