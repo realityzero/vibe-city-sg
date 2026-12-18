@@ -29,6 +29,7 @@ import { Pedestrians } from './entities/pedestrians.js';
 import { Wanted } from './entities/wanted.js';
 import { UI, districtAt } from './ui/index.js';
 import { Missions } from './missions/manager.js';
+import { findCheckpoint, checkpointMenu, enterCheckpoint } from './missions/checkpoints.js';
 import { Extras } from './missions/extras.js';
 import { Spawns } from './world/spawns.js';
 import { Boats } from './world/boats.js';
@@ -61,6 +62,20 @@ const params = new URLSearchParams(location.search);
 const HOSPITAL = new THREE.Vector3(-1585, 0, 818);      // Singapore General Hospital, Outram
 const POLICE_HQ = new THREE.Vector3(-1088, 0, 860);     // Bukit Merah East NPC / Cantonment
 export const SAFEHOUSE = { pos: new THREE.Vector3(-392, 0, 404), facing: Math.PI * 0.5, name: 'Galaxy Pods Capsule Hotel' };
+const JUMP_KEY = 'vc-jump';
+const START_PARAMS = ['checkpoint', 'mission', 'freeroam', 'skipTitle', 'autostart', 'newgame'];
+
+/** The checkpoint this page load starts at, if any: one picked in the pause menu (it reloads into a fresh session to
+ * get there), else ?checkpoint= / ?mission= / ?freeroam= (automation). keep: may it save over the saved game. */
+function takeJump() {
+  let pick = null;
+  try { pick = JSON.parse(sessionStorage.getItem(JUMP_KEY) || 'null'); sessionStorage.removeItem(JUMP_KEY); } catch { }
+  const ref = pick?.ref ?? params.get('checkpoint') ?? params.get('mission') ?? (params.has('freeroam') ? `freeroam:${params.get('freeroam')}` : null);
+  if (ref == null) return null;
+  const cp = findCheckpoint(ref);
+  if (!cp) { console.warn('unknown checkpoint', ref); return null; }
+  return { cp, keep: !!pick?.keep };
+}
 
 export class Game {
   constructor() {
@@ -140,15 +155,18 @@ export class Game {
   async boot() {
     // world loads behind the title screen
     this.loadPromise = this.loadWorld().catch(e => { console.error(e); this.ui.showLoading(1, 'Error: ' + e.message); throw e; });
-    if (params.has('skipTitle') || params.has('autostart')) return this.start(params.has('newgame') ? 'new' : 'auto');
+    this.jump = takeJump();
+    if (params.has('skipTitle') || params.has('autostart')) return this.start(this.jump ? 'checkpoint' : params.has('newgame') ? 'new' : 'auto');
     this.state = 'title';
     this.loop();
     await this.pressStart();
+    if (this.jump) return this.start('checkpoint');
     const save = loadSave();
     this.ui.showTitle({
       onStart: () => this.start('new'),
       onContinue: save ? () => this.start('continue') : undefined,
       onSettings: () => { },
+      missions: { menu: checkpointMenu(), onPick: (ref, keep) => { this.jump = { cp: findCheckpoint(ref), keep }; this.start('checkpoint'); } },
     });
   }
 
@@ -225,9 +243,20 @@ export class Game {
     if (!this._backGuard) { this._backGuard = true; try { history.pushState({ vc: 1 }, ''); addEventListener('popstate', () => { if (this.state !== 'play') return; history.pushState({ vc: 1 }, ''); if (!this.paused && !this.ui.map.isOpen) this.togglePause(); }); } catch { } }
     this.events.emit('gameStart', { mode, save });
     if (!this._loopStarted) this.loop();
-    if (params.get('mission') != null) this.missions.startById(params.get('mission'));
-    else if (params.has('freeroam')) { for (const m of this.missions.list.slice(0, +params.get('freeroam') || 0)) this.missions.done.push(m.id); this.missions.refreshGiver(); }
+    if (mode === 'checkpoint') this.startCheckpoint(this.jump);
     else this.missions.onGameStart(mode, save);
+  }
+
+  /** A checkpoint run plays in a sandbox: it leaves the saved game alone unless the player chose to save over it. */
+  startCheckpoint({ cp, keep }) {
+    this.sandbox = !keep;
+    enterCheckpoint(this, cp);
+    this.ui.toast(`Checkpoint: <b>${cp.title}</b> · ${cp.label}${keep ? '' : '. Your saved game is untouched.'}`);
+  }
+  /** from the pause menu: reload into a fresh session that starts at the checkpoint (no half-reset world) */
+  jumpTo(ref, keep) {
+    try { sessionStorage.setItem(JUMP_KEY, JSON.stringify({ ref, keep })); } catch { }
+    location.reload();
   }
 
   initAudio() {
@@ -306,7 +335,7 @@ export class Game {
     this.landmarks = landmarks;
     await this.mark('landmarks');
     const clearings = (landmarks?.clearings || []).map(({ x, z, r }) => ({ x, z, r })); // (no street furniture on a landmark's plaza)
-    const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], facades: landmarks?.facades, placed: landmarks?.furniture, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
+    const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], crowned: landmarks?.crowned || [], facades: landmarks?.facades, placed: landmarks?.furniture, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
     console.log('city', JSON.stringify(stats));
     await this.mark('city built (worker gone)');
     await physP;
@@ -648,7 +677,8 @@ export class Game {
     this.audio?.update?.(0, { paused: true, inVehicle: !!this.player.vehicle, listenerPos: this.camera.position, listenerFwd: new THREE.Vector3(0, 0, -1) });
     this.ui.pause.open({
       onResume: () => this.resume(),
-      onQuit: () => location.reload(),
+      onQuit: () => { const u = new URL(location.href); for (const k of START_PARAMS) u.searchParams.delete(k); location.replace(u); },
+      missions: { menu: checkpointMenu(), onPick: (ref, keep) => this.jumpTo(ref, keep), sandbox: this.sandbox },
       settings: this.settings,
       stats: this.statsList(),
       map: { x: this.player.position.x, z: this.player.position.z, blips: this.allBlips() },
@@ -706,6 +736,7 @@ export class Game {
   }
 
   save() {
+    if (this.sandbox) return;
     this.progress.state = this.missions.state;
     writeSave({ v: 1, money: this.money, progress: this.progress, time: this.sky.time, pos: [this.player.position.x, this.player.position.z] });
   }

@@ -391,6 +391,22 @@
 .vc-controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u)*48), 1fr)); gap: calc(var(--u)*.6) calc(var(--u)*4); }
 .vc-controls .c { display: flex; justify-content: space-between; align-items: center; padding: calc(var(--u)*.7) 0; border-bottom: 1px solid rgba(255,255,255,.06); }
 .vc-controls .sec { grid-column: 1 / -1; font: italic 800 calc(var(--u)*2)/1 var(--f-hud); letter-spacing: .3em; color: var(--pink-hi); text-transform: uppercase; margin-top: calc(var(--u)*1.6); }
+/* mission select (title panel + pause pane): a row per mission, its checkpoints as tap-sized chips */
+.vc-msel { max-width: calc(var(--u)*120); }
+.vc-msel .note { margin: 0 0 calc(var(--u)*1.4); color: rgba(233,226,255,.75); }
+.vc-msel .opt { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u)*3); padding: calc(var(--u)*1) 0 calc(var(--u)*1.6); border-bottom: 1px solid rgba(255,255,255,.1); }
+.vc-msel .opt small { display: block; font-size: .82em; color: rgba(233,226,255,.55); }
+.vc-msel .opt .vc-toggle { flex: none; }
+.vc-msel .grp { font: italic 800 calc(var(--u)*2)/1 var(--f-hud); letter-spacing: .3em; color: var(--pink-hi); text-transform: uppercase; margin: calc(var(--u)*2.4) 0 calc(var(--u)*.6); }
+.vc-msel .row { display: grid; grid-template-columns: calc(var(--u)*4) 1fr auto; align-items: center; gap: calc(var(--u)*1.4); padding: calc(var(--u)*.6) 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.vc-msel .row .n { font: italic 800 calc(var(--u)*2.6)/1 var(--f-hud); color: var(--cyan-hi); }
+.vc-msel .row .t { font-weight: 700; color: #fff; }
+.vc-msel .pts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--u)*1); }
+.vc-msel .pt { all: unset; cursor: pointer; display: inline-flex; align-items: center; min-height: max(calc(var(--u)*5), 34px); padding: 0 calc(var(--u)*2); border-radius: 99em; box-sizing: border-box;
+  font: italic 800 max(calc(var(--u)*2.1), 12px)/1 var(--f-hud); letter-spacing: .08em; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22);
+  -webkit-tap-highlight-color: transparent; transition: background .12s, box-shadow .12s; }
+.vc-msel .pt:hover, .vc-msel .pt:focus-visible { outline: none; background: linear-gradient(135deg, var(--pink), var(--purple)); border-color: transparent; box-shadow: 0 0 calc(var(--u)*2) rgba(255,63,164,.5); }
+.vc-msel .vc-toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .vc-log b { color: var(--pink-hi); }
 .vc-log em { color: var(--money); font-style: normal; }
 .vc-log i { color: var(--cyan); font-style: normal; }

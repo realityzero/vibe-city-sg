@@ -1,5 +1,5 @@
 [{"waitFor":"window.__game?.worldReady","timeout":60000},
-{"eval":"__game.debugCar('sedan'); 1"},
+{"eval":"if (!__game.player.vehicle) __game.debugCar('sedan'); __game.player.vehicle.type"},
 {"spam":"Enter","until":"__game.vehicles.some(v=>v.type==='luxury')","timeout":60000},
 {"wait":3000},{"shot":"chase_start"},
 {"eval":"const g=__game; window.sc=g.vehicles.find(v=>v.type==='luxury'); JSON.stringify({d: sc.position.distanceTo(g.player.position)|0, sp: sc.speed|0})"},

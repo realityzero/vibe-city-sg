@@ -172,15 +172,21 @@ async function meetKen(c, meet) {
   return { reward: 5000 };
 }
 
+// Each mission lists its checkpoints in play order (missions/checkpoints.js starts the game at any of them):
+//   id, label; time: hour of day to start at; at: where the player stands; ride: the vehicle they sit in ({ type, color }).
+// A run resumed at a checkpoint skips the phases before it (Ctx.plays). outcome: the story state a typical pass leaves
+// behind, which seeds the checkpoints of the missions after it (alongside the rewards).
 export const STORY = [
   // ------------------------------------------------------------------ 1
   {
     id: 'lion_city', title: 'The Lion City', subtitle: 'Mission 1', autoStart: true, reward: 5000, noTitle: true,
     retry: { pos: LOC.capsule, hint: 'Retry: head back to the <b>capsule hotel</b> in Chinatown.' },
+    checkpoints: [{ id: 'start', label: 'Cold open' }, { id: 'ken', label: 'Meet Ken', time: 19.05, at: LOC.laupasat }],
     async run(c, S) {
       const g = c.game;
       g.missions.weatherLocked = true; g.missions.weatherTarget = 0;
       const meet = stage(g, LOC.laupasat).pos;
+      if (!c.plays('start')) return meetKen(c, meet);
       // the first time: a cold open — dusk on the bay, and Tommy already at the wheel (a retry starts at the capsule)
       if (!g.missions.failedOnce?.has('lion_city')) return lionCityDrive(c, meet);
       c.setTime(18.1);
@@ -220,14 +226,16 @@ export const STORY = [
   {
     id: 'vibe_coding', title: 'Vibe Coding', subtitle: 'Mission 2', reward: 1000,
     giver: { pos: LOC.wehustle, hint: 'A pink marker on your radar starts the next mission: <b>WeHustle</b> on Duxton Road.' },
+    checkpoints: [{ id: 'start', label: 'WeHustle', time: 10 }, { id: 'code', label: 'Vibe-code', time: 10.1 }],
+    outcome: { idea: 'chopechain', ideaName: 'ChopeChain', quality: 70, techDebt: 30, valuation: 1850000 },
     async run(c, S) {
       const g = c.game;
       const st2 = stage(g, g.player.position);
       const T = st2.pos.clone();
       const jasPos = st2.beside(1.6);
       const jas = c.npc('office_f', jasPos, 0, 'talk');
-      await c.cutscene(async () => {
-        jas.face(T); c.teleport(T, Math.atan2(-(jasPos.x - T.x), -(jasPos.z - T.z)));
+      jas.face(T); c.teleport(T, Math.atan2(-(jasPos.x - T.x), -(jasPos.z - T.z)));
+      if (c.plays('start')) await c.cutscene(async () => {
         await shot(c, two(T, jasPos, 4), { snap: true, fov: 40 });
         await c.say([
           { speaker: 'Jasmine', text: 'Welcome to <b>WeHustle</b>! Hot desk is S$900 a month, kombucha is free, sleeping here is not allowed but everyone does.' },
@@ -252,6 +260,8 @@ export const STORY = [
   {
     id: 'chope', title: 'Chope!', subtitle: 'Mission 3', reward: 3000,
     giver: { pos: LOC.clarke, hint: 'Meet <b>Lance Vance</b> at <b>Clarke Quay</b>.' },
+    checkpoints: [{ id: 'start', label: 'Clarke Quay', time: 11.75 }, { id: 'rush', label: 'Lunch rush', time: 11.85 }],
+    outcome: { users: 2400 },
     async run(c, S) {
       const g = c.game;
       const st3 = stage(g, g.player.position);
@@ -260,7 +270,8 @@ export const STORY = [
       const lance = c.npc('lance', lancePos, 0, 'talk');
       const car = laneSpot(g, T.clone().addScaledVector(along, 10));
       const stinger = c.vehicle('stinger', car.pos, car.yaw, { keep: true, color: 0xc8141c });
-      await c.cutscene(async () => {
+      if (!c.plays('start')) c.drive(stinger);
+      else await c.cutscene(async () => {
         lance.face(T); c.teleport(T, Math.atan2(-(lancePos.x - T.x), -(lancePos.z - T.z)));
         await shot(c, two(T, lancePos, 4.5), { snap: true, fov: 40 });
         await c.say([
@@ -310,14 +321,19 @@ export const STORY = [
   {
     id: 'poached', title: 'Poached', subtitle: 'Mission 4', reward: 4000, autoStart: true, noTitle: false,
     retry: { pos: LOC.wehustle, hint: 'Retry: Lance is waiting at <b>WeHustle</b>.' },
+    // (it follows the lunch rush on its own: Tommy is still in Lance's Stinger by the last hawker centre)
+    checkpoints: [{ id: 'start', label: 'Lance calls', time: 12.9, at: LOC.amoy, ride: { type: 'stinger', color: 0xc8141c } },
+      { id: 'chase', label: 'The chase', time: 13, at: LOC.amoy, ride: { type: 'stinger', color: 0xc8141c } }],
     async run(c, S) {
       const g = c.game;
-      await c.wait(6);
-      await c.phone('Lance Vance', [
-        { speaker: 'Lance', text: 'TOMMY! Some scout from <b>Why Combinator</b> just walked off with my laptop! All our growth scripts are on it!' },
-        { speaker: 'Tommy', text: 'Your passwords are on a sticky note, aren\'t they.' },
-        { speaker: 'Lance', text: 'The sticky note is ON the laptop, Tommy! He\'s in a <b>black Mercedez</b>, heading your way! Get it back!' },
-      ]);
+      if (c.plays('start')) {
+        await c.wait(6);
+        await c.phone('Lance Vance', [
+          { speaker: 'Lance', text: 'TOMMY! Some scout from <b>Why Combinator</b> just walked off with my laptop! All our growth scripts are on it!' },
+          { speaker: 'Tommy', text: 'Your passwords are on a sticky note, aren\'t they.' },
+          { speaker: 'Lance', text: 'The sticky note is ON the laptop, Tommy! He\'s in a <b>black Mercedez</b>, heading your way! Get it back!' },
+        ]);
+      }
       const P = g.player.position;
       // spawn the scout's car ~120 m away on a lane and give it a long route
       let spot = null;
@@ -376,8 +392,10 @@ export const STORY = [
   },
   // ------------------------------------------------------------------ 5
   {
-    id: 'demo_day', title: 'Demo Day', subtitle: 'Mission 5', reward: 0, passTitle: 'Made it!',
+    id: 'demo_day', title: 'Demo Day', subtitle: 'Mission 5', reward: 2000, passTitle: 'Made it!',
     giver: { pos: LOC.wehustle, hint: 'Demo Day is tonight. Start at <b>WeHustle</b>.' },
+    checkpoints: [{ id: 'start', label: 'WeHustle' }, { id: 'drive', label: 'The drive' }],
+    outcome: { lateness: 40 },
     async run(c, S) {
       const g = c.game;
       c.setTime(18.83);
@@ -388,7 +406,8 @@ export const STORY = [
       const lance = c.npc('lance', lancePos, 0, 'phone');
       const carSpot = laneSpot(g, T.clone().addScaledVector(along, 9));
       const ride = c.vehicle('infernus', carSpot.pos, carSpot.yaw, { keep: true, color: 0xf7f7f4 });
-      await c.cutscene(async () => {
+      if (!c.plays('start')) c.drive(ride);
+      else await c.cutscene(async () => {
         lance.face(T); c.teleport(T, Math.atan2(-(lancePos.x - T.x), -(lancePos.z - T.z)));
         await shot(c, two(T, lancePos, 4.2), { snap: true, fov: 40 });
         await c.say([
@@ -414,6 +433,8 @@ export const STORY = [
   {
     id: 'pitch', title: 'The Pitch', subtitle: 'Mission 6', reward: 5000, autoStart: true,
     retry: { pos: LOC.expo, hint: 'Retry: Demo Day is still on at the <b>Sands Expo</b>.' },
+    checkpoints: [{ id: 'start', label: 'Sands Expo', at: LOC.expo }, { id: 'pitch', label: 'The pitch', at: LOC.expo }],
+    outcome: { pitch: { score: 65, hype: 62, credibility: 60, interest: { merlion: 62, sandhill: 70, auntie: 58 } }, valuation: 10800000 },
     async run(c, S) {
       const g = c.game;
       c.setTime(19.0);
@@ -425,7 +446,7 @@ export const STORY = [
       const kenPos = st6.beside(1.7);
       const ken = c.npc('ken', kenPos, 0, 'talk');
       console.log('M6 stage', JSON.stringify({ meet, kenPos, along, road: st6.road }));
-      await c.cutscene(async () => {
+      if (c.plays('start')) await c.cutscene(async () => {
         ken.face(meet); c.teleport(meet, Math.atan2(-(kenPos.x - meet.x), -(kenPos.z - meet.z)));
         c.cam(V(1050, 30, 160), V(1300, 120, 380), { snap: true, fov: 50 });
         await c.wait(2.2);
@@ -464,6 +485,7 @@ export const STORY = [
   {
     id: 'street_circuit', title: 'Street Circuit', subtitle: 'Mission 7', reward: 10000,
     giver: { pos: LOC.pit, hint: 'Kyle is waiting at the <b>F1 Pit Building</b> on Republic Boulevard.' },
+    checkpoints: [{ id: 'start', label: 'The grid' }, { id: 'lap2', label: 'Lap 2' }],
     async run(c, S) {
       const g = c.game;
       c.setTime(21.0);
@@ -490,7 +512,7 @@ export const STORY = [
       const cps = []; let acc = 0;
       for (let i = 1; i < pts.length; i++) { acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc >= 160) { cps.push(gate(pts[i])); acc = 0; } }
       cps.push(gate(pts[pts.length - 1]));
-      const LAPS = 2;
+      const LAPS = 2, lap0 = c.plays('start') ? 0 : 1; // (lap 2: a standing restart on the line, everyone a lap in)
       // grid
       const startDir = V(pts[3][0] - pts[0][0], 0, pts[3][1] - pts[0][1]).normalize();
       const yaw = Math.atan2(-startDir.x, -startDir.z);
@@ -507,14 +529,14 @@ export const STORY = [
         v.locked = true;
         const d = new PathDriver(g, v, pts, { loop: true, speed: r.speed, aggression: 1 });
         if (g.audio?.createEngine) v.engine = g.audio.createEngine({ type: v.spec.engineSound });
-        return { ...r, v, d, lap: 0, last: 0, prog: 0 };
+        return { ...r, v, d, lap: lap0, last: 0, prog: 0 };
       });
       // traffic off the circuit for the race
       g.traffic.enabled = false;
       for (const car of [...g.traffic.cars]) g.traffic.despawn(car);
       c.onCleanup(() => { g.traffic.enabled = true; });
       g.wanted.suppress = 600;
-      await c.cutscene(async () => {
+      if (c.plays('start')) await c.cutscene(async () => {
         c.teleport(mine.position.clone().addScaledVector(side, 3), yaw);
         c.cam(base.clone().addScaledVector(startDir, 18).addScaledVector(side, 6).setY(3), base.clone().setY(1), { snap: true, fov: 45 });
         await c.say([
@@ -534,9 +556,9 @@ export const STORY = [
       g.physics.onStep(step);
       c.onCleanup(() => { const i = g.physics.stepCallbacks.indexOf(step); if (i >= 0) g.physics.stepCallbacks.splice(i, 1); });
       // player checkpoints
-      let cpIdx = 0, lap = 0;
+      let cpIdx = 0, lap = lap0;
       let mk = c.marker(cps[0], { checkpoint: true, radius: 12 });
-      g.ui.counter.show('LAP', 1, LAPS);
+      g.ui.counter.show('LAP', lap + 1, LAPS);
       c.objective('Win the race. Hit every <i>checkpoint</i>.');
       const rivalProgress = r => { const s = r.d.progress; if (s < r.last - total * 0.5) r.lap++; r.last = s; return r.lap * total + s; };
       let playerProg = 0;
@@ -573,8 +595,10 @@ export const STORY = [
   },
   // ------------------------------------------------------------------ 8
   {
-    id: 'term_sheet', title: 'Term Sheet', subtitle: 'Final Mission', reward: 0, passTitle: 'Series A Raised!',
+    id: 'term_sheet', title: 'Term Sheet', subtitle: 'Final Mission', reward: 25000, passTitle: 'Series A Raised!',
     giver: { pos: LOC.mbsLobby, hint: 'Mr. Tan is waiting at the <b>Marina Bay Sands</b> SkyPark. Enter through the hotel lobby.' },
+    checkpoints: [{ id: 'start', label: 'The SkyPark' }, { id: 'deal', label: 'The term sheet' }],
+    outcome: { raised: 8000000, valuation: 48000000 },
     async run(c, S) {
       const g = c.game;
       c.setTime(21.6);
@@ -595,7 +619,8 @@ export const STORY = [
       c.onCleanup(() => fw.dispose());
       const fwStep = () => fw.update(1 / 60);
       const camSide = T.clone().addScaledVector(axis, 1.6).addScaledVector(side, -6.5).setY(deckY + 1.9);
-      await c.cutscene(async () => {
+      if (!c.plays('start')) { c.teleport(top, Math.atan2(-axis.x, -axis.z)); tan.face(top); }
+      else await c.cutscene(async () => {
         // lift ride up the tower
         const lobby = g.player.position.clone();
         await c.pan(V(lobby.x + 30, 10, lobby.z + 40), V(lobby.x + 60, 190, lobby.z + 90), V(1300, 20, 380), V(1300, 200, 380), 5, 50);
