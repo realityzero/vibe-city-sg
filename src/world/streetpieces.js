@@ -34,6 +34,9 @@ export const C = {
   chessBoard: lin(0xd8b27a), chessLine: lin(0x5a3a1a), chessRed: lin(0xb82a22), chessBlack: lin(0x1e1e1e),
   tent: [[0x2f5fa8, 0xf2f2ee], [0xd84a7a, 0xf8f0e0]].map(p => p.map(lin)), cloth: lin(0xf4f2ec), tentChair: [0x1f56b8, 0xc8202a].map(lin),
   grate: lin(0x3a3c3e), shelterRoof: lin(0x5f7a70),
+  // garden beds: fern and shrub greens, heliconia leaves and bracts, bromeliads, palm trunks and fronds
+  fern: [0x4f8f3a, 0x3c7a30, 0x6aa244].map(lin), heliLeaf: [0x2f6e2a, 0x3f8a34].map(lin), bract: [0xd8261e, 0xf07818, 0xf2c21e].map(lin),
+  bromeliad: [0xb8304a, 0x7a2e8a, 0xd85a2a].map(lin), palmTrunk: lin(0x8a7a66), frond: [0x3f7d34, 0x4d8e3a].map(lin), soil: lin(0x3e3226),
 };
 
 // ---------------------------------------------------------------- geometry writer
@@ -103,6 +106,13 @@ export class Kit {
       for (let k = 1; k < 7; k++) if (side > 0) this.g.tri(b, b + k, b + k + 1); else this.g.tri(b, b + k + 1, b + k);
     }
   }
+}
+
+/** an upright leaf (or a bract) at (x, z) facing yaw, from y0 up to h, w wide, its tip leaning out by `lean`; both faces */
+function leaf(K, x, z, yaw, w, h, lean, col, y0 = 0.1) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), tx = x + c * lean, tz = z + s * lean, wx = -s * w, wz = c * w;
+  K.quad(x - wx, y0, z - wz, x + wx, y0, z + wz, tx + wx * 0.7, h, tz + wz * 0.7, tx - wx * 0.7, h, tz - wz * 0.7, col);
+  K.quad(x + wx, y0, z + wz, x - wx, y0, z - wz, tx - wx * 0.7, h, tz - wz * 0.7, tx + wx * 0.7, h, tz + wz * 0.7, col);
 }
 
 // ---------------------------------------------------------------- pieces (local +z is the front; origin on the ground)
@@ -316,6 +326,38 @@ export const PIECE = {
       K.quad(qx, y0 - 0.16, qz, px, y0 - 0.16, pz, px, y0, pz, qx, y0, qz, col); // the valance
     }
   },
+  // a ~3 m patch of a planted garden bed (Gardens by the Bay): dark mulch, rounded mounds of ferns and shrubs, two
+  // heliconia stands (broad paddle leaves, red and orange bracts) and bromeliad rosettes; patches overlap into beds
+  bed(K, h) {
+    const R = k => hash(h * 13.1 + k * 3.7, k * 1.3 + 0.5);
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, b = a + Math.PI / 3; K.tri(0, 0.04, 0, Math.cos(b) * 1.6, 0.04, Math.sin(b) * 1.6, Math.cos(a) * 1.6, 0.04, Math.sin(a) * 1.6, C.soil); }
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2.1 + h * 6, d = 0.35 + 0.55 * R(k), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 0.55 + 0.35 * R(k + 4), t = 0.4 + 0.5 * R(k + 9), col = pick(C.fern, R(k + 2));
+      K.prism(x, z, 0, t * 0.45, r, r * 0.9, 6, col, false);
+      K.prism(x, z, t * 0.45, t, r * 0.9, r * 0.4, 6, col.map(v => v * 1.12));
+    }
+    for (let k = 0; k < 2; k++) {
+      const a = k * Math.PI + h * 4, x = Math.cos(a) * 0.95, z = Math.sin(a) * 0.95, ht = 1.1 + 0.5 * R(k + 20);
+      for (let j = 0; j < 3; j++) leaf(K, x, z, a + j * 2.1, 0.2, ht * (0.85 + 0.12 * j), 0.4, pick(C.heliLeaf, R(k + j)));
+      for (let j = 0; j < 2; j++) leaf(K, x + (j ? 0.07 : -0.07), z, a + j * 1.6, 0.07, ht * 0.75 + j * 0.15, 0.12, pick(C.bract, R(k + 30)), ht * 0.55 + j * 0.15);
+    }
+    for (let k = 0; k < 2; k++) { const a = k * 3.3 + h * 9 + 1, x = Math.cos(a) * 1.25, z = Math.sin(a) * 1.25; K.prism(x, z, 0, 0.3, 0.05, 0.24, 6, pick(C.bromeliad, R(k + 40)), false); }
+  },
+  // a small garden palm (3-5 m): a slim ringed trunk and a crown of arching fronds, tapering to their tips
+  gardenPalm(K, h) {
+    const H = 3.2 + 2 * h, col = pick(C.frond, h * 3);
+    K.prism(0, 0, 0, H, 0.17, 0.12, 6, C.palmTrunk, false);
+    const P = [[0, H, 0.05], [0.7, H + 0.32, 0.24], [1.4, H + 0.08, 0.2], [1.95, H - 0.55, 0.02]]; // [out, up, half width]
+    for (let k = 0; k < 9; k++) {
+      const a = k / 9 * Math.PI * 2 + h, c = Math.cos(a), s = Math.sin(a), droop = 0.85 + 0.3 * hash(h, k);
+      for (let j = 0; j < 3; j++) {
+        const [r0, y0, w0] = P[j], [r1, y1, w1] = P[j + 1], Y0 = H + (y0 - H) * droop, Y1 = H + (y1 - H) * droop;
+        const ax = c * r0, az = s * r0, bx = c * r1, bz = s * r1, px = -s, pz = c;
+        K.quad(ax - px * w0, Y0, az - pz * w0, bx - px * w1, Y1, bz - pz * w1, bx + px * w1, Y1, bz + pz * w1, ax + px * w0, Y0, az + pz * w0, col);
+        K.quad(ax + px * w0, Y0, az + pz * w0, bx + px * w1, Y1, bz + pz * w1, bx - px * w1, Y1, bz - pz * w1, ax - px * w0, Y0, az - pz * w0, col.map(v => v * 0.8));
+      }
+    }
+  },
   // 7 x 4 m: pull-up bars, parallel bars, a sit-up bench and a waist-twister
   fitness(K, h) {
     const post = pick([C.play[2], C.play[1], C.play[3]], h);
@@ -332,7 +374,7 @@ export const PIECE = {
 
 // colour variants per kind (h = (v + 0.5) / n); the order is the kind's index in the placement records
 export const VARIANTS = { kopitiam: 10, umbrella: 4, planter: 6, bench: 1, bikes: 3, cart: 3, pot: 6, stoneTable: 2, condenser: 1, playground: 4, fitness: 3, goods: 6,
-  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 6, fan: 3, trays: 2 };
+  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 6, fan: 3, trays: 2, bed: 6, gardenPalm: 3 };
 export const KINDS = Object.keys(VARIANTS);
 
 // who sits where (world/scenes.js seats people there): per kind, [x, z] of each seat in the piece's frame (they face

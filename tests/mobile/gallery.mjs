@@ -13,12 +13,15 @@ fs.mkdirSync(OUT, { recursive: true });
 export const VIEWS = [
   ['merlion', 17.2, [652, 7, 62], [611, 7, 22]],
   ['merlion-wide', 17.2, [720, 22, 120], [600, 6, 10]],
+  // the statue itself, three-quarter from the bay side: mane, face, scales and tail
+  ['merlion-close', 10.5, [631, 8.5, 34], [612.5, 7.2, 22.5]],
   // (from the Merlion promenade looking east: MBS's west faces take the low sun)
   ['marina-bay-golden', 18.9, [640, 14, 70], [1290, 70, 380]],
   ['mbs-night', 21, [880, 25, 620], [1291, 90, 377]],
   ['supertrees-night', 20.5, [1555, 32, 445], [1665, 25, 555]],
-  ['supertrees-grove', 21.3, [1598, 6, 505], [1680, 24, 560]],
-  ['supertrees-day', 10.5, [1598, 6, 505], [1680, 24, 560]],
+  // (across the grove from the south-east: MBS looms behind it, the Flyer and the domes to the right)
+  ['supertrees-grove', 21.3, [1745, 6, 650], [1600, 38, 500]],
+  ['supertrees-day', 10.5, [1745, 6, 650], [1600, 38, 500]],
   // the skyline Singaporeans compare against: Raffles Place across the bay from the MBS promenade, at blue hour
   ['raffles-skyline', 19.4, [930, 14, 230], [280, 100, 420]],
   ['flyer', 9.5, [1400, 28, -70], [1572, 75, -266]],
@@ -26,8 +29,10 @@ export const VIEWS = [
   ['esplanade-bay', 17.5, [860, 22, -150], [700, 15, -310]],
   // the Raffles Place wall across the bay by day (OUB, UOB Plaza, Republic, OUE Bayfront)
   ['raffles-skyline-day', 9.5, [1010, 24, 250], [300, 95, 360]],
-  ['chinatown-street', 11, [-396, 4.5, 424], [-330, 3, 380]],
-  ['chinatown-night', 21, [-396, 4.5, 424], [-330, 3, 380]],
+  // down Pagoda Street under its lantern strings (the views stood inside Masjid Jamae, missing from the data until its
+  // minaret stopped standing in for it)
+  ['chinatown-street', 11, [-465, 4, 428], [-537, 5.5, 387]],
+  ['chinatown-night', 21, [-465, 4, 428], [-537, 5.5, 387]],
   ['cbd-street', 13, [272, 3, 488], [310, 8, 538]],
   ['clarke-quay-evening', 19.25, [-470, 6, -330], [-300, 10, -250]],
   ['clarke-quay-river', 20.5, [-520, 8, -300], [-460, 4, -380]],
@@ -38,10 +43,11 @@ export const VIEWS = [
   ['hdb-voiddeck', 11, [-1866, 1.7, -74], [-1882, 1.4, -94]],
   ['playground', 11, [-1914, 4.5, 1], [-1896, 0.8, 22]],   // (the estate's playground, fitness corner and courtyard)
   ['hawker-centre', 11, [-2580, 3, 814], [-2559, 2.5, 790]],
-  ['hawker-maxwell', 11, [-422, 3, 722], [-462, 2.5, 742]],
+  // (from the square west of the KADA shophouse: the camera stood inside it, its back wall's condensers hanging in view)
+  ['hawker-maxwell', 11, [-434, 3, 731], [-470, 2.5, 748]],
   ['aerial-city', 15, [-200, 420, 900], [200, 0, 100]],
   ['junction-traffic', 12, [-95, 42, 92], [-133, 0, 54]],
-  ['sidewalk-crowd', 12, [-382, 1.7, 412], [-350, 1.5, 385]],
+  ['sidewalk-crowd', 12, [-375, 1.7, 406], [-350, 1.5, 385]],
   ['bridge-sheares', 12, [1440, 40, -600], [1605, 22, -740]],
   ['bridge-ayer-rajah', 12, [-490, 70, 1670], [-559, 7, 1593]],
   ['play-onfoot', 11, null, null, 'foot'],

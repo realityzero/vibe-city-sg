@@ -10,6 +10,7 @@ import { buildMerlion } from './merlion.js';
 import { buildHelix } from './helix.js';
 import { buildHeritage } from './heritage.js';
 import { buildFullerton } from './fullerton.js';
+import { buildCollyer } from './collyer.js';
 import { buildClarkeQuay } from './clarkequay.js';
 import { buildSkyline } from './skyline.js';
 import { buildRaffles } from './raffles.js';
@@ -26,6 +27,7 @@ const BUILDERS = [
   ['helix', buildHelix],
   ['heritage', buildHeritage],
   ['fullerton', buildFullerton],
+  ['collyer', buildCollyer],
   ['clarkequay', buildClarkeQuay],
   ['skyline', buildSkyline],
   ['raffles', buildRaffles],

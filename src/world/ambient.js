@@ -113,7 +113,7 @@ export class Ambient {
     const day = Math.floor((g.U.time.value * (g.timeScale || 1 / 60)) / 24);
     if (t >= 21 && t < 21.17 && !g.paused) {
       this.fwT -= dt;
-      if (this.fwT <= 0) { this.fwT = 0.25 + Math.random() * 0.5; this.fw.burst(new THREE.Vector3(950 + (Math.random() - 0.5) * 300, 110 + Math.random() * 90, 120 + (Math.random() - 0.5) * 200), 260); if (g.player.position.distanceTo(new THREE.Vector3(950, 0, 120)) < 1200) g.audio?.sfx?.('explosion', { position: new THREE.Vector3(950, 150, 120), volume: 0.25 }); }
+      if (this.fwT <= 0) { this.fwT = 0.25 + Math.random() * 0.5; this.fw.launch(new THREE.Vector3(950 + (Math.random() - 0.5) * 300, 110 + Math.random() * 90, 120 + (Math.random() - 0.5) * 200)); if (g.player.position.distanceTo(new THREE.Vector3(950, 0, 120)) < 1200) g.audio?.sfx?.('explosion', { position: new THREE.Vector3(950, 150, 120), volume: 0.25 }); }
     }
     this.fw.update(dt);
     // planes heading east to Changi
