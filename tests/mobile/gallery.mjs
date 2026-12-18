@@ -21,7 +21,7 @@ export const VIEWS = [
   ['supertrees-night', 20.5, [1555, 32, 445], [1665, 25, 555]],
   // (across the grove from the south-east: MBS looms behind it, the Flyer and the domes to the right)
   ['supertrees-grove', 21.3, [1745, 6, 650], [1600, 38, 500]],
-  ['supertrees-day', 10.5, [1745, 6, 650], [1600, 38, 500]],
+  ['supertrees-day', 10.5, [1760, 24, 668], [1600, 30, 500]],
   // the skyline Singaporeans compare against: Raffles Place across the bay from the MBS promenade, at blue hour
   ['raffles-skyline', 19.4, [930, 14, 230], [280, 100, 420]],
   ['flyer', 9.5, [1400, 28, -70], [1572, 75, -266]],
@@ -37,7 +37,7 @@ export const VIEWS = [
   ['clarke-quay-evening', 19.25, [-470, 6, -330], [-300, 10, -250]],
   ['clarke-quay-river', 20.5, [-520, 8, -300], [-460, 4, -380]],
   ['merlion-night', 20.5, [652, 7, 62], [611, 7, 22]],
-  ['hdb-estate', 9, [-1200, 30, -900], [-1000, 15, -800]],
+  ['hdb-estate', 9, [-2230, 75, 880], [-2583, 15, 557]],
   // (hdb-estate above looks at River Valley's condos; these are Bukit Merah's HDB blocks, playground and hawker centre)
   ['hdb-blocks', 9, [-1745, 30, -13], [-1885, 10, -103]],
   ['hdb-voiddeck', 11, [-1866, 1.7, -74], [-1882, 1.4, -94]],
