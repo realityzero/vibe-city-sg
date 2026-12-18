@@ -1,18 +1,24 @@
-// "Fine City": Singapore's enforcement as a running gag. The enforcement cameras at the big junctions (entities/wanted.js)
-// clock speeders — a white flash and a stamped ticket (S$150 and 4 demerit points at 1-20 km/h over, more beyond);
-// running a red, leaning on the horn by a hospital and jaywalking across a main road cost small fines. Every fine goes
-// into stats.fines and is announced ('fined' event); the ERP gantries (extras.js) drop a −S$ floater off the cash
-// counter. Free roam only (missions, side jobs and police chases have their own rules), except the cold open's staged
-// speed trap (speedTrap()) and a job that asks for the rules (`enforce`, with its own slow `zones`: the Fine City
-// Getaway).
+// "Fine City": Singapore's enforcement as a running gag with teeth. The enforcement cameras at the big junctions
+// (entities/wanted.js) clock speeders — a white flash and a stamped ticket (S$150 and 4 demerit points at 1-20 km/h
+// over, more beyond); running a red costs 12 points, leaning on the horn by a hospital and jaywalking across a main road
+// small fines. A fine comes off the cash at once, into debt if need be (the counter goes red; whatever is earned next
+// pays it back). Demerit points stay on the licence (`progress.licence`, saved; the HUD's meter): at 24 it is suspended,
+// and from then on any enforcement camera that sees the player at the wheel reports him — a wanted star — until it is
+// reinstated at an AXS kiosk (missions/axs.js). Every fine goes into stats.fines and is announced ('fined' event); the
+// ERP gantries (extras.js) drop a −S$ floater off the cash counter. Free roam only (story missions, Claudia's autopilot
+// and police chases have their own rules), except a job that asks for the rules (`enforce`, with its own slow `zones`:
+// the Fine City Getaway, where the points go on Uncle Ah Seng's licence, not the player's). The cold open's staged speed
+// trap (speedTrap()) is a warning letter.
 import * as THREE from 'three';
 
 const LIMIT = 70;            // km/h at the enforcement cameras
 const CAM_R = 26;            // m: a camera's speed trap
+const SEEN_R = 32;           // m: a camera sees who is at the wheel (its witness range)
 const LANE_HZ = 10;          // red-light / jaywalk checks a second
 const HOSPITAL_R = 140;      // m of quiet around a hospital
 // [km/h over the limit, fine, demerit points] (light vehicles); beyond the last tier it's a court case
 const SPEEDING = [[20, 150, 4], [30, 200, 6], [40, 300, 8]];
+export const SUSPEND_AT = 24; // demerit points that suspend a licence
 const FLASH_T = 0.14;        // s the camera flash lights the street
 const _at = new THREE.Vector3();
 
@@ -22,6 +28,7 @@ export class FineCity {
     this.hospitals = (game.city.data.pois || []).filter(p => p.k === 'hospital').map(p => ({ x: p.x, z: p.z, n: p.n }));
     this.camT = 0;           // s until any camera may flash again (one ticket at a time)
     this.redT = 0; this.walkT = 0; this.hornT = 0;
+    this.suspT = 0;          // s until a camera reports a suspended driver again
     this.laneT = 0;
     this.app = null; this.appS = 0; // the signalised lane the car is on, and how far along it (its stop line is at s1)
     this.flashT = 0;
@@ -39,38 +46,65 @@ export class FineCity {
     });
   }
 
-  /** a fine: cash, the stats, the ticket (flash: a camera took the picture, lit from `at`) */
-  charge(what, amount, detail, { flash = false, at = null } = {}) {
+  /** the player's driving licence: { points, suspended } (part of the save) */
+  get licence() { return (this.game.progress.licence ||= { points: 0, suspended: false }); }
+
+  /** a fine: cash (into debt if need be), the stats, demerit points on the licence (not in a job: there they are its
+   *  own business), the ticket (flash: a camera took the picture, lit from `at`; warning: a letter, nothing to pay) */
+  charge(what, amount, detail, { flash = false, at = null, points = 0, warning = false } = {}) {
     const g = this.game;
-    g.money = Math.max(0, g.money - amount);
-    g.progress.stats.fines += amount;
-    g.events.emit('fined', { what, amount, x: g.player.position.x, z: g.player.position.z });
-    g.ui.ticket({ what, amount, detail, flash });
-    g.ui.floater(`−S$${amount.toLocaleString('en-US')}`);
+    if (!warning) {
+      g.money -= amount;
+      g.progress.stats.fines += amount;
+      g.events.emit('fined', { what, amount, points, x: g.player.position.x, z: g.player.position.z });
+      if (points && !this.enforce) this.demerit(points);
+      g.ui.floater(`−S$${amount.toLocaleString('en-US')}`);
+    }
+    g.ui.ticket({ what, amount, detail, flash, warning });
     g.audio?.sfx?.(flash ? 'camera_flash' : 'stamp', { volume: 0.9 });
     if (flash) setTimeout(() => g.audio?.sfx?.('stamp', { volume: 0.8 }), 380);
-    if (flash && at && g.fx?.flash) {
-      // the camera's strobe lights the car for a moment (fx's one reusable point light, white for the occasion)
-      const L = g.fx.flash; L.color.setHex(0xeef4ff); L.position.copy(at); g.fx.flashT = FLASH_T;
-      this.flashT = FLASH_T;
-    }
+    if (flash && at) this.strobe(at);
   }
+
+  /** the camera's strobe lights the car for a moment (fx's one reusable point light, white for the occasion) */
+  strobe(at) {
+    const L = this.game.fx?.flash; if (!L) return;
+    L.color.setHex(0xeef4ff); L.position.copy(at); this.game.fx.flashT = FLASH_T;
+    this.flashT = FLASH_T;
+  }
+
+  /** points on the licence; at SUSPEND_AT it is suspended (the HUD meter turns red, the cameras start reporting him) */
+  demerit(points) {
+    const L = this.licence, g = this.game;
+    L.points = Math.min(SUSPEND_AT + 12, L.points + points);
+    if (!L.suspended && L.points >= SUSPEND_AT) {
+      L.suspended = true;
+      g.events.emit('licenceSuspended', L.points);
+      setTimeout(() => g.ui.help(`<b>Licence suspended</b> · ${L.points} demerit points. Every enforcement camera that sees you driving now calls the Traffic Police. Reinstate it at an <u>AXS</u> kiosk.`, 9000), 2600);
+    }
+    g.save();
+  }
+
+  /** an AXS kiosk reinstated the licence: a clean record */
+  reinstate() { const L = this.licence; L.points = 0; L.suspended = false; this.game.save(); }
 
   /** the ERP gantry beep's floater (the deduction itself is extras.js's) */
   erp(price) { this.game.ui.floater(`ERP −S$${price.toFixed(2)}`, 'erp'); }
 
-  /** the cold open's first-drive speed trap: a mobile camera on the straight (any speed over `limit` km/h) */
+  /** the cold open's first-drive speed trap: a mobile camera on the straight (any speed over `limit` km/h). A story
+   *  mission never fines: the first-time visitor gets a warning letter */
   speedTrap(limit = 50) {
     const v = this.game.player.vehicle; if (!v) return false;
     const kmh = Math.round(v.speed * 3.6); if (kmh <= limit) return false;
-    this.speeding(kmh, limit, _at.set(0, 0, -6).applyQuaternion(v.quaternion).add(v.position).setY(v.position.y + 2.5));
+    this.speeding(kmh, limit, _at.set(0, 0, -6).applyQuaternion(v.quaternion).add(v.position).setY(v.position.y + 2.5), true);
     return true;
   }
 
-  speeding(kmh, limit, at) {
-    const over = kmh - limit, tier = SPEEDING.find(t => over <= t[0]);
-    if (tier) this.charge('Speed camera', tier[1], `${kmh} km/h in a ${limit} zone · <b>${tier[2]} demerit points</b>`, { flash: true, at });
-    else this.charge('Speed camera', 1000, `${kmh} km/h in a ${limit} zone · <b>12 points</b>, see you in court`, { flash: true, at });
+  speeding(kmh, limit, at, warning = false) {
+    const tier = SPEEDING.find(t => kmh - limit <= t[0]), amount = tier ? tier[1] : 1000, points = tier ? tier[2] : 12;
+    const detail = warning ? `${kmh} km/h in a ${limit} zone · first offence: <b>warning letter</b>. Next time S$${amount} and ${points} demerit points.`
+      : tier ? `${kmh} km/h in a ${limit} zone · <b>${points} demerit points</b>` : `${kmh} km/h in a ${limit} zone · <b>12 points</b>, see you in court`;
+    this.charge('Speed camera', amount, detail, { flash: true, at, points, warning });
   }
 
   honk() {
@@ -92,10 +126,11 @@ export class FineCity {
   update(dt) {
     const g = this.game, P = g.player;
     if (this.flashT > 0 && (this.flashT -= dt) <= 0) g.fx?.flash.color.setHex(0xffaa55); // (back to explosion orange)
-    this.camT -= dt; this.redT -= dt; this.walkT -= dt; this.hornT -= dt;
+    this.camT -= dt; this.redT -= dt; this.walkT -= dt; this.hornT -= dt; this.suspT -= dt;
     if (!this.free() || P.state === 'dead') { this.app = null; return; }
     const v = P.vehicle, car = v && !v.isBoat && !v.isAircraft && !v.exploded;
     const px = P.position.x, pz = P.position.z;
+    if (car && this.suspended(v, px, pz)) { this.app = null; return; } // (reported: the police have him now)
     // speed cameras
     if (car && this.camT <= 0 && v.speed * 3.6 > LIMIT + 1) {
       for (const c of g.wanted.cameras || []) {
@@ -113,6 +148,22 @@ export class FineCity {
     else { this.app = null; if (P.state === 'foot' && !P.swimming && this.walkT <= 0) this.jaywalk(px, pz); }
   }
 
+  /** At the wheel on a suspended licence (free roam), in sight of an enforcement camera: it reports him — a wanted star,
+   *  and the Traffic Police come out on their bikes. True if it did. */
+  suspended(v, px, pz) {
+    if (this.enforce || !this.licence.suspended || this.suspT > 0 || v.speed < 2) return false;
+    for (const c of this.game.wanted.cameras || []) {
+      const dx = c.x - px, dz = c.z - pz;
+      if (dx * dx + dz * dz > SEEN_R * SEEN_R) continue;
+      this.suspT = 20;
+      this.strobe(_at.set(c.x, 4.8, c.z));
+      this.game.audio?.sfx?.('camera_flash', { volume: 0.9 });
+      this.game.wanted.add(1, 'Driving under suspension — an enforcement camera reported you');
+      return true;
+    }
+    return false;
+  }
+
   // A slow zone (a hospital's): more than a moment over its limit is a ticket, then it leaves you be for a while.
   slowZones(v, px, pz, dt) {
     const kmh = v.speed * 3.6;
@@ -121,7 +172,7 @@ export class FineCity {
       if (kmh <= Z.limit + 2) { this.zoneT = 0; return; }
       if ((this.zoneT += dt) < 0.7 || this.camT > 0) return;
       this.zoneT = 0; this.camT = 8;
-      this.charge(`${Z.name} zone`, 150, `${Math.round(kmh)} km/h in a ${Z.limit} zone · <b>4 demerit points</b>`, { flash: true, at: _at.copy(v.position).setY(v.position.y + 4.5) });
+      this.charge(`${Z.name} zone`, 150, `${Math.round(kmh)} km/h in a ${Z.limit} zone · <b>4 demerit points</b>`, { flash: true, at: _at.copy(v.position).setY(v.position.y + 4.5), points: 4 });
       return;
     }
     this.zoneT = 0;
@@ -139,7 +190,7 @@ export class FineCity {
     if (L === this.app && this.appS < L.s1 && h.s >= L.s1 + 0.5 && v.speed > 3 && this.redT <= 0 && net.signalFor(L) === 'red') {
       this.redT = 25;
       L.path.sample(L.s1, _at);
-      this.charge('Red-light camera', 400, `Ran a red at ${Math.round(v.speed * 3.6)} km/h · <b>12 demerit points</b>`, { flash: true, at: _at.setY(4.8) });
+      this.charge('Red-light camera', 400, `Ran a red at ${Math.round(v.speed * 3.6)} km/h · <b>12 demerit points</b>`, { flash: true, at: _at.setY(4.8), points: 12 });
     }
     this.app = L; this.appS = h.s;
   }

@@ -93,7 +93,7 @@ export class Extras {
       const side = Math.sign(along);
       if (v && lat < G.hw + 1 && Math.abs(along) < 8 && G.side && side !== G.side && G.cool <= 0) {
         G.cool = 10;
-        g.money = Math.max(0, g.money - G.price);
+        g.money -= G.price; // (into debt if need be: the gantry doesn't care)
         g.progress.stats.erp += G.price;
         g.audio?.sfx?.('erp_beep');
         g.fines.erp(G.price);

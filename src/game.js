@@ -46,7 +46,8 @@ import { Autopilot } from './entities/autopilot.js';
 import { Claudia } from './missions/claudia.js';
 import { Scenes } from './world/scenes.js';
 import { Hype } from './missions/hype.js';
-import { FineCity } from './missions/finecity.js';
+import { FineCity, SUSPEND_AT } from './missions/finecity.js';
+import { AxsKiosks } from './missions/axs.js';
 import { DragRace } from './missions/dragrace.js';
 import { CityTalk } from './missions/citytalk.js';
 import { BystanderClips } from './world/bystander.js';
@@ -443,6 +444,7 @@ export class Game {
     await this.mark('cheats … services');
     await brk();
     this.ambient = new Ambient(this);
+    this.axs = new AxsKiosks(this); // (by the MRT entrances: after Ambient)
     await this.mark('ambient');
     await brk();
     this.autopilot = new Autopilot(this);
@@ -611,7 +613,7 @@ export class Game {
     const wasIn = this.player.vehicle; if (wasIn) this.player.exitVehicle(true);
     this.player.state = 'dead';
     await this.ui.wasted();
-    this.money = Math.max(0, this.money - 2000);
+    if (this.money > 0) this.money = Math.max(0, this.money - 2000); // (the hospital takes what there is; a debt stays a debt)
     this.wanted.clear();
     this.respawn(HOSPITAL, 0);
   }
@@ -623,7 +625,7 @@ export class Game {
     if (this.player.vehicle) this.player.exitVehicle(true);
     this.player.state = 'dead';
     await this.ui.busted();
-    this.money = Math.max(0, this.money - 500);
+    this.money -= 500; // (a fine like any other: into debt if need be)
     this.progress.stats.fines += 500;
     this.wanted.clear();
     this.respawn(POLICE_HQ, Math.PI / 2);
@@ -712,13 +714,14 @@ export class Game {
     const s = this.progress.stats;
     return [
       ['Missions passed', `${this.progress.missionsDone.length} / ${this.missions.list.length}`],
-      ['Money', `S$${Math.round(this.money).toLocaleString()}`],
+      ['Money', `${this.money < 0 ? '−' : ''}S$${Math.abs(Math.round(this.money)).toLocaleString()}`],
       ['Kaya toasts found', `${this.progress.kaya.length} / ${this.extras?.kayaTotal || 0}`],
       ['Distance travelled', `${(s.distance / 1000).toFixed(1)} km`],
       ['Cars "borrowed"', s.carjacks],
       ['Pedestrians bumped', s.peds],
       ['ERP paid', `S$${s.erp.toFixed(2)}`],
       ['Fines paid', `S$${s.fines}`],
+      ['Demerit points', this.fines.licence.suspended ? `${this.fines.licence.points} · licence suspended` : `${this.fines.licence.points} / ${SUSPEND_AT}`],
     ];
   }
   onSettingsChange(k, v, all) {
@@ -767,7 +770,7 @@ export class Game {
   }
   debugTp(x, z, facing = 0) { this.player.teleport(new THREE.Vector3(x, 0, z), facing); }
 
-  addMoney(n) { this.money = Math.max(0, this.money + n); if (n > 0) this.audio?.sfx?.('money'); }
+  addMoney(n) { this.money += n; if (n > 0) this.audio?.sfx?.('money'); } // (a debt is paid back first)
 
   // ---------------------------------------------------------------- main loop
   loop() {
@@ -996,7 +999,7 @@ export class Game {
     const p = this.player;
     const air = p.vehicle?.isAircraft;
     this.ui.hud.update({ time: this.sky.time, money: Math.round(this.money), health: p.health, armor: p.armor, wanted: this.wanted.stars, wantedFlash: this.wanted.searching, inVehicle: !!p.vehicle, speedKmh: p.vehicle ? Math.round((air ? p.vehicle.speed : Math.abs(p.vehicle.forwardSpeed)) * 3.6) : 0, vehicleName: p.vehicle?.spec.name, valuation: this.missions.valuation || undefined, users: this.missions.users || undefined,
-      weaponIcon: p.vehicle ? 'phone' : (this.progress.missionsDone.includes('vibe_coding') ? 'laptop' : 'fist'),
+      weaponIcon: p.vehicle ? 'phone' : (this.progress.missionsDone.includes('vibe_coding') ? 'laptop' : 'fist'), demerit: this.fines.licence.points, suspended: this.fines.licence.suspended,
       altitude: air ? Math.round(p.vehicle.position.y) : null, vspeed: air ? p.vehicle.body.linvel().y : 0, heading: air ? p.vehicle.yaw() : 0 });
     // zone names
     this._zoneT = (this._zoneT || 0) - dt;
