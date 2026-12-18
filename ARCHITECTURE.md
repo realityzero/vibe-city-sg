@@ -316,15 +316,17 @@ for a while, so allocation *churn* during the load matters as well as what stays
   tables and umbrellas near food and shopfronts, planters, benches, shared bikes, pushcarts, potted plants by
   five-foot-way piers and wares in front of the shops, condensers on shophouse back walls, stone (xiangqi) tables,
   bicycles and benches in HDB void decks, a playground and fitness corner per estate and now and then a wake's or a
-  wedding's tent. Squares of ~400 m² and more of plaza or forecourt paving get a tree every 13 m (rain tree, angsana or
-  tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
-  planters between, a shelter in the larger ones, bollards along the kerb where they meet a carriageway, and in some of
-  the largest a night market's two rows of stalls (shown 18:30-23:30 by `StreetFurniture`, where the crowd gathers
-  stallholders and shoppers). Estates get mature trees on a jittered ~12 m grid over the greens between the blocks
-  and a covered linkway from each block to its bus stop or the road. It keeps clear of buildings, carriageways and their
-  sidewalk lines (hw + 4 m), footway lines (2.4 m), trees and landmark clearings. The pieces (`world/streetpieces.js`)
-  are one `BatchedMesh` with the city's structure material, instanced within 150 m of the camera (420 m for playgrounds,
-  tents and hawker stalls): one draw call plus its shadow. Linkways are chunk `structNear` geometry.
+  wedding's tent. Squares of ~400 m² and more of plaza or forecourt paving get a tree every 13 m (rain tree, angsana
+  or tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
+  planters between, a shared-bike rack at the edge, a shelter in the larger ones, bollards along the kerb where they
+  meet a carriageway, and in some of the largest a night market's two rows of stalls (shown 18:30-23:30 by
+  `StreetFurniture`, where the crowd gathers stallholders and shoppers). Estates get mature trees on a jittered ~12 m
+  grid over the greens between the blocks and a covered linkway from each block to its bus stop or the road. Landmarks
+  set out pieces on their own ground (Clarke Quay's bar terraces, Merlion Park's rain trees in raised beds and
+  benches). It keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m),
+  trees and landmark clearings. The pieces (`world/streetpieces.js`) are one `BatchedMesh` with the city's structure
+  material, instanced within 150 m of the camera (420 m for playgrounds, tents and hawker stalls): one draw call plus
+  its shadow. Linkways are chunk `structNear` geometry.
 - `TreeColliders.trunkNear` also answers for furniture (people walk round it); sturdy pieces get low colliders.
 - Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls under a hipped roof
   (columns round the outline, a ceiling of tube lights, a tiled floor: facade flag 6) with back-to-back rows of stalls,
