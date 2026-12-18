@@ -272,7 +272,7 @@ for a while, so allocation *churn* during the load matters as well as what stays
   it steers straight at him: a PIT (line up on his rear quarter, turn in) when alongside at speed, a box-in (front,
   back, sides) once he slows below 4 m/s. At 3+ stars the Air Wing and, every ~24 s, a roadblock (patrol cars angled
   across every lane 180-280 m along his road, officers at the kerb, placed out of view; traffic queues at it). One
-  line of sight is tested a frame; out of everyone's sight for 4 s (after a 6 s grace on each new star) the search
+  line of sight is tested a frame; out of everyone's sight for 4 s (after a 12 s grace on each new star) the search
   starts: the area (`Wanted.area`, 60 + 25 per star m round the last sighting) flashes on the radar, the stars blink,
   units comb it; out of it for 4 + 2 per star s and the stars clear. SPF control's chatter is a subtitle (road names
   from the lane graph). `tests/scratch/chase.mjs` drives a chase with Claudia at the wheel.

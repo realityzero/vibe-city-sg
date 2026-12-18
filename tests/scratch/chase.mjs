@@ -32,7 +32,8 @@ await page.evaluate(() => {
 });
 const st = () => page.evaluate(() => { const W = __game.wanted, p = __game.player.position; return `stars ${W.stars} units ${W.units.map(u => `${u.kind}:${u.mode}:${Math.round(u.dist)}m${u.tactic ? ':' + u.tactic : ''}`).join(' ')} roadblocks ${W.roadblocks.length} area ${W.area.on ? `${Math.round(W.area.r)}m out ${W.area.outT.toFixed(1)}s` : 'off'} @${Math.round(p.x)},${Math.round(p.z)}`; });
 
-// ---- in a car on a long main road, Claudia's PathDriver at the wheel along the straightest way on (renewed as it
+// ---- in a car on a long main road, Claudia's PathDriver at the wheel along the straightest way on, keeping her gap
+// behind the traffic (renewed as it
 // runs out; lights all green: a car held at a red would be boxed in and busted, which the bust counter records)
 log(await page.evaluate(() => {
   const g = __game, net = g.roadnet, P = g.player.position, V = P.constructor;
@@ -49,7 +50,7 @@ log(await page.evaluate(() => {
   net.allGreen = true;
   const end = r[r.length - 1];
   g.setWaypoint(end[0], end[1]); g.autopilot.engage(); g.autopilot.state.drv.setRoute(r);
-  window.__drive = setInterval(() => { const s = g.autopilot.state; if (!s) return; s.drv.follow = false; s.drv.speedMul = 0.62; if (s.drv.total - s.drv.progress < 120) { const f = new V(0, 0, -1).applyQuaternion(v.quaternion), n = g.wanted.laneAt(v.position.x, v.position.z, f.x, f.z, 15); if (n) s.drv.setRoute(ahead(n.lane, n.s)); } }, 400);
+  window.__drive = setInterval(() => { const s = g.autopilot.state; if (!s) return; s.drv.follow = true; s.drv.speedMul = 0.7; if (s.drv.total - s.drv.progress < 120) { const f = new V(0, 0, -1).applyQuaternion(v.quaternion), n = g.wanted.laneAt(v.position.x, v.position.z, f.x, f.z, 15); if (n) s.drv.setRoute(ahead(n.lane, n.s)); } }, 400);
   g.wanted.add(1, 'Test: one star');
   return `start ${Math.round(pos.x)},${Math.round(pos.z)} on ${l.edge.n || '?'} route ${r.length} pts autopilot ${!!g.autopilot.state}`;
 }));

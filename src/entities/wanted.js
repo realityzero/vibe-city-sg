@@ -201,7 +201,7 @@ export class Wanted {
     const before = this.stars;
     this.level = Math.min(5, this.level + amount);
     const P = this.game.player.position;
-    this.lastSeen.copy(P); this.unseenT = -6; this.area.on = false; // (they know where he is: a few seconds to get eyes on him)
+    this.lastSeen.copy(P); this.unseenT = -12; this.area.on = false; // (they know where he is: time to get eyes on him)
     if (this.stars > before) {
       this.game.audio?.sfx?.('wanted_up');
       if (reason) this.game.ui?.toast?.(`WANTED: ${reason}`);
