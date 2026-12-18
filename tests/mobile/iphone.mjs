@@ -148,6 +148,13 @@ console.log(`memory (phys_footprint MB): content peak ${r(mem.peak.content)} · 
 if (out.gpu) console.log(`in-page: GPU buffers ${out.gpu.buffers} · textures ${out.gpu.textures} · renderbuffers ${out.gpu.renderbuffers} · GPU peak ${out.gpu.gpuPeak} · WASM ${out.gpu.wasm}${out.gpu.jsHeap != null ? ' · JS heap ' + out.gpu.jsHeap : ''} MB`);
 const byMark = {}; for (const [, c, g, m] of mem.timeline) { const b = byMark[m] || (byMark[m] = [0, 0]); b[0] = Math.max(b[0], c); b[1] = Math.max(b[1], g); }
 console.log('peak by phase:', Object.entries(byMark).map(([m, [c, g]]) => `${m} ${c}+${g}`).join(' · '));
+// the GPU process by allocator: IOAccelerator (textures, buffers), IOSurface (composited layers, canvases), owned
+// unmapped (driver memory freed but not yet given back)
+const cats = e => `accel ${e[4]?.accel ?? '?'} · surf ${e[4]?.surf ?? '?'} · unmapped ${e[4]?.unmapped ?? '?'}`;
+const top = mem.timeline.reduce((b, e) => (e[1] + e[2] > b[1] + b[2] ? e : b), mem.timeline[0]);
+if (top) console.log(`sum peak at ${top[0]} s (${top[3]}): ${top[1]} + ${top[2]} (${cats(top)})`);
+const catMark = {}; for (const e of mem.timeline) { const b = catMark[e[3]] || (catMark[e[3]] = {}); for (const [k, v] of Object.entries(e[4] || {})) b[k] = Math.max(b[k] || 0, v); }
+console.log('GPU process peak by phase:', Object.entries(catMark).map(([m, b]) => `${m} ${cats([0, 0, 0, 0, b])}`).join(' | '));
 // (a sample is charged to the step running when it was taken: the one after the last mark passed)
 const bySt = new Map(); for (const [t, c, g] of mem.timeline) { const at = mem.t0 + t * 1000; let k = -1; while (k + 1 < steps.length && steps[k + 1][0] <= at) k++; if (k < 0 || k >= steps.length - 1) continue; const n = steps[k + 1][1], b = bySt.get(n) || [0, 0]; bySt.set(n, [Math.max(b[0], c), Math.max(b[1], g)]); }
 if (bySt.size) console.log('peak by load step:', [...bySt].map(([m, [c, g]]) => `${m} ${c}+${g}`).join(' · '));
