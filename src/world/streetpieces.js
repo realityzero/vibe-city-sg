@@ -396,11 +396,11 @@ export const PIECE = {
     for (let k = 0; k < 4; k++) {
       const [px, pz] = corners[k], [qx, qz] = corners[(k + 1) % 4], col = k % 2 ? b : a;
       K.tri(qx, y0, qz, px, y0, pz, 0, y1, 0, col);
-      K.tri(px, y0 - 0.01, pz, qx, y0 - 0.01, qz, 0, y1 - 0.02, 0, lit(col.map(v => v * 0.55), 2));
+      K.tri(px, y0 - 0.01, pz, qx, y0 - 0.01, qz, 0, y1 - 0.02, 0, lit(col.map(v => v * 0.55), 4));
       K.quad(qx, y0 - 0.22, qz, px, y0 - 0.22, pz, px, y0, pz, qx, y0, qz, col);
     }
     for (const x of [-0.9, 0, 0.9]) {
-      const bulb = lit(C.bulb, 6), z = s - 0.04, yb = y0 - 0.37;
+      const bulb = lit(C.bulb, 7), z = s - 0.04, yb = y0 - 0.37;
       K.prism(x, z, yb + 0.11, y0 - 0.22, 0.022, 0.022, 6, C.dark, false); // (the holder, under the valance's edge)
       K.prism(x, z, yb, yb + 0.045, 0.035, 0.055, 6, bulb, false); K.prism(x, z, yb + 0.045, yb + 0.11, 0.055, 0.03, 6, bulb);
       K.discDown(x, z, yb, 0.035, 6, bulb);

@@ -1510,9 +1510,9 @@ const THIN_VBODY = /* glsl */`
   }
 `;
 // A vertex colour of 2n + albedo (n = 1, 2, ...) marks a face lit at night by its piece's own lamps, n how strongly:
-// a night market stall's bulbs (n 6) and the canopy, cloth and wares under them (n 1) (world/streetpieces.js). It
-// glows albedo x n: no light objects, no program of its own. A lamp fades out as it shrinks under a pixel (it would
-// flicker on and off under TAA's jitter) and leaves its light to the lit faces around it.
+// a night market stall's bulbs (n 7: a lamp, n over 4) and the canopy over them (4), its cloth and wares (1)
+// (world/streetpieces.js). It glows albedo x n: no light objects, no program of its own. A lamp fades out as it
+// shrinks under a pixel (it would flicker on and off under TAA's jitter) and leaves its light to the lit faces round it.
 export function createStructMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   return patch(mat, {
@@ -1535,7 +1535,7 @@ export function createStructMaterial() {
     fragAfterEmissive: /* glsl */`
       {
         float lampPx = 0.14 / max(length(fwidth(vWPos)), 1e-4);   // a 14 cm lamp's size in pixels
-        float k = selfLit > 2.5 ? smoothstep(0.6, 1.6, lampPx) : 1.0;
+        float k = selfLit > 4.5 ? smoothstep(0.6, 1.6, lampPx) : 1.0;
         totalEmissiveRadiance += diffuseColor.rgb * selfLit * k * mix(0.08, 0.4, uNight);
       }
     `,
