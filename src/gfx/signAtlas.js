@@ -1,11 +1,48 @@
 // Shop signboard atlas for the facade shader: 60 invented Singapore shop boards (4 x 15 grid of 512x128) in
-// period styles, a row of painted HDB block-number digits (alpha = paint mask), and the hawker centre's own pool:
+// period styles, a row of painted HDB block-number glyphs (alpha = paint mask), and the hawker centre's own pool:
 // stall lightboxes (dish photo, Chinese and English dish name, stall number), the tray-return board and the NEA
 // hygiene-grade sticker. Built once at load.
 import * as THREE from 'three';
 
-// row 15 = digits; rows 16-20 = hawker boards: FOOD_FIRST + k for k < FOOD_COUNT, then tray return, then the sticker
+// row 15 = block-number glyphs (BLOCK_GLYPHS, 20 cells of 102 x 128); rows 16-20 = hawker boards: FOOD_FIRST + k for
+// k < FOOD_COUNT, then tray return, then the sticker
 export const SIGN_COLS = 4, SIGN_ROWS = 21, SIGN_COUNT = 60, FOOD_FIRST = 64, FOOD_COUNT = 18;
+export const BLOCK_GLYPHS = '0123456789ABCDEFGHIJ';
+/** an HDB block number ("119B") as the facade record holds it: number + 1000 x suffix letter (A = 1); 0 = none */
+export const blockCode = hn => { const m = /^(\d{1,3})([A-J]?)$/.exec(hn || ''); return m ? +m[1] + 1000 * (m[2] ? m[2].charCodeAt(0) - 64 : 0) : 0; };
+
+// District sign pools (atlas indices): Clarke Quay and Boat Quay pour drinks and serve food, Chinatown keeps its Chinese
+// trades, Kampong Glam and Little India their Malay and Indian ones (and Haji Lane's cafes), the CBD has offices, a
+// bank, kopi and convenience. The city builder deals each shop wall a run through its district's pool (no board within
+// six units of its twin), the facade shader reads the run back (signCode, materials.js SIGN_GLSL).
+const ALL = Array.from({ length: SIGN_COUNT }, (_, i) => i);
+export const SIGN_POOLS = [
+  ALL,
+  ALL.slice(0, 34),
+  [52, 57, 56, 58, 55, 21, 29, 46, 44, 59, 45, 19, 26, 12, 7, 42, 34, 53],
+  [34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 53],
+  [30, 51, 54, 49, 47, 50, 48, 44, 6, 10, 27, 14, 35],
+];
+export const DISTRICT_POOL = { 'Chinatown': 1, 'Clarke Quay': 2, 'Boat Quay': 2, 'Robertson Quay': 2, 'Kampong Glam': 3, 'Little India': 3, 'Downtown Core': 4 };
+/** a wall's run of boards: board k shows SIGN_POOLS[pool][(base + k * stride) % n] (stride coprime with n) */
+export const signCode = (pool, base, stride) => 1 + pool + 8 * (base + 64 * stride);
+// the trade behind each board, as the interior atlas's family (interiorAtlas.js): the shop under a medical hall's
+// board is a medical hall
+export const SIGN_TRADE = [
+  5, 6, 8, 4, 5, 1, 1, 1, 6, 11, 4, 2, 1, 1, 0, 8, 7, 4, 7, 1, 9, 10, 8, 5, 6, 4, 1, 2, 6, 1, 2, 9, 0, 0,
+  1, 1, 11, 7, 0, 11, 11, 11, 1, 11,
+  1, 1, 1, 2, 1, 0, 0, 2, 10, 1, 2, 10, 10, 10, 10, 1,
+];
+/** the pools and trades as GLSL constants for the facade shader */
+export const SIGN_GLSL = (() => {
+  const flat = SIGN_POOLS.flat(), start = []; let o = 0;
+  for (const p of SIGN_POOLS) { start.push(o); o += p.length; }
+  return /* glsl */`
+      const int SIGN_POOL[${flat.length}] = int[](${flat.join(', ')});
+      const int POOL_START[${start.length}] = int[](${start.join(', ')});
+      const int POOL_N[${start.length}] = int[](${SIGN_POOLS.map(p => p.length).join(', ')});
+      const int SIGN_TRADE[${SIGN_TRADE.length}] = int[](${SIGN_TRADE.join(', ')});`;
+})();
 
 // [english, chinese] — invented names in the style of old Chinatown / Kampong Glam / Little India boards
 const SHOPS = [
@@ -18,8 +55,8 @@ const SHOPS = [
   ['HUP LEE LAUNDRY', '合利洗衣'], ['CHUAN KEE DIM SUM', '泉記點心'], ['FOOT REFLEXOLOGY', '足底按摩'],
   ['KARAOKE KTV', '卡拉OK'], ['THYE SHAN HERBAL TEA', '泰山涼茶'], ['ENG HOE KUEH', '榮和糕粿'],
   ['POH CHENG ANTIQUES', '寶成古董'], ['KIAN SENG CLOCK & WATCH', '建成鐘錶'], ['HONG LIM ROAST DUCK', '芳林燒鴨'],
-  ['LUCKY TRAVEL AGENCY', '幸運旅行社'], ['SOON LEE SIGNBOARD', '順利招牌'], ['CHOP CHUAN HUAT', '泉發號'],
-  ['GUAN HOE SOON', '源和順'], ['MEI LING HAIR SALON', '美玲髮廊'], ['SHENG XING BOOKSTORE', '勝興書局'],
+  ['LUCKY TRAVEL AGENCY', '幸運旅行社'], ['SOON LEE SIGNBOARD', '順利招牌'], ['CHILLI CRAB SEAFOOD', '辣椒螃蟹'],
+  ['LION CITY BANK', '獅城銀行'], ['MEI LING HAIR SALON', '美玲髮廊'], ['SHENG XING BOOKSTORE', '勝興書局'],
   ['HAPPY DURIAN', '快樂榴槤'],
 ];
 const LATIN = [
@@ -29,7 +66,7 @@ const LATIN = [
 const MODERN = [
   'VIBE COFFEE ROASTERS', 'BUBBLE TEA LAB', 'BAO & CO.', 'HAWKER DAO', 'THE KOPI CO.', 'STARTUP PANTRY',
   'MINI MART 24H', 'CO-WORK HUSTLE', 'NATURAL WINE BAR', 'SPECIALTY MATCHA', 'CLAUDIA AI LAB', 'OMAKASE 8',
-  'PILATES STUDIO', 'CRAFT BEER TAPS', 'PET GROOMING', 'LAKSA LAB',
+  'RIVERSIDE TAVERN', 'CRAFT BEER TAPS', 'TAPAS & COCKTAILS', 'LAKSA LAB',
 ];
 // background, primary text, secondary text, frame
 const STYLES = [
@@ -181,12 +218,16 @@ export function makeSignAtlas() {
       g.fillText(en, cx, y + bh * 0.52);
     }
   }
-  // painted block-number digits: white paint mask in alpha, coloured in the shader
-  const dy = 15 * bh, dw = W / 10;
+  // painted block-number glyphs: white paint mask in alpha, coloured in the shader. Heavy grotesque (HDB's numerals are
+  // fat sans-serif signwriting), stroked a little fatter still so they hold up as small as a phone draws them
+  const dy = 15 * bh, dw = W / BLOCK_GLYPHS.length;
   g.clearRect(0, dy, W, bh);
-  g.fillStyle = '#ffffff';
-  g.font = `bold ${Math.round(bh * 0.8)}px "Helvetica Neue", Arial, sans-serif`;
-  for (let d = 0; d < 10; d++) g.fillText(String(d), d * dw + dw / 2, dy + bh * 0.53);
+  g.fillStyle = g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.lineJoin = 'round';
+  g.font = `bold ${Math.round(bh * 0.86)}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  for (let d = 0; d < BLOCK_GLYPHS.length; d++) {
+    const ch = BLOCK_GLYPHS[d], x = d * dw + dw / 2, y = dy + bh * 0.55;
+    g.fillText(ch, x, y); g.strokeText(ch, x, y);
+  }
   // the hawker centre: stall lightboxes, the tray-return board, the NEA grade sticker (a square cell at the left)
   const cell = i => [(i % SIGN_COLS) * bw, Math.floor(i / SIGN_COLS) * bh];
   FOOD.forEach((f, k) => foodBoard(g, ...cell(FOOD_FIRST + k), bw, bh, f, rnd));

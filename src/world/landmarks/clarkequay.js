@@ -10,6 +10,7 @@ import {
   THREE, U, Bucket, materials, nightGlowMaterial, uplitMaterial, ringOf, signedArea, pointInRing, pca, offsetRing,
   exclusionsForBuildings, extrudeFootprint, footprintClearing, canvasTexture, rng,
 } from './common.js';
+import { SIGN_POOLS, DISTRICT_POOL, signCode } from '../../gfx/signAtlas.js';
 
 // A Merchants' Court, B The Foundry, C The Cannery, D, the two river-corner units of A, E Traders Market (two parts)
 const BLOCKS = [1039, 13, 8356, 1038, 1041, 1040, 11, 1042];
@@ -97,6 +98,27 @@ class FacadeWalls {
   }
 }
 
+/**
+ * The shopfronts' boards (signAtlas.js signCode), dealt from the quay's pool of bars and restaurants round each block
+ * (7 apart through it): of the next few in that order, the one whose twin hangs furthest away (there are more
+ * shopfronts within six units than signs in the pool)
+ */
+class Boards {
+  constructor() { this.pool = DISTRICT_POOL['Clarke Quay']; this.n = SIGN_POOLS[this.pool].length; this.k = 0; this.hung = []; }
+  deal([x, z]) {
+    const P = SIGN_POOLS[this.pool];
+    let base = 0, far = -1;
+    for (let t = 0; t < this.n && far < Infinity; t++) {
+      const c = ((this.k + t) * 7) % this.n;
+      let d = Infinity; for (const h of this.hung) if (h[2] === P[c]) d = Math.min(d, Math.hypot(h[0] - x, h[1] - z));
+      if (d > far) { far = d; base = c; }
+    }
+    this.k++;
+    this.hung.push([x, z, P[base]]);
+    return signCode(this.pool, base, 1);
+  }
+}
+
 // orange clay pan tiles, ~0.25 m barrels in 0.33 m courses: shading of each barrel, the shadow under every course's
 // lip, a tile-to-tile tone (canvas x: along the ridge, y: down the slope; TILE_M metres a repeat)
 function roofTileTexture() {
@@ -157,7 +179,7 @@ function godownMaterials() {
  * row of gables (eave at the valleys, ridge mid-bay) continued linearly past the end walls into the eaves overhang.
  * Returns the block's shopfronts (wall pieces, for the neon) as { a, b, n, id }.
  */
-function godownBlock(T, W, ring, mats, seed) {
+function godownBlock(T, W, ring, mats, seed, boards) {
   const r = signedArea(ring) < 0 ? ring.slice().reverse() : ring.slice();
   const P = pca(r), [ux, uz] = P.dir, [cx, cz] = P.c;
   const nb = Math.max(1, Math.round(P.len / BAY)), bw = P.len / nb, u0 = -P.len / 2, rise = bw / 2 * PITCH;
@@ -187,7 +209,7 @@ function godownBlock(T, W, ring, mats, seed) {
       const a = [p[0] + d[0] * s0, p[1] + d[1] * s0], b = [p[0] + d[0] * s1, p[1] + d[1] * s1], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const uh = unitHash(bayOf(U_(...m)), V_(...m)), col = lin(PASTELS[uh % PASTELS.length]), unitSeed = hash(uh * 0.71 + seed);
       const accent = (uh >> 3) % 8, ha = H(U_(...a)), hb = H(U_(...b));
-      const shop = W.record([4, unitSeed, FLOOR, 0], [len, EAVE, 0, accent + 16 * 1 + 128 * 1]);
+      const shop = W.record([4, unitSeed, FLOOR, 0], [len, EAVE, boards.deal(m), accent + 16 * 1 + 128 * 1]);
       W.poly(a, d, n, [[0, 0], [len, 0], [len, EAVE], [0, EAVE]], col, shop);
       if (ha > EAVE + 0.01 || hb > EAVE + 0.01) W.poly(a, d, n, [[0, EAVE], [len, EAVE], [len, hb], [0, ha]], col, W.record([11, unitSeed, FLOOR, 0], [len, Math.max(ha, hb), 0, accent]));
       if (len > 2.5) fronts.push({ a, b, n: [n[0], n[2]], id: uh + seed * 0.37 });
@@ -466,7 +488,8 @@ export function buildClarkeQuay(city, quality, renderer, env = {}) {
   const mats = godownMaterials();
   const T = new Tris(), W = new FacadeWalls();
   const walls = blocks.map(b => ringOf(b));
-  const fronts = walls.flatMap((r, i) => godownBlock(T, W, r, mats, 11 + i * 7));
+  const boards = new Boards();
+  const fronts = walls.flatMap((r, i) => godownBlock(T, W, r, mats, 11 + i * 7, boards));
   const B = new Bucket();
   T.addTo(B);
   const street = byId.get(STREETS) ? ringOf(byId.get(STREETS)) : null;

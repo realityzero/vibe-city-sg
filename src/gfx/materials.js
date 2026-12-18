@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { U } from './globals.js';
 import { NOISE, AA } from './shaderlib.js';
-import { makeSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT } from './signAtlas.js';
-import { makeInteriorAtlas } from './interiorAtlas.js';
+import { makeSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL } from './signAtlas.js';
+import { makeInteriorAtlas, INTERIOR } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
 
 export const LIT = { office: { value: 0.0 }, resi: { value: 0.0 } };
@@ -66,29 +66,32 @@ const COMMON_VBODY = /* glsl */`vWPos = (modelMatrix * vec4(transformed, 1.0)).x
 
 // ------------------------------------------------------------------ facades
 // shophouse terraces: a long shophouse wall is a row of ~5.5 m units (the five-foot-way piers, signboards and window
-// bays follow the same grid), each painted its own pastel; a quarter keep the building's colour
+// bays follow the same grid), each painted its own pastel. The pastels run warm and cool in turn and a terrace steps
+// through them one unit at a time (from its own start, either way), so no two neighbours ever share a colour — drawn
+// independently, a quarter of them once kept the building's colour, and three of the Southbridge Hotel's five units
+// came out the same teal: one long monolith
 const SHOP_UNITS = /* glsl */`
-      vec3 shopPastel(float h) {
-        h = floor(h * 12.0);
-        if (h < 0.5) return vec3(0.392, 0.687, 0.485);
-        if (h < 1.5) return vec3(0.905, 0.468, 0.539);
-        if (h < 2.5) return vec3(0.922, 0.768, 0.356);
-        if (h < 3.5) return vec3(0.397, 0.672, 0.784);
-        if (h < 4.5) return vec3(0.930, 0.558, 0.347);
-        if (h < 5.5) return vec3(0.584, 0.468, 0.776);
-        if (h < 6.5) return vec3(0.807, 0.392, 0.202);
-        if (h < 7.5) return vec3(0.462, 0.745, 0.651);
-        if (h < 8.5) return vec3(0.947, 0.665, 0.386);
-        if (h < 9.5) return vec3(0.658, 0.745, 0.328);
-        if (h < 10.5) return vec3(0.342, 0.558, 0.807);
-        return vec3(0.863, 0.440, 0.356);
+      vec3 shopPastel(float i) {
+        i = mod(i, 12.0);
+        if (i < 0.5) return vec3(0.930, 0.558, 0.347);   // peach
+        if (i < 1.5) return vec3(0.392, 0.687, 0.485);   // mint
+        if (i < 2.5) return vec3(0.905, 0.468, 0.539);   // pink
+        if (i < 3.5) return vec3(0.397, 0.672, 0.784);   // light blue
+        if (i < 4.5) return vec3(0.922, 0.768, 0.356);   // cream yellow
+        if (i < 5.5) return vec3(0.462, 0.745, 0.651);   // teal
+        if (i < 6.5) return vec3(0.863, 0.440, 0.356);   // salmon
+        if (i < 7.5) return vec3(0.584, 0.468, 0.776);   // lavender
+        if (i < 8.5) return vec3(0.947, 0.665, 0.386);   // light peach
+        if (i < 9.5) return vec3(0.342, 0.558, 0.807);   // sky blue
+        if (i < 10.5) return vec3(0.807, 0.392, 0.202);  // terracotta
+        return vec3(0.658, 0.745, 0.328);                // lime
       }`;
 const SHOP_UNIT_SETUP = /* glsl */`
       bool terr = fStyle > 3.5 && fStyle < 4.5 && fFlag < 2.5 && wallLen > 8.0;
       float unitN = max(1.0, floor(wallLen / 5.5 + 0.5)), unitW = wallLen / unitN;
       float unitId = floor(vWall.x / unitW), unitU = vWall.x - unitId * unitW;
       float unitH = hash12(vec2(unitId * 3.1 + 0.7, fSeed * 47.0));
-      if (terr && unitH < 0.75) wallCol = shopPastel(fract(unitH * 1.33 + fSeed * 5.0));`;
+      if (terr) wallCol = shopPastel(floor(fSeed * 12.0) + unitId * (fract(fSeed * 7.3) < 0.5 ? 1.0 : -1.0));`;
 // cheap variant for the half-res planar water reflection: wall colour, the window grid (filtered to its average where
 // windows are sub-pixel) and lit windows at night; no interior mapping, weathering, signs, trims or normal tilt
 const FACADE_REFLECTION_FRAG = /* glsl */`
@@ -106,7 +109,7 @@ ${SHOP_UNIT_SETUP}
         if (fStyle < 0.5) { colW = 1.6; lo = vec2(0.03, 0.11); hi = vec2(0.97, 0.985); albedo = mix(albedo * 0.55, vec3(0.32), 0.35); fMetal = 0.6; fRough = 0.35; }
         else if (fStyle < 1.5) { colW = 2.8; lo = vec2(0.05, 0.30); hi = vec2(0.95, 0.88); }
         else if (fStyle < 2.5) { colW = 2.7; lo = vec2(0.14, 0.22); hi = vec2(0.86, 0.84); }
-        else if (fStyle < 3.5) { colW = fFlag > 4.5 ? 0.0 : 3.0; lo = vec2(0.22, 0.34); hi = vec2(0.78, 0.80); }
+        else if (fStyle < 3.5) { colW = fFlag > 4.5 ? 0.0 : fTop > 45.0 ? 3.6 : 3.0; lo = vec2(0.22, 0.34); hi = vec2(0.78, 0.80); }
         else if (fStyle < 4.5) { colW = 2.5; lo = vec2(0.22, 0.14); hi = vec2(0.78, 0.84); }
         else if (fStyle < 5.5) { colW = 3.0; lo = vec2(0.18, 0.30); hi = vec2(0.82, 0.82); }
         else if (fStyle < 6.5) { colW = 3.4; lo = vec2(0.3, 0.18); hi = vec2(0.7, 0.82); }
@@ -179,12 +182,26 @@ export function createFacadeMaterial({ reflection = false } = {}) {
         float o = smoothstep(6.4 - early, 9.4 - early * 1.6, hr) * (1.0 - smoothstep(20.3 + early * 0.9, 22.9 + early * 0.6, hr));
         return mix(0.025, 0.95, o);
       }
-      // interior atlas (interiorAtlas.js): 8 back-wall scenes in 4 x 2 cells over the top 80% of the texture
+      // interior atlas (interiorAtlas.js): 12 back-wall scenes in 4 x 3 cells from the top of the texture, the signage
+      // strip along its bottom
+      const float CELL_V = ${INTERIOR.CELL / INTERIOR.H}, STRIP_V = ${INTERIOR.STRIP / INTERIOR.H};
       vec3 interiorCell(float i, vec2 lc, vec2 gx, vec2 gy) {
         lc = clamp(lc, vec2(0.015), vec2(0.985));
-        vec2 uv = vec2((mod(i, 4.0) + lc.x) * 0.25, 1.0 - (floor(i / 4.0) + 1.0 - lc.y) * 0.4);
-        return textureGrad(uInterior, uv, gx * vec2(0.25, 0.4), gy * vec2(0.25, 0.4)).rgb;
+        vec2 uv = vec2((mod(i, 4.0) + lc.x) * 0.25, 1.0 - (floor(i / 4.0) + 1.0 - lc.y) * CELL_V);
+        return textureGrad(uInterior, uv, gx * vec2(0.25, CELL_V), gy * vec2(0.25, CELL_V)).rgb;
       }
+      ${SIGN_GLSL}
+      // the board over shop unit k of a wall (counted left to right seen from the street): the city builder deals each
+      // shop wall a run through its district's pool (vF2.z, signAtlas.js signCode); a wall without one draws from all
+      int shopSign(float code, float k, float seed, float wallId) {
+        float c = floor(code + 0.5) - 1.0, pool = 0.0, base, stride = 7.0;
+        if (c >= 0.0) { pool = mod(c, 8.0); base = mod(floor(c / 8.0), 64.0); stride = floor(c / 512.0); }
+        else base = floor(hash12(vec2(wallId * 1.3 + 3.0, seed * 37.0)) * 60.0);
+        int p = int(pool);
+        return SIGN_POOL[POOL_START[p] + int(mod(base + k * stride, float(POOL_N[p])))];
+      }
+      // shops' hours: most trade ~08:00-21:00 (shopOpenFrac), bars from lunch to ~02:00
+      float barOpenFrac(float hr) { return mix(0.03, 0.95, clamp(smoothstep(11.5, 13.0, hr) + 1.0 - smoothstep(1.2, 2.6, hr), 0.0, 1.0)); }
       vec3 hdbAccent(float i) {
         i = mod(i, 8.0);
         if (i < 0.5) return vec3(0.69, 0.10, 0.08);
@@ -231,7 +248,7 @@ ${SHOP_UNIT_SETUP}
       bool horiz = abs(N.y) > 0.7;
       float wallId = horiz ? 0.0 : floor(atan(N.z, N.x) * 2.0 + 10.0);
       bool special = fStyle > 11.5; // arcade soffit / columns / five-foot-way floor
-      if (special || fFlag > 1.5 && fFlag < 3.5 || fFlag > 5.5) { fSpecOcc = 0.2; fAmbOcc = fStyle > 12.5 && fStyle < 13.5 ? 0.8 : 0.55; }
+      if (special || fFlag > 1.5 && fFlag < 3.5 || fFlag > 5.5 && fFlag < 6.5) { fSpecOcc = 0.2; fAmbOcc = fStyle > 12.5 && fStyle < 13.5 ? 0.8 : 0.55; }
       // shophouse fronts and their piers at night: the light of the shop in this unit (open by the shop clock) spills
       // out of the five-foot-way and up the wall (fragAfterEmissive) — warm bulbs, or a provision shop's cool tubes
       vec3 fSpill = vec3(0.0);
@@ -335,7 +352,8 @@ ${SHOP_UNIT_SETUP}
         if (glassType > 0.45 && glassType < 0.72) { wLo = vec2(0.02, 0.38); wHi = vec2(0.98, 0.97); } }
       else if (fStyle < 1.5) { colW = 2.6 + fSeed * 0.8; wLo = vec2(0.05, 0.30); wHi = vec2(0.95, 0.88); }
       else if (fStyle < 2.5) { colW = 2.7; wLo = vec2(0.14, 0.22); wHi = vec2(0.86, 0.84); }
-      else if (fStyle < 3.5) { colW = fFlag > 4.5 ? 0.0 : 3.0; wLo = vec2(0.22, 0.34); wHi = vec2(0.78, 0.80); }
+      // (HDB: wider bays on tall blocks — see the shelter columns below)
+      else if (fStyle < 3.5) { colW = fFlag > 4.5 ? 0.0 : fTop > 45.0 ? 3.6 : 3.0; wLo = vec2(0.22, 0.34); wHi = vec2(0.78, 0.80); }
       else if (fStyle < 4.5) { colW = 2.5; wLo = vec2(0.22, 0.14); wHi = vec2(0.78, 0.84); }
       else if (fStyle < 5.5) { colW = 3.0; wLo = vec2(0.18, 0.30); wHi = vec2(0.82, 0.82); }
       else if (fStyle < 6.5) { colW = 3.4; wLo = vec2(0.3, 0.18); wHi = vec2(0.7, 0.82); }
@@ -346,22 +364,58 @@ ${SHOP_UNIT_SETUP}
 
       if (fStyle > 8.5 && fStyle < 9.5) albedo *= 0.88 + 0.12 * aaPulse(vWall.x * 3.0 + 0.5, 0.5); // corrugated cladding
 
-      // ---- HDB end walls: blank, two accent pinstripes and the painted block number near the top
-      if (hdb && fFlag > 4.5) {
-        float ex = min(vWall.x, wallLen - vWall.x);
-        albedo = mix(albedo, hdbAccent(fAccent), aaBand(ex, 0.9, 1.25) * step(fBase + fh, vWall.y) * 0.85);
-        float num = floor(1.0 + hash12(vec2(fSeed * 91.0, 3.0)) * 698.0);
-        float nd = num < 9.5 ? 1.0 : (num < 99.5 ? 2.0 : 3.0);
-        float dH = clamp(wallLen * 0.2, 2.4, 4.2), dW = dH * 0.6;
-        float lx = ((wallLen - vWall.x) - (wallLen - nd * dW) * 0.5) / dW, ly = (vWall.y - (fTop - 1.4 - dH)) / dH;
-        if (lx >= 0.0 && lx < nd && ly >= 0.0 && ly < 1.0) {
-          float di = floor(lx);
-          float dig = mod(floor(num / pow(10.0, nd - 1.0 - di) + 1e-3), 10.0);
-          // sample the inner 86% of the glyph cell so mips never bleed in the neighbouring cells / board row
-          vec2 g = vec2(lx, -ly) * 0.86 / vec2(10.0, SIGN_GRID.y);
-          float a = textureGrad(uSigns, vec2((dig + 0.07 + fract(lx) * 0.86) / 10.0, (15.07 + (1.0 - ly) * 0.86) / SIGN_GRID.y), dFdx(g), dFdy(g)).a;
-          albedo = mix(albedo, hdbAccent(fAccent) * 0.55, a);
+      // ---- HDB end walls: a gable painted in blocks of the estate's colours (a pastel field, the corner pinstripes, the
+      // floor slabs' joints) under a band of the block's accent along the top, carrying its number in fat signwriting:
+      // OSM's addr:housenumber ("119B", vF2.z: signAtlas.js blockCode) where mapped — the number residents look for
+      if (hdb && fFlag > 4.5 && fFlag < 5.5) {
+        vec3 acc = hdbAccent(fAccent);
+        float xs = wallLen - vWall.x, ex = min(vWall.x, xs), u01 = xs / wallLen;   // (left to right seen from outside)
+        float above = step(fBase + fh, vWall.y);
+        float dH = clamp(wallLen * 0.3, 3.2, 6.0), bandTop = fTop - 0.45, bandBot = bandTop - dH - 0.5;
+        float sch = floor(fract(fSeed * 13.7) * 3.0);
+        float f0 = sch < 0.5 ? 0.3 : sch < 1.5 ? -1.0 : 0.8, f1 = sch < 0.5 ? 0.7 : sch < 1.5 ? 0.38 : 2.0;
+        float field = (aaBand(u01, f0, f1) + (sch > 1.5 ? aaBand(u01, -1.0, 0.2) : 0.0)) * above * (1.0 - aaStep(bandBot - 1.2, vWall.y));
+        albedo = mix(albedo, mix(wallCol, acc * 1.1 + 0.1, 0.55), field);
+        // a solid accent stripe down the field's inner edge, and the corner pinstripes
+        float edgeM = min(min(abs(u01 - f0), abs(u01 - f1)), sch > 1.5 ? abs(u01 - 0.2) : 1.0) * wallLen;
+        albedo = mix(albedo, acc, aaBand(edgeM, 0.0, 0.55) * field);
+        albedo = mix(albedo, acc, aaBand(ex, 0.9, 1.25) * above * 0.85);
+        float fq = fy0 / fh;
+        albedo *= 1.0 - 0.07 * aaBand(fract(fq), 0.0, 0.025) * above * (1.0 - smoothstep(0.1, 0.4, fwidth(fq)));
+        // the number band: most blocks white numerals on the accent, the rest the accent on a pale band
+        bool paleBand = fract(fSeed * 29.3) < 0.3;
+        float band = aaBand(vWall.y, bandBot, bandTop);
+        vec3 bandCol = paleBand ? vec3(0.92, 0.91, 0.87) : acc * 0.9, inkCol = paleBand ? acc * 0.8 : vec3(0.95, 0.94, 0.9);
+        albedo = mix(albedo, bandCol, band);
+        albedo = mix(albedo, vec3(0.9, 0.9, 0.86), aaBand(vWall.y, bandTop, bandTop + 0.12) + aaBand(vWall.y, bandBot - 0.12, bandBot));
+        float bn = floor(vF2.z + 0.5);
+        if (bn < 0.5) bn = floor(1.0 + hash12(vec2(fSeed * 91.0, 3.0)) * 698.0);
+        float num = mod(bn, 1000.0), letter = floor(bn / 1000.0);
+        float nd = num < 9.5 ? 1.0 : (num < 99.5 ? 2.0 : 3.0), ng = nd + step(0.5, letter);
+        float dW = dH * ${(2048 / BLOCK_GLYPHS.length / 128).toFixed(4)} * 0.86;   // (a glyph cell's aspect, set a little tighter)
+        float lx = (xs - (wallLen - ng * dW) * 0.5) / dW, ly = (vWall.y - (bandBot + 0.25)) / dH;
+        if (lx >= 0.0 && lx < ng && ly >= 0.0 && ly < 1.0) {
+          float gi = floor(lx);
+          float glyph = gi < nd - 0.5 ? mod(floor(num / pow(10.0, nd - 1.0 - gi) + 1e-3), 10.0) : 9.0 + letter;
+          // the inner 90% of the glyph cell, faded out towards its edges (where far mips bleed in the boards of the rows
+          // above and below: a dotted frame round the number); magnified, the mask's edge is cut at half coverage
+          // (crisp, not a soft blur); minified, coverage as it is
+          vec2 g = vec2(lx, -ly) * 0.9 / vec2(${BLOCK_GLYPHS.length}.0, SIGN_GRID.y);
+          float a = textureGrad(uSigns, vec2((glyph + 0.05 + fract(lx) * 0.9) / ${BLOCK_GLYPHS.length}.0, (15.05 + (1.0 - ly) * 0.9) / SIGN_GRID.y), dFdx(g), dFdy(g)).a;
+          a *= smoothstep(0.02, 0.1, ly) * (1.0 - smoothstep(0.9, 0.98, ly)) * smoothstep(0.0, 0.04, fract(lx)) * (1.0 - smoothstep(0.96, 1.0, fract(lx)));
+          float tpp = fwidth(lx) * ${(2048 / BLOCK_GLYPHS.length * 0.9).toFixed(1)};
+          float w = clamp(fwidth(a), 0.02, 0.5);
+          a = mix(smoothstep(0.5 - w, 0.5 + w, a), a, smoothstep(0.8, 1.6, tpp));
+          albedo = mix(albedo, inkCol, a * band);
         }
+      } else if (hdb && fFlag > 6.5) {
+        // ---- rooftop crown (lift motor rooms, the water tank: city builder): the block's accent band round the top over
+        // a white line, a louvred vent panel in each wall
+        float yT = fTop - vWall.y;
+        albedo = mix(albedo, hdbAccent(fAccent), aaBand(yT, -1.0, 0.55) * 0.9);
+        albedo = mix(albedo, vec3(0.9, 0.9, 0.87), aaBand(yT, 0.55, 0.68));
+        float lv = aaBand(abs(vWall.x - wallLen * 0.5), -1.0, min(1.1, wallLen * 0.2)) * aaBand(fy0, 0.9, 2.3);
+        albedo = mix(albedo, albedo * (0.5 + 0.35 * aaPulse(vWall.y * 8.0, 0.5)), lv);
       }
 
       if (colW > 0.0 && fh > 0.5) {
@@ -380,16 +434,20 @@ ${SHOP_UNIT_SETUP}
         bool lobby = ground && fStyle < 2.5 && fFlag < 0.5 && ((fUse > 1.5 && fUse < 8.5 && fUse != 3.0 && fUse != 5.0) || (fUse < 0.5 && fStyle < 1.5 && fTop >= 60.0));
         bool hdbCorr = hdb && fFlag > 3.5 && fFlag < 4.5;
         bool hdbVoid = hdb && fFlag > 2.5 && fFlag < 3.5;
-        // ground-floor shops trade by the clock: per-unit hours, ~6% vacant units, a family of goods per unit
+        // shop units on the signboards' ~5.5 m grid (k counts left to right seen from the street): each is one shop —
+        // its board (shopSign), the trade behind it (SIGN_TRADE: the interior), its hours; ~8% stand empty, shuttered
+        bool shopWall = shopUse && fFlag < 5.5 && ((fStyle > 3.5 && fStyle < 5.5) || (fStyle > 0.5 && fStyle < 1.5 && fTop < 60.0));
+        float shopBw = wallLen / max(1.0, floor(wallLen / 5.5 + 0.5)), shopUk = (wallLen - vWall.x) / shopBw, shopK = floor(shopUk);
+        int shopSg = 0; bool unitVacant = false;
+        if (shopWall) { shopSg = shopSign(vF2.z, shopK, fSeed, wallId); unitVacant = hash12(vec2(shopK * 5.1 + wallId, fSeed * 71.0)) < 0.08; }
         bool shopG = ground && shop && shopUse;
-        float famH = hash12(vec2(cid.x * 3.7 + wallId * 1.9, fSeed * 53.0));
-        float shopFam = famH < 0.24 ? 0.0 : famH < 0.42 ? 1.0 : famH < 0.52 ? 4.0 : famH < 0.64 ? 5.0 : famH < 0.8 ? 6.0 : 7.0;
-        if (fFlag > 5.5) shopFam = famH < 0.65 ? 1.0 : famH < 0.85 ? 5.0 : 0.0;   // hawker stalls: food and drinks
-        bool shopOpen = false, glassFront = shopFam > 3.5 && shopFam != 6.0; // goldsmith, bakery, pharmacy: air-conditioned
+        float shopFam = shopWall ? float(SIGN_TRADE[shopSg]) : 0.0;
+        if (fFlag > 5.5) { float famH = hash12(vec2(cid.x * 3.7 + wallId * 1.9, fSeed * 53.0)); shopFam = famH < 0.65 ? 1.0 : famH < 0.85 ? 5.0 : 0.0; }   // hawker stalls: food and drinks
+        // air-conditioned behind glass: offices and banks, goldsmiths, bakeries, pharmacies, salons, bars
+        bool shopOpen = false, glassFront = shopFam == 2.0 || shopFam == 4.0 || shopFam == 5.0 || shopFam == 7.0 || shopFam == 9.0 || shopFam == 10.0;
         if (shopG) {
-          float early = shopFam == 1.0 || shopFam == 5.0 ? 1.0 : 0.0;
-          bool vacant = hash12(vec2(cid.x * 5.1 + wallId, fSeed * 71.0)) < 0.04;
-          shopOpen = !vacant && hash12(vec2(cid.x * 2.3 + wallId * 7.0, fSeed * 13.0)) < shopOpenFrac(localHour(), early);
+          float hr = localHour(), early = shopFam == 1.0 || shopFam == 5.0 ? 1.0 : 0.0;
+          shopOpen = !unitVacant && hash12(vec2(shopK * 2.3 + wallId * 7.0, fSeed * 13.0)) < (shopFam == 10.0 ? barOpenFrac(hr) : shopOpenFrac(hr, early));
         }
         bool healthLobby = false;
         vec2 lo = wLo, hi = wHi;
@@ -534,6 +592,13 @@ ${SHOP_UNIT_SETUP}
             albedo = mix(albedo, albedo * 1.08, ledge);
             albedo *= 1.0 - 0.28 * aaBand(cf.y, 0.09, 0.16) * (1.0 - far);
             float core = step(abs(cid.x - floor(nCols * (0.3 + 0.4 * fract(fSeed * 7.0)))), 0.5) * step(22.0, wallLen) * step(0.5, cell.y);
+            // tall blocks: every third bay is the flats' windowless household-shelter column, in the block's pastel. 40
+            // storeys of identical windows edge to edge read as Hong Kong's estates, not Toa Payoh's
+            if (fTop > 45.0 && core < 0.5 && cell.y > 1.0 && mod(cid.x + floor(fract(fSeed * 31.0) * 3.0), 3.0) < 0.5) {
+              albedo = mix(albedo, pastel, 0.75);
+              albedo *= 1.0 - 0.12 * aaBand(cf.x, 0.0, 0.04) - 0.12 * aaBand(cf.x, 0.96, 1.0);   // (its reveals)
+              win = 0.0;
+            }
             if (core > 0.5) {
               // stair core: accent panel with a column of breeze-block vents
               vec2 bq = fract(vec2(cf.x * cw, cf.y * fh) / 0.3);
@@ -587,6 +652,23 @@ ${SHOP_UNIT_SETUP}
           float cornice = (cell.y > nFloors - 0.18) ? 1.0 : 0.0;
           albedo = mix(albedo, trim, cornice * 0.8);
           albedo *= 1.0 - 0.35 * aaBand(cell.y, nFloors - 0.2, nFloors - 0.17);
+          // each unit's own crown under the eaves, as its owner had it done: a plain moulding, a dentil course, a frieze
+          // of Peranakan tiles, or the cornice picked out in a deeper shade of the unit's colour
+          if (terr && cornice > 0.5 && far < 0.9) {
+            float ck = floor(hash12(vec2(unitId * 7.7 + 1.3, fSeed * 59.0)) * 4.0), ym = (cell.y - nFloors + 0.18) * fh;
+            if (ck < 0.5) {
+              float d = aaPulse(vWall.x / 0.22, 0.5) * aaBand(ym, 0.1, 0.26);
+              albedo = mix(albedo, trim * 1.06, d);
+              albedo *= 1.0 - 0.3 * aaBand(ym, 0.06, 0.1);
+            } else if (ck < 1.5) {
+              vec2 tq = vec2(vWall.x, ym - 0.18) / 0.16, tf = fract(tq);
+              float inT = aaBand(ym, 0.18, 0.5);
+              vec3 tc = mix(vec3(0.93, 0.91, 0.85), mix(vec3(0.15, 0.38, 0.58), vec3(0.72, 0.18, 0.25), step(0.5, hash12(floor(tq) + fSeed * 9.0))), 1.0 - smoothstep(0.26, 0.32, length(tf - 0.5)));
+              tc = mix(tc, vec3(0.6), (1.0 - aaBand(tf.x, 0.05, 0.95) * aaBand(tf.y, 0.05, 0.95)) * 0.6);
+              albedo = mix(albedo, tc, inT); fRough = mix(fRough, 0.35, inT);
+            } else if (ck < 2.5) albedo = mix(albedo, wallCol * 0.72, aaBand(ym, 0.08, 0.55));
+            albedo *= 1.0 - 0.25 * (1.0 - far) * aaBand(ym, 0.6, 0.64);   // (the moulding's drip line)
+          }
           if (!ground) albedo *= 1.0 - 0.25 * aaBand(cf.y, hi.y, hi.y + 0.03);
         } else if (fStyle > 5.5 && fStyle < 6.5) {
           if (ground) albedo *= 0.88 + 0.12 * (1.0 - aaPulse(vWall.y * 1.6, 0.12));
@@ -662,7 +744,7 @@ ${SHOP_UNIT_SETUP}
           // and night: unlit, their arched glazing in the shade read as a row of black holes. Both turn down after dark,
           // when the exposure opens up 2-4x: at daytime strength the arches blew out to flat white
           if (ground && ((shop && !shopUse) || (fStyle > 5.5 && fStyle < 6.5))) { lampI = (0.58 + 0.2 * h) * mix(1.0, 0.5, uNight); lampCol = vec3(1.0, 0.82, 0.6); }
-          if (shopG) { lampI = shopOpen ? (0.62 + 0.25 * h) * mix(1.0, 0.42, uNight) : 0.0; lampCol = shopFam == 4.0 || shopFam == 5.0 ? vec3(1.0, 0.8, 0.58) : mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 0.9, 0.76), step(0.7, h2)); roomBase = mix(vec3(0.55, 0.38, 0.22), vec3(0.42, 0.45, 0.4), h2); }
+          if (shopG) { lampI = shopOpen ? (0.62 + 0.25 * h) * mix(1.0, 0.42, uNight) : 0.0; lampCol = shopFam == 10.0 ? vec3(1.0, 0.62, 0.34) : shopFam == 4.0 || shopFam == 5.0 || shopFam == 8.0 ? vec3(1.0, 0.8, 0.58) : mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 0.9, 0.76), step(0.7, h2)); roomBase = mix(vec3(0.55, 0.38, 0.22), vec3(0.42, 0.45, 0.4), h2); }
           vec3 interior;
           if (camDist < uDetailDist && far < 0.5 && !(ground && hdb)) {
             vec3 T = vec3(-N.z, 0.0, N.x);
@@ -813,7 +895,7 @@ ${SHOP_UNIT_SETUP}
           float yb = fh * 0.76, pxs = camDist * 0.0011;
           vec2 sp = vec2((u - x0) / sw, (fy0 - yb) / sh);
           if (sp.x > 0.0 && sp.x < 1.0 && sp.y > 0.0 && sp.y < 1.0) {
-            float m = dot(textureGrad(uInterior, vec2(sp.x * 0.5, sp.y * 0.2), vec2(pxs / sw * 0.5, 0.0), vec2(0.0, pxs / sh * 0.2)).rgb, vec3(0.333));
+            float m = dot(textureGrad(uInterior, vec2(sp.x * 0.5, sp.y * STRIP_V), vec2(pxs / sw * 0.5, 0.0), vec2(0.0, pxs / sh * STRIP_V)).rgb, vec3(0.333));
             m = smoothstep(0.25, 0.75, m);
             albedo = mix(albedo, vec3(0.93), m); fMetal = mix(fMetal, 0.0, m); fRough = mix(fRough, 0.4, m);
             fEmis += vec3(0.95, 1.0, 1.0) * m * (0.03 + uNight * 2.4);
@@ -824,44 +906,45 @@ ${SHOP_UNIT_SETUP}
             vec2 pp = vec2((u - px0) / pw, (fy0 - yb - (sh - ph) * 0.5) / ph);
             if (pp.x > 0.0 && pp.x < 1.0 && pp.y > 0.0 && pp.y < 1.0) {
               float k = blk - 1.0;
-              vec2 puv = vec2(0.5 + (mod(k, 4.0) + clamp(pp.x, 0.03, 0.97)) * 0.125, 1.0 - (512.0 + floor(k / 4.0) * 64.0 + (1.0 - clamp(pp.y, 0.04, 0.96)) * 64.0) / 640.0);
-              vec3 pc = textureGrad(uInterior, puv, vec2(pxs / pw * 0.125, 0.0), vec2(0.0, pxs / ph * 0.1)).rgb;
+              vec2 puv = vec2(0.5 + (mod(k, 4.0) + clamp(pp.x, 0.03, 0.97)) * 0.125, (1.0 - floor(k / 4.0) + clamp(pp.y, 0.04, 0.96)) * STRIP_V * 0.5);
+              vec3 pc = textureGrad(uInterior, puv, vec2(pxs / pw * 0.125, 0.0), vec2(0.0, pxs / ph * STRIP_V * 0.5)).rgb;
               albedo = pc; fMetal = 0.0; fRough = 0.45;
               fEmis += pc * (0.02 + uNight * 0.9);
             }
           }
         }
-        // ---- shop signboards: over the five-foot-way (atlas boards, one per bay) and small boards over shopfronts
+        // ---- shop signboards: each unit's own board over the five-foot-way, and the same shop's name over its door
+        // (on a recessed shopfront, or a street wall with no five-foot-way); an empty unit has neither
+        float lightbox = shopWall ? hash12(vec2(shopK * 1.7 + 3.0, fSeed * 91.0 + wallId)) : 1.0;
         if (shopFront && cid.y > 0.5 && cid.y < 1.5 && cf.y < 0.37) {
-          float nb = max(1.0, floor(wallLen / 5.5 + 0.5)), bw = wallLen / nb;
-          vec2 bc = vec2((wallLen - vWall.x) / bw, (fy0 / fh - 1.0)); // u runs right-to-left seen from outside
+          vec2 bc = vec2(shopUk, fy0 / fh - 1.0);
           vec2 bp = vec2((fract(bc.x) - 0.07) / 0.86, (bc.y - 0.06) / 0.27);
-          if (bp.x > 0.0 && bp.x < 1.0 && bp.y > 0.0 && bp.y < 1.0) {
-            float hb = hash12(vec2(floor(bc.x) * 1.7 + 3.0, fSeed * 91.0 + wallId));
-            if (hb < 0.9) {
-              float idx = floor(hash12(vec2(floor(bc.x) * 5.3 + wallId * 1.3, fSeed * 37.0)) * 60.0);
-              vec2 gx = dFdx(bc) / vec2(0.86, 0.27), gy = dFdy(bc) / vec2(0.86, 0.27);
-              vec3 sg = signBoard(idx, bp, gx, gy).rgb;
-              albedo = sg * (1.0 - 0.25 * aaBand(bp.y, 0.0, 0.08));
-              fRough = 0.5; fMetal = 0.0;
-              fEmis += sg * (hb < 0.45 ? 0.04 + uNight * 0.9 : uNight * 0.12);
-            }
+          if (!unitVacant && bp.x > 0.0 && bp.x < 1.0 && bp.y > 0.0 && bp.y < 1.0) {
+            vec2 gx = dFdx(bc) / vec2(0.86, 0.27), gy = dFdy(bc) / vec2(0.86, 0.27);
+            vec3 sg = signBoard(float(shopSg), bp, gx, gy).rgb;
+            albedo = sg * (1.0 - 0.25 * aaBand(bp.y, 0.0, 0.08));
+            fRough = 0.5; fMetal = 0.0;
+            fEmis += sg * (lightbox < 0.45 ? 0.04 + uNight * 0.9 : uNight * 0.12);
           }
           // shadow line under the board onto the fascia
           albedo *= 1.0 - 0.3 * aaBand(bc.y, 0.0, 0.05);
         }
-        if (ground && shopUse && !lobby && ((fStyle > 3.5 && fStyle < 5.5) || (fStyle > 0.5 && fStyle < 1.5 && fTop < 60.0)) && cf.y > (shopRecess ? 0.79 : 0.82) && cf.y < 0.985) {
-          float hb = hash12(vec2(cid.x * 1.7, fSeed * 91.0 + wallId));
-          if (hb < (fStyle < 1.5 && fUse < 0.5 ? 0.45 : 0.78)) {
-            float y0b = shopRecess ? 0.79 : 0.82;
-            vec2 bp = vec2((0.96 - cf.x) / 0.92, (cf.y - y0b) / (0.985 - y0b));
-            float idx = floor(hash12(vec2(cid.x * 2.9 + wallId * 3.7 + 7.0, fSeed * 17.0)) * 60.0);
-            vec2 g = vec2(cell.x / 0.92, cell.y / (0.985 - y0b));
-            vec3 sg = signBoard(idx, clamp(bp, 0.0, 1.0), dFdx(g), dFdy(g)).rgb;
-            float panel = aaBand(cf.x, 0.04, 0.96);
+        // (a front wall that comes down to the street — Clarke Quay's godowns — has its board right above the door)
+        float y0b = shopRecess ? 0.79 : 0.82;
+        if (ground && shopWall && !lobby && !unitVacant && !(fFlag > 0.5 && fFlag < 1.5) && cf.y > y0b - 0.02 && cf.y < 0.99
+            && (fStyle > 1.5 || hash12(vec2(shopK * 1.3, fSeed * 17.0)) < 0.45)) {
+          // a 4:1 board over the unit's shopfront: centred, but nudged inwards on a recessed wall's end units (where an
+          // outline at an angle to the street starts the shopfront a metre or two into the unit above)
+          float bh = (0.985 - y0b) * fh, bwid = min(shopBw * 0.86, bh * 4.0), nUnits = wallLen / shopBw;
+          float bx = shopRecess && nUnits > 1.5 ? (shopK < 0.5 ? 0.62 : shopK > nUnits - 1.5 ? 0.38 : 0.5) : 0.5;
+          vec2 g = vec2(shopUk * shopBw / bwid, cell.y / (0.985 - y0b));
+          vec2 bp = vec2((fract(shopUk) - bx) * shopBw / bwid + 0.5, (cf.y - y0b) / (0.985 - y0b));
+          float panel = aaBand(bp.x, 0.0, 1.0) * aaBand(bp.y, 0.0, 1.0);
+          if (panel > 0.0) {
+            vec3 sg = signBoard(float(shopSg), clamp(bp, 0.0, 1.0), dFdx(g), dFdy(g)).rgb;
             albedo = mix(albedo, sg, panel);
-            fEmis += sg * panel * (0.05 + uNight * (hb < 0.4 ? 1.0 : 0.25));
-            fRough = 0.45; fMetal = 0.0;
+            fEmis += sg * panel * (0.05 + uNight * (lightbox < 0.4 ? 1.0 : 0.25));
+            fRough = mix(fRough, 0.45, panel); fMetal = mix(fMetal, 0.0, panel);
           }
         }
         // feature lighting at night: a few towers wash their crown with floodlights from its foot, in warm white or a

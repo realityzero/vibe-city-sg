@@ -5,7 +5,8 @@ import earcut from 'earcut';
 import { buildStreetscape } from './streetscape.js';
 import { Kit, lin, STALL, TRAY } from '../streetpieces.js';
 import { hallLayout } from './hawkerhall.js';
-import { FOOD_FIRST, FOOD_COUNT } from '../../gfx/signAtlas.js';
+import { FOOD_FIRST, FOOD_COUNT, SIGN_POOLS, DISTRICT_POOL, signCode, blockCode } from '../../gfx/signAtlas.js';
+import { districtAt } from '../../ui/districts.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from '../groundmask.js';
 
 const STYLE = { glass: 0, office: 1, resi: 2, hdb: 3, shophouse: 4, lowrise: 5, civic: 6, parking: 7, canopy: 8, industrial: 9, station: 10, plain: 11 };
@@ -365,6 +366,75 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     }
   };
 
+  // ---- shop signboards. Each shop wall is dealt a run through its district's sign pool (signAtlas.js): board k (on
+  // the facade shader's ~5.5 m unit grid, counted left to right seen from the street) shows pool[(base + k * stride) %
+  // n], so along a wall no board repeats within n units; base and stride are the ones whose boards clash least with
+  // those already dealt nearby — the same sign within six units (33 m) on a wall facing the same way, or 15 m round a
+  // corner or across a lane
+  // (dealt boards live flat in 40 m cells: x, z, nx, nz, sign; a board's clashes in a scratch row per sign)
+  const SG = 40, signGrid = new Map(), SIGN_STRIDES = [1, 5, 7, 11], MAXB = 64;
+  const clash = new Float32Array(MAXB * SIGN_POOLS[0].length), bxz = new Float64Array(MAXB * 4);
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const dealSigns = (ring, flags, pool, id) => {
+    const P = SIGN_POOLS[pool], n = P.length, nE = ring.length, codes = new Array(nE).fill(0), NS = SIGN_POOLS[0].length;
+    const run = wallRuns(ring, flags), u0 = Array.from(run.u0.subarray(0, nE)), rl = Array.from(run.len.subarray(0, nE));
+    const elen = i => Math.hypot(ring[(i + 1) % nE][0] - ring[i][0], ring[(i + 1) % nE][1] - ring[i][1]);
+    for (let s0 = 0; s0 < nE; s0++) {
+      if (u0[s0] !== 0 || rl[s0] < 0.05) continue;
+      let last = s0; for (let k = 1, i = (s0 + 1) % nE; k < nE && !(u0[i] === 0 && rl[i] >= 0.05); k++, i = (i + 1) % nE) last = i;
+      const L = rl[s0], nb = Math.min(MAXB, Math.max(1, Math.floor(L / 5.5 + 0.5))), bw = L / nb;
+      clash.fill(0, 0, nb * NS);
+      for (let k = 0; k < nb; k++) {
+        // the board's centre: u along the run from its start (board 0 at the far end, as the shader counts)
+        const u = L - (k + 0.5) * bw;
+        let e = s0; while (e !== last && u >= u0[e] + elen(e)) e = (e + 1) % nE;
+        const p = ring[e], q = ring[(e + 1) % nE], el = elen(e) || 1, t = Math.min(1, Math.max(0, (u - u0[e]) / el));
+        const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t, nx = (q[1] - p[1]) / el, nz = -(q[0] - p[0]) / el;
+        bxz[k * 4] = x; bxz[k * 4 + 1] = z; bxz[k * 4 + 2] = nx; bxz[k * 4 + 3] = nz;
+        for (let gx = Math.floor((x - 33) / SG); gx <= Math.floor((x + 33) / SG); gx++) for (let gz = Math.floor((z - 33) / SG); gz <= Math.floor((z + 33) / SG); gz++) {
+          const l = signGrid.get(gx * 100003 + gz); if (!l) continue;
+          for (let j = 0; j < l.length; j += 5) {
+            const d = Math.hypot(l[j] - x, l[j + 1] - z), same = l[j + 2] * nx + l[j + 3] * nz > 0.3;
+            const w = same && d < 33 ? 2 - d / 33 : d < 15 ? 0.5 : 0;
+            if (w > 0) clash[k * NS + l[j + 4]] += w;
+          }
+        }
+      }
+      // the run (base, stride) with the fewest clashes, searched from a per-wall start so that free walls differ
+      const strides = SIGN_STRIDES.filter(st => gcd(st, n) === 1), nCand = n * strides.length;
+      const c0 = Math.floor(hash1(id * 3.7 + s0 * 1.3) * nCand);
+      let best = c0, bestCost = Infinity;
+      for (let c = 0; c < nCand && bestCost > 0; c++) {
+        const ci = (c0 + c) % nCand, base = ci % n, st = strides[Math.floor(ci / n)];
+        let cost = 0; for (let k = 0; k < nb; k++) cost += clash[k * NS + P[(base + k * st) % n]];
+        if (cost < bestCost) { bestCost = cost; best = ci; }
+      }
+      const base = best % n, st = strides[Math.floor(best / n)], code = signCode(pool, base, st);
+      for (let i = s0; ; i = (i + 1) % nE) { codes[i] = code; if (i === last) break; }
+      for (let k = 0; k < nb; k++) {
+        const key = Math.floor(bxz[k * 4] / SG) * 100003 + Math.floor(bxz[k * 4 + 1] / SG);
+        let l = signGrid.get(key); if (!l) signGrid.set(key, l = []);
+        l.push(bxz[k * 4], bxz[k * 4 + 1], bxz[k * 4 + 2], bxz[k * 4 + 3], P[(base + k * st) % n]);
+      }
+    }
+    return codes;
+  };
+  // a shophouse with no colour in OSM is painted one its neighbours (centroids within 9 m: the units either side) don't
+  // have: drawn independently, a row of separately mapped units came out with two or three alike side by side
+  const shopCols = new Map();
+  const shopColour = (x, z, seed) => {
+    const near = [];
+    for (let gx = Math.floor((x - 9) / SG); gx <= Math.floor((x + 9) / SG); gx++) for (let gz = Math.floor((z - 9) / SG); gz <= Math.floor((z + 9) / SG); gz++)
+      for (const o of shopCols.get(gx * 100003 + gz) || []) if (Math.hypot(o[0] - x, o[1] - z) < 9) near.push(o[2]);
+    const pal = PAL.shophouse, k0 = Math.floor(seed * pal.length);
+    let hex = pal[k0];
+    for (let t = 0; t < pal.length; t++) { const c = pal[(k0 + t * 5) % pal.length]; if (!near.includes(c)) { hex = c; break; } }
+    const key = Math.floor(x / SG) * 100003 + Math.floor(z / SG);
+    let l = shopCols.get(key); if (!l) shopCols.set(key, l = []);
+    l.push([x, z, hex]);
+    return hex;
+  };
+
   // ================= BUILDINGS =================
   progress(0.1, 'Raising the skyline');
   const excl = exclusions.map(p => p.map(q => [q[0], q[1]]));
@@ -447,14 +517,16 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     // colours
     let wallHex = painted.get(b.id) ?? b.c;
     let palette = style === STYLE.glass ? PAL.glass : style === STYLE.office ? PAL.office : style === STYLE.resi ? PAL.resi : style === STYLE.hdb ? PAL.hdb : style === STYLE.shophouse ? PAL.shophouse : style === STYLE.civic ? PAL.civic : style === STYLE.industrial ? PAL.industrial : style === STYLE.parking ? PAL.parking : style === STYLE.station ? PAL.station : style === STYLE.canopy ? PAL.canopy : PAL.lowrise;
-    if (wallHex == null || wallHex < 0) wallHex = pick(palette, seed);
+    if ((wallHex == null || wallHex < 0) && style === STYLE.shophouse && !b.noPhys) wallHex = shopColour(cx, cz, seed);
+    else if (wallHex == null || wallHex < 0) wallHex = pick(palette, seed);
     let wallCol = srgbToLin(c3(wallHex));
     if (style === STYLE.glass && b.c != null) wallCol = mixc(wallCol, srgbToLin(c3(pick(PAL.glass, seed))), 0.5);
     // accent colour packed into aF2.w as hue index for HDB/shophouse shutters, + 128 * building use (tools/building-uses.mjs:
     // only retail/unknown buildings get shopfronts and signboards; hospitals, schools, offices, hotels... get lobbies)
     const accent = Math.floor(hash1(b.id * 3.1) * 8) + 128 * (hawker ? 1 : b.u || 0);
     // aF2.z: the block number from an OSM name like "Blk 5" (hospital entrance plaques), 0 when there is none
-    const blkM = b.n && /^(?:Blk|Block)\s*(\d{1,3})\b/i.exec(b.n), blockNo = blkM ? +blkM[1] : 0;
+    // (an HDB block's own number, OSM addr:housenumber, for its gables: signAtlas.js blockCode)
+    const blkM = b.n && /^(?:Blk|Block)\s*(\d{1,3})\b/i.exec(b.n), blockNo = style === STYLE.hdb ? blockCode(b.hn) : blkM ? +blkM[1] : 0;
     let roofShape = b.r || 0;
     let roofH = roofShape ? (b.rh || 2) : 0;
     if (hawker && !roofShape) { roofShape = 2; roofH = Math.min(3.5, Math.sqrt(Math.abs(area2(outer)) / 2) * 0.09); }
@@ -532,20 +604,31 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       }
       if (!b.noPhys && base < 0.5 && hdbO) hdbBlocks.push({ ring: outer, cx, cz, ux: hdbO.ux, uz: hdbO.uz });
     }
+    // shop walls (the facade shader's shopWall: shophouses and low-rise shops, shops at the foot of low offices) are
+    // dealt their signboards
+    const shopUse = (b.u || 0) < 1.5 || (style === STYLE.shophouse && b.u > 5.5 && b.u < 8.5);
+    const signCodes = !b.noPhys && !hawker && gBase < 1 && shopUse && (style === STYLE.shophouse || style === STYLE.lowrise || (style === STYLE.office && top < 60))
+      ? dealSigns(outer, eFlag, DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id) : null;
     if (recess) H1 = gBase + floorH;
     if (hawker) H1 = gBase + hallH;
 
     const OT = b.noPhys ? 'o.' : '';
-    const addWalls = (ring, yA, yB, f1x, colour, inward = false, flags = null, tag = 'w.main', fTop = wallTop) => {
+    // (codes: per edge, the run of signboards dealt to it, in place of the block number)
+    // (align: the outline a recessed ring was offset from: its walls are measured along the outline's, so a shopfront
+    // behind the five-foot-way keeps the unit grid — colours, boards, piers — of the facade above it)
+    // (fTop: the wall top the facade's floor grid counts down from, if not the building's)
+    const addWalls = (ring, yA, yB, f1x, colour, inward = false, flags = null, tag = 'w.main', codes = null, align = null, fTop = wallTop) => {
       TAG = OT + tag;
+      let au0 = null, alen = null;
+      if (align) { const r = wallRuns(align, eFlag); au0 = Array.from(r.u0.subarray(0, ring.length)); alen = Array.from(r.len.subarray(0, ring.length)); }
       const run = wallRuns(ring, flags);
       for (let i = 0; i < ring.length; i++) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
         const ex = q[0] - p[0], ez = q[1] - p[1]; const len = Math.hypot(ex, ez); if (len < 0.05) continue;
         let nx = ez / len, nz = -ex / len;
         if (inward) { nx = -nx; nz = -nz; }
-        const f2 = [run.len[i], fTop, blockNo, accent + 16 * (flags ? flags[i] : 0)];
-        const n = [nx, 0, nz], u0 = run.u0[i];
+        const f2 = [align ? alen[i] : run.len[i], fTop, codes ? codes[i] : blockNo, accent + 16 * (flags ? flags[i] : 0)];
+        const n = [nx, 0, nz], u0 = align ? au0[i] + (p[0] - align[i][0]) * ex / len + (p[1] - align[i][1]) * ez / len : run.u0[i];
         const W = ch.walls;
         const a = W.wv(p[0], yA, p[1], n, colour, u0, yA, f1x, f2);
         const bb = W.wv(q[0], yA, q[1], n, colour, u0 + len, yA, f1x, f2);
@@ -659,9 +742,10 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         }
       }
     } else if (recess) {
-      // upper floors stand on the original outline; the ground floor steps back behind a colonnade
-      addWalls(outer, H1, wallTop, f1, wallCol, false, eFlag);
-      addWalls(recess.ring, y0, H1, f1, wallCol, false, recess.D.map((d, i) => d > 0 ? recess.flag : eFlag[i]), 'w.recess');
+      // upper floors stand on the original outline; the ground floor steps back behind a colonnade (its shopfronts
+      // under the same shops' boards)
+      addWalls(outer, H1, wallTop, f1, wallCol, false, eFlag, 'w.main', signCodes);
+      addWalls(recess.ring, y0, H1, f1, wallCol, false, recess.D.map((d, i) => d > 0 ? recess.flag : eFlag[i]), 'w.recess', signCodes, outer);
       const FLOOR_Y = 0.12, col0 = colonnade.length;
       for (let i = 0; i < nE; i++) {
         if (!(recess.D[i] > 0)) continue;
@@ -706,7 +790,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           else if (hb < 0.52) spot(p[0] + ux * t + inx * (D - 0.4), p[1] + uz * t + inz * (D - 0.4), 'bench', Math.atan2(-inx, -inz));
         }
       }
-    } else addWalls(outer, y0, wallTop, f1, wallCol, false, eFlag);
+    } else addWalls(outer, y0, wallTop, f1, wallCol, false, eFlag, 'w.main', signCodes);
     for (const h of holes) addWalls(h, y0, wallTop, f1, wallCol, false, null, 'w.hole');
     // a canopy over the street front of an office tower's glazed lobby: at street level the tower otherwise came down
     // to the pavement as one sheet of glass. The edge nearest a road, kept short of its kerb (near detail only).
@@ -898,7 +982,30 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       const lrand = (k) => hash1(b.id * 13.1 + k * 7.7);
       const S = ch.struct;
       // lift-motor room on mid/high-rise roofs (wall material so it gets the facade weathering)
-      if (top > 28 && area > 300 && (!b.noPhys || seed < 0.4) && !tiers) {
+      if (isHdb && top > 28 && area > 300 && !b.noPhys) {
+        // HDB's crown: a motor room over each lift core (every ~35 m along a slab block, one over a point block's core)
+        // in the block's paint under its accent band (facade flag 7), the water tank standing on the middle one (the
+        // distant outskirts keep the plain lift room: their crowns were ~5 MB of vertices)
+        TAG = OT + 'liftroom';
+        const rc = srgbToLin(c3(0x8c8a85)), f2c = accent + 16 * 7;
+        const crownBox = (a, ha, hq, y, h) => {
+          const box = [P(a - ha, -hq), P(a + ha, -hq), P(a + ha, hq), P(a - ha, hq)];
+          if (area2(box) < 0) box.reverse();
+          for (let i = 0; i < 4; i++) {
+            const p = box[i], q = box[(i + 1) % 4], len = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [(q[1] - p[1]) / len, 0, -(q[0] - p[0]) / len];
+            wQuad([p[0], y, p[1]], [q[0], y, q[1]], [q[0], y + h, q[1]], [p[0], y + h, p[1]], n, wallCol, [0, y], [len, y], [len, y + h], [0, y + h], [style, seed, h, y], [len, y + h, 0, f2c]);
+          }
+          const iv = box.map(c => ch.roofs.rv(c[0], y + h, c[1], 0, 1, 0, rc, roofAttr));
+          ch.roofs.tri(iv[0], iv[2], iv[1]); ch.roofs.tri(iv[0], iv[3], iv[2]); roofTris += 2;
+        };
+        const nC = hdbSlab ? Math.max(1, Math.round(ro.L / 35)) : 1, ha = hdbSlab ? 3.4 : Math.min(ro.L * 0.2, 5.5), hq = Math.min(ro.Wd * 0.3, hdbSlab ? 3.6 : 5.5);
+        for (let k = 0; k < nC; k++) {
+          const a = hdbSlab ? ((k + 0.5) / nC - 0.5) * ro.L : 0;
+          if (!inside(a, 0, ha, hq)) continue;
+          crownBox(a, ha, hq, roofY, 3.6);
+          if (k === nC >> 1) crownBox(a, ha * 0.8, hq * 0.75, roofY + 3.6, 2.4);
+        }
+      } else if (top > 28 && area > 300 && (!b.noPhys || seed < 0.4) && !tiers) {
         TAG = OT + 'liftroom';
         const L = Math.min(ro.L * (0.25 + seed * 0.2), 16) / 2, Wd = Math.min(ro.Wd * 0.3, 9) / 2, hh = 3 + seed * 2.5;
         let box = [P(-L, -Wd), P(L, -Wd), P(L, Wd), P(-L, Wd)];
@@ -915,8 +1022,6 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const i2 = ch.roofs.rv(box[2][0], roofY + hh, box[2][1], 0, 1, 0, rc, roofAttr);
         const i3 = ch.roofs.rv(box[3][0], roofY + hh, box[3][1], 0, 1, 0, rc, roofAttr);
         ch.roofs.tri(i0, i2, i1); ch.roofs.tri(i0, i3, i2);
-        // HDB: big painted water tank on the lift room roof
-        if (isHdb && !b.noPhys) { const [tx, tz] = P(L * 0.3, 0); boxGeo(S, tx, roofY + hh, tz, Math.min(L, 2.6), 2.2, Math.min(Wd, 1.8), srgbToLin(c3(0xbfc3c4))); }
       }
       // decal quad helper (in the roof material, 6 cm above the slab)
       const decal = (kind, a, q, ha, hq, rot = 0) => {
@@ -986,7 +1091,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         if (k) { const o2 = obb(ring), r2 = o2 && recessRing(ring, ring.map(() => Math.max(2.5, o2.Wd * 0.14))); if (!r2) break; ring = r2; }
         fl += k ? 1 : 2;
         const yTop = base + fl * floorH;
-        addWalls(ring, y, yTop, f1, wallCol, false, null, 'w.crown', yTop);
+        addWalls(ring, y, yTop, f1, wallCol, false, null, 'w.crown', null, null, yTop);
         TAG = 'r.crown'; addFlat(ring, [], yTop);
         y = yTop;
       }

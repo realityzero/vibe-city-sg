@@ -1,16 +1,19 @@
-// Interior back walls for the facade shader's interior mapping: eight shop/lobby scenes painted procedurally at load
-// (4 x 2 cells of 256 px), plus a signage strip (hospital name board + block plaques). Unlit albedo with mild baked
-// shading; the shader lights it with the room's lamp colour. Families:
-//   0 provision shop  1 kopitiam  2 office reception  3 clinic / hospital reception
-//   4 goldsmith       5 bakery    6 hardware            7 pharmacy / beauty
+// Interior back walls for the facade shader's interior mapping: twelve shop/lobby scenes painted procedurally at load
+// (4 x 3 cells of 256 px), plus a signage strip (hospital name board + block plaques). Unlit albedo with mild baked
+// shading; the shader lights it with the room's lamp colour. Families (a shop's comes from its signboard,
+// signAtlas.js SIGN_TRADE):
+//   0 provision shop  1 kopitiam    2 office reception  3 clinic / hospital reception
+//   4 goldsmith       5 bakery      6 hardware          7 pharmacy / beauty
+//   8 medical hall    9 hair salon  10 bar              11 textiles, sarees and garlands
 import * as THREE from 'three';
 
-export const INTERIOR_CELLS = { cols: 4, rows: 2, signRowH: 128 / 640 };
+// atlas layout: cells of CELL px in rows from the top, the signage strip (STRIP px) along the bottom
+export const INTERIOR = { W: 1024, H: 896, CELL: 256, ROWS: 3, STRIP: 128 };
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 export function makeInteriorAtlas() {
-  const W = 1024, H = 640, C = 256;
+  const { W, H, CELL: C } = INTERIOR;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   const R = rng(20261024);
@@ -121,9 +124,68 @@ export function makeInteriorAtlas() {
     rect(20, 186, 216, 26, '#ffffff'); rect(20, 186, 216, 4, '#2a8a5a');
     floor('#e0e0dc');
   });
-  // signage strip (y 512..640): [0..512) hospital name board, [512..1024) block plaques 1..8 (4 x 2 of 128 x 64)
+  // 8 medical hall: a wall of timber herb drawers with paper labels and brass pulls, jars of dried goods above, a red
+  // banner, the glass-topped counter with its brass scale
+  cell(8, () => {
+    rect(0, 0, C, C, '#c9b48e'); ceilingBand('#d8ccb4');
+    rect(8, 22, 240, 28, '#9c1c1a'); text('參茸藥材', 128, 36, 18, '#f0c860', 'serif');
+    for (let k = 0; k < 11; k++) { const x = 12 + k * 21; rect(x, 56, 15, 22, 'rgba(220,235,230,0.55)'); rect(x + 2, 64, 11, 13, pick(['#8a5a2a', '#c89048', '#6a3a1a', '#d8b878', '#5a2a1a'])); rect(x + 1, 54, 13, 4, '#c8a050'); }
+    rect(8, 82, 240, 100, '#5a3418');
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 12; c++) {
+      const x = 11 + c * 19.6, y = 85 + r * 16;
+      rect(x, y, 17, 14, R() < 0.2 ? '#6e4424' : '#7a4c2a'); rect(x + 4, y + 2, 9, 5, '#efe6cc'); rect(x + 7, y + 9, 3, 3, '#d8b048');
+    }
+    rect(16, 184, 224, 40, '#3a2414'); rect(18, 186, 220, 14, '#b8d0cc'); for (let k = 0; k < 9; k++) rect(24 + k * 24, 189, 16, 9, pick(['#c89048', '#8a3a1a', '#e8d8a8', '#5a6a2a']));
+    rect(188, 168, 34, 3, '#d8b048'); rect(204, 168, 2, 16, '#d8b048'); g.fillStyle = '#d8b048'; g.beginPath(); g.arc(192, 172, 7, 0, Math.PI); g.fill(); // scale
+    floor('#7a6a58');
+  });
+  // 9 hair salon: framed mirrors ringed with bulbs over a shelf of bottles, the chairs in front, hairstyle posters
+  cell(9, () => {
+    rect(0, 0, C, C, '#f1e4e2'); ceilingBand('#f8f2f0');
+    for (let k = 0; k < 3; k++) {
+      const x = 14 + k * 80;
+      rect(x, 40, 66, 96, '#3a3438'); rect(x + 4, 44, 58, 88, '#b8c8cc'); shade(x + 4, 44, 58, 88, 0.0, 0.18);
+      for (let b = 0; b < 6; b++) { g.fillStyle = '#fff8d8'; g.beginPath(); g.arc(x + 2, 50 + b * 16, 3, 0, 7); g.arc(x + 64, 50 + b * 16, 3, 0, 7); g.fill(); }
+      rect(x, 138, 66, 6, '#e8e0dc'); for (let b = 0; b < 7; b++) rect(x + 4 + b * 9, 126, 6, 12, pick(['#e070a0', '#60a0d0', '#f0f0f0', '#d8b040', '#303030']));
+      rect(x + 18, 160, 30, 34, '#2a2a2e'); rect(x + 14, 150, 38, 12, '#3a3a40'); rect(x + 30, 194, 6, 22, '#9a9aa0'); // chair
+    }
+    for (let k = 0; k < 4; k++) { rect(20 + k * 58, 22, 34, 14, pick(['#d86a8a', '#6a8ad8', '#e8b060', '#8ac0a0'])); }
+    floor('#d8ccc8');
+  });
+  // 10 bar: backlit shelves of bottles over the back bar, beer taps on the counter, stools along it
+  cell(10, () => {
+    rect(0, 0, C, C, '#2a1c16'); rect(0, 0, C, 20, '#1c1410');
+    const gl = g.createLinearGradient(0, 30, 0, 150); gl.addColorStop(0, '#e0a050'); gl.addColorStop(1, '#7a4420');
+    g.fillStyle = gl; g.fillRect(14, 30, 228, 118);
+    for (let r = 0; r < 3; r++) {
+      const y = 36 + r * 38;
+      rect(14, y + 32, 228, 4, '#3a2a1c');
+      for (let x = 18; x < 236; x += 8 + R() * 5) { const h = 18 + R() * 12, col = pick(['#5a2a0a', '#2a4a1a', '#c8a060', '#8a1a12', '#e8e0c0', '#3a3a3a']); rect(x, y + 32 - h, 6, h, col); rect(x + 2, y + 32 - h - 5, 2, 5, col); rect(x + 1, y + 32 - h + 3, 1, h - 6, 'rgba(255,240,200,0.45)'); }
+    }
+    rect(70, 8, 116, 16, '#1a1012'); text('COCKTAILS · CRAFT BEER', 128, 16, 9, '#ff5fb4');
+    rect(0, 162, C, 40, '#5a3420'); rect(0, 162, C, 6, '#8a5a34'); // counter
+    for (let k = 0; k < 5; k++) { rect(96 + k * 14, 140, 4, 22, '#c8ccd0'); rect(94 + k * 14, 136, 8, 6, pick(['#c8302a', '#2a62b0', '#e8c020', '#3a9a48', '#1e1e1e'])); }
+    for (let k = 0; k < 6; k++) { rect(14 + k * 42, 204, 20, 6, '#1a1a1a'); rect(22 + k * 42, 210, 4, 16, '#8a8a8a'); }
+    floor('#3a2a20');
+  });
+  // 11 textiles: bolts of cloth on shelves, sarees and batik hung from a rail, marigold garlands, the cutting counter
+  cell(11, () => {
+    rect(0, 0, C, C, '#e8dcc0'); ceilingBand('#f0e6d0');
+    const CLOTH = ['#c8102e', '#f2a900', '#00843d', '#6a1b9a', '#e5007e', '#0072ce', '#ff6f00', '#8a5a00', '#d4af37', '#2a2a6a'];
+    rect(8, 24, 4, 4, '#8a7a5a'); rect(8, 24, 240, 3, '#8a7a5a'); // rail
+    for (let k = 0; k < 9; k++) {
+      const x = 12 + k * 26, c1 = pick(CLOTH), c2 = pick(CLOTH);
+      rect(x, 27, 22, 70, c1); rect(x, 87, 22, 10, c2); rect(x, 27, 22, 3, '#d4af37');
+      for (let y = 34; y < 84; y += 9) rect(x + 3, y, 16, 2, 'rgba(255,230,150,0.5)');
+    }
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 14; k++) { const x = 10 + k * 17, y = 104 + r * 26; rect(x, y, 15, 22, pick(CLOTH)); rect(x, y + 3, 15, 2, 'rgba(255,255,255,0.35)'); shade(x, y, 15, 22, 0.0, 0.3); }
+    for (let k = 0; k < 3; k++) for (let b = 0; b < 9; b++) { g.fillStyle = b % 3 ? '#ff9a1a' : '#ffd23a'; g.beginPath(); g.arc(40 + k * 88, 26 + b * 7, 4, 0, 7); g.fill(); }
+    rect(20, 186, 216, 30, '#8a6a44'); rect(20, 186, 216, 5, '#b08a5a'); rect(60, 181, 80, 6, pick(CLOTH));
+    floor('#9a8a70');
+  });
+  // signage strip (along the bottom): [0..512) hospital name board, [512..1024) block plaques 1..8 (4 x 2 of 128 x 64)
   {
-    const y0 = 512;
+    const y0 = H - INTERIOR.STRIP;
     rect(0, y0, 512, 128, '#000000');
     g.save(); g.translate(0, y0);
     text('SINGAPORE', 256, 38, 44, '#ffffff', 'Helvetica, Arial, sans-serif', 'bold');
