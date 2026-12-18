@@ -108,11 +108,11 @@ export class Kit {
   }
 }
 
-/** an upright leaf at (x, z) facing yaw: w wide, h tall, its tip leaning out by `lean`; both faces */
-function leaf(K, x, z, yaw, w, h, lean, col) {
+/** an upright leaf (or a bract) at (x, z) facing yaw, from y0 up to h, w wide, its tip leaning out by `lean`; both faces */
+function leaf(K, x, z, yaw, w, h, lean, col, y0 = 0.1) {
   const c = Math.cos(yaw), s = Math.sin(yaw), tx = x + c * lean, tz = z + s * lean, wx = -s * w, wz = c * w;
-  K.quad(x - wx, 0.1, z - wz, x + wx, 0.1, z + wz, tx + wx * 0.7, h, tz + wz * 0.7, tx - wx * 0.7, h, tz - wz * 0.7, col);
-  K.quad(x + wx, 0.1, z + wz, x - wx, 0.1, z - wz, tx - wx * 0.7, h, tz - wz * 0.7, tx + wx * 0.7, h, tz + wz * 0.7, col);
+  K.quad(x - wx, y0, z - wz, x + wx, y0, z + wz, tx + wx * 0.7, h, tz + wz * 0.7, tx - wx * 0.7, h, tz - wz * 0.7, col);
+  K.quad(x + wx, y0, z + wz, x - wx, y0, z - wz, tx - wx * 0.7, h, tz - wz * 0.7, tx + wx * 0.7, h, tz + wz * 0.7, col);
 }
 
 // ---------------------------------------------------------------- pieces (local +z is the front; origin on the ground)
@@ -330,7 +330,7 @@ export const PIECE = {
   // heliconia stands (broad paddle leaves, red and orange bracts) and bromeliad rosettes; patches overlap into beds
   bed(K, h) {
     const R = k => hash(h * 13.1 + k * 3.7, k * 1.3 + 0.5);
-    K.prism(0, 0, 0, 0.05, 1.6, 1.5, 6, C.soil);
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, b = a + Math.PI / 3; K.tri(0, 0.04, 0, Math.cos(b) * 1.6, 0.04, Math.sin(b) * 1.6, Math.cos(a) * 1.6, 0.04, Math.sin(a) * 1.6, C.soil); }
     for (let k = 0; k < 3; k++) {
       const a = k * 2.1 + h * 6, d = 0.35 + 0.55 * R(k), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 0.55 + 0.35 * R(k + 4), t = 0.4 + 0.5 * R(k + 9), col = pick(C.fern, R(k + 2));
       K.prism(x, z, 0, t * 0.45, r, r * 0.9, 6, col, false);
@@ -339,7 +339,7 @@ export const PIECE = {
     for (let k = 0; k < 2; k++) {
       const a = k * Math.PI + h * 4, x = Math.cos(a) * 0.95, z = Math.sin(a) * 0.95, ht = 1.1 + 0.5 * R(k + 20);
       for (let j = 0; j < 3; j++) leaf(K, x, z, a + j * 2.1, 0.2, ht * (0.85 + 0.12 * j), 0.4, pick(C.heliLeaf, R(k + j)));
-      for (let j = 0; j < 2; j++) K.box(x + (j ? 0.07 : -0.07), ht * 0.6 + j * 0.15, z, 0.06, 0.13, 0.05, pick(C.bract, R(k + 30)));
+      for (let j = 0; j < 2; j++) leaf(K, x + (j ? 0.07 : -0.07), z, a + j * 1.6, 0.07, ht * 0.75 + j * 0.15, 0.12, pick(C.bract, R(k + 30)), ht * 0.55 + j * 0.15);
     }
     for (let k = 0; k < 2; k++) { const a = k * 3.3 + h * 9 + 1, x = Math.cos(a) * 1.25, z = Math.sin(a) * 1.25; K.prism(x, z, 0, 0.3, 0.05, 0.24, 6, pick(C.bromeliad, R(k + 40)), false); }
   },
