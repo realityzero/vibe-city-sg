@@ -13,7 +13,9 @@ import { SHADOW_EDGE } from './shadowfilter.js';
 // are left to the height field.
 export const SHADOW_BOX = 0.62;
 
-const LEVELS = [-1.5, 9, 20];
+// heights at which the view of the circle is sampled; a camera above the top one adds its own height (up to CAM_TOP),
+// so the facades it looks across at take the map's shadows rather than the coarse height field's
+const LEVELS = [-1.5, 9, 20], CAM_TOP = 60;
 const SIDES = 16, OUTER = 1 / Math.cos(Math.PI / SIDES); // polygon around the disc, not inside it
 const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4();
 let _p = new Float32Array(2 * (SIDES + 8)), _q = new Float32Array(2 * (SIDES + 8));
@@ -34,6 +36,17 @@ function grow(x, y, z, SX, SY) {
   const u = x * SX.x + z * SX.z, v = x * SY.x + y * SY.y + z * SY.z;
   u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
 }
+// the part of the circle (radius R round focus) at height y that the camera sees, added to the bounds
+function growLevel(focus, R, y, SX, SY) {
+  let n = SIDES;
+  for (let i = 0; i < SIDES; i++) { const a = i / SIDES * Math.PI * 2; _p[2 * i] = focus.x + Math.cos(a) * R; _p[2 * i + 1] = focus.z + Math.sin(a) * R; }
+  for (const pl of _frustum.planes) {
+    n = clip(_p, n, _q, pl.normal.x, pl.normal.z, pl.normal.y * y + pl.constant);
+    const t = _p; _p = _q; _q = t;
+    if (!n) break;
+  }
+  for (let i = 0; i < n; i++) grow(_p[2 * i], y, _p[2 * i + 1], SX, SY);
+}
 // along one axis: the middle of the span needed, or (too long for the box) the stretch at the camera's end of it
 const centre = (lo, hi, cam, m) => (lo > hi ? cam : hi - lo <= 2 * m ? (lo + hi) / 2 : Math.min(hi - m, Math.max(lo + m, cam)));
 
@@ -47,18 +60,10 @@ export function fitShadowBox(camera, focus, reach, half, texel, SX, SY, out) {
   if (camera) {
     camera.updateMatrixWorld();
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const R = reach * OUTER, c = camera.position;
-    for (const y of LEVELS) {
-      let n = SIDES;
-      for (let i = 0; i < SIDES; i++) { const a = i / SIDES * Math.PI * 2; _p[2 * i] = focus.x + Math.cos(a) * R; _p[2 * i + 1] = focus.z + Math.sin(a) * R; }
-      for (const pl of _frustum.planes) {
-        n = clip(_p, n, _q, pl.normal.x, pl.normal.z, pl.normal.y * y + pl.constant);
-        const t = _p; _p = _q; _q = t;
-        if (!n) break;
-      }
-      for (let i = 0; i < n; i++) grow(_p[2 * i], y, _p[2 * i + 1], SX, SY);
-    }
-    if (c.y > LEVELS[0] && c.y < LEVELS[LEVELS.length - 1] && Math.hypot(c.x - focus.x, c.z - focus.z) < reach) grow(c.x, c.y, c.z, SX, SY);
+    const R = reach * OUTER, c = camera.position, top = LEVELS[LEVELS.length - 1];
+    for (const y of LEVELS) growLevel(focus, R, y, SX, SY);
+    if (c.y > top) growLevel(focus, R, Math.min(c.y, CAM_TOP), SX, SY);
+    if (c.y > LEVELS[0] && c.y < CAM_TOP && Math.hypot(c.x - focus.x, c.z - focus.z) < reach) grow(c.x, c.y, c.z, SX, SY);
     cu = c.x * SX.x + c.z * SX.z; cv = c.x * SY.x + c.y * SY.y + c.z * SY.z;
   }
   const m = half * (1 - 2 * SHADOW_EDGE) - 1 - 0.01 * reach; // clear of the fade band, PCF footprint and polygon slack
