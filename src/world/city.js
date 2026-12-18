@@ -89,12 +89,14 @@ export class City {
     const i0 = Math.floor(fx), j0 = Math.floor(fz), u = fx - i0, v = fz - j0, m = this.mask;
     // (no water texel among the four: land, whatever a land texel's own class edge says)
     if (m[(j0 * W + i0) * 3] >= 160 && m[(j0 * W + i0 + 1) * 3] >= 160 && m[((j0 + 1) * W + i0) * 3] >= 160 && m[((j0 + 1) * W + i0 + 1) * 3] >= 160) return -GROUND_SMAX;
-    const at = (i, j) => {
-      const tile = this.shoreTiles.get(Math.floor(j / T) * tw + Math.floor(i / T));
-      const s = groundEdgeDistance(tile ? tile[(j % T) * T + (i % T)] : 255);
-      return this.mask[(j * W + i) * 3] < 160 ? s : -s;
-    };
-    return (at(i0, j0) * (1 - u) + at(i0 + 1, j0) * u) * (1 - v) + (at(i0, j0 + 1) * (1 - u) + at(i0 + 1, j0 + 1) * u) * v;
+    // (no closure here: the shore shelf asks this ~4 million times during the load, and each one was garbage)
+    return (this._edgeAt(i0, j0, tw) * (1 - u) + this._edgeAt(i0 + 1, j0, tw) * u) * (1 - v) + (this._edgeAt(i0, j0 + 1, tw) * (1 - u) + this._edgeAt(i0 + 1, j0 + 1, tw) * u) * v;
+  }
+  /** texel (i, j)'s signed distance to the waterline (+ over water); tw: shore tiles per row */
+  _edgeAt(i, j, tw) {
+    const T = SHORE_TILE, tile = this.shoreTiles.get(Math.floor(j / T) * tw + Math.floor(i / T));
+    const s = groundEdgeDistance(tile ? tile[(j % T) * T + (i % T)] : 255);
+    return this.mask[(j * this.maskW + i) * 3] < 160 ? s : -s;
   }
 
   /** facades: walls a landmark draws with the facade shader ({ geometry, records }, see _facadeRecords); placed: street
