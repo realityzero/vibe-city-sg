@@ -43,7 +43,7 @@ export class Vehicle {
     this.body = P.world.createRigidBody(bodyDesc);
     this.pose = new PoseInterp(this.body, THREE);
     if (velocity) this.body.setLinvel(velocity, true);
-    const isBike = this.isBike = type === 'bike' || type === 'bike_grub';
+    const isBike = this.isBike = s.track === 0; // (the two-wheelers)
     const clearance = s.wheelRadius * (isBike ? 0.8 : 1.05);
     const hh = Math.max(0.25, (s.height - clearance) / 2 * 0.86);
     const hx = s.width / 2 * (isBike ? 0.6 : 0.94), hz = s.length / 2 * 0.95;

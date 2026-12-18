@@ -32,7 +32,7 @@ export async function firstDrive(c, dest) {
     await c.until(dt => { driving(dt); flashed = t >= last + GAP && !near() && straightAhead(g) && g.fines.speedTrap(50); return flashed || near(); }, 60);
     if (flashed) {
       await c.wait(4);
-      c.text('Claudia (AI)', 'Welcome to Singapore! That flash was a speed camera: <b>S$150</b>. I\'ve set up GIRO for your fines. 💅');
+      c.text('Claudia (AI)', 'Welcome to Singapore! That flash was a speed camera. First one\'s a <b>warning letter</b>; next time it\'s S$150 and 4 demerit points. 24 points and your licence is gone. I\'ve set up GIRO for your fines. 💅');
     }
   } catch (e) { if (!e?.isMissionFail) throw e; } // (the mission ended under us)
 }

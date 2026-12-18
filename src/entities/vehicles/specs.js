@@ -19,6 +19,8 @@ export const VEHICLE_SPECS = {
   lorry: { hp: 3200, name: 'Isuzoo Lorry', length: 6.1, width: 2.0, height: 2.75, wheelBase: 3.36, track: 1.65, wheelRadius: 0.38, wheelWidth: 0.24, mass: 4200, maxSpeed: 30, enginePower: 14000, brake: 26000, steerMax: 0.6, grip: 0.9, seats: [{ x: 0.42, y: 1.35, z: -2.35 }, { x: -0.42, y: 1.35, z: -2.35 }], doorSide: 'right', colours: [0xf2f2f0, 0x2a5aa8, 0x2d7a46], engineSound: 'truck', aiWeight: 0.9 },
   bike_grub: { hp: 1000, name: 'GRUB Delivery Bike', length: 2.0, width: 0.75, height: 1.15, wheelBase: 1.33, track: 0, wheelRadius: 0.3, wheelWidth: 0.11, mass: 160, maxSpeed: 32, enginePower: 2200, brake: 2600, steerMax: 0.5, grip: 1.0, seats: [{ x: 0, y: 0.82, z: 0.15 }], doorSide: 'right', colours: [0x2fa84a], engineSound: 'bike', aiWeight: 1.0 },
   bike: { hp: 1000, name: 'Foodpando Delivery Bike', length: 2.0, width: 0.75, height: 1.15, wheelBase: 1.33, track: 0, wheelRadius: 0.3, wheelWidth: 0.11, mass: 160, maxSpeed: 32, enginePower: 2200, brake: 2600, steerMax: 0.5, grip: 1.0, seats: [{ x: 0, y: 0.82, z: 0.15 }], doorSide: 'right', colours: [0xe2187f], engineSound: 'bike', aiWeight: 1.0 },
+  // Traffic Police motorcycle (the pursuit at one star; the delivery bike's frame): never in the traffic mix
+  bike_police: { hp: 1300, name: 'Traffic Police Motorcycle', length: 2.0, width: 0.75, height: 1.15, wheelBase: 1.33, track: 0, wheelRadius: 0.3, wheelWidth: 0.11, mass: 230, maxSpeed: 46, enginePower: 4300, brake: 3800, steerMax: 0.5, grip: 1.15, seats: [{ x: 0, y: 0.85, z: 0.15 }], doorSide: 'right', colours: [0xf4f4f2], engineSound: 'bike', aiWeight: 0 },
 };
 
 // Watercraft + aircraft (kind != 'car'; never spawned as road traffic). enginePower = thrust (N).

@@ -22,7 +22,7 @@ import { BARKS, BARK_VOICE } from './barks.js';
 
 export { ENGINE_TYPES };
 export const SFX_NAMES = ['horn', 'crash_light', 'crash_heavy', 'explosion', 'door_open', 'door_close', 'footstep', 'footstep_wet', 'splash', 'engine_start', 'tyre_screech', 'pickup', 'money', 'checkpoint', 'mission_start', 'mission_passed', 'mission_failed', 'wasted', 'busted', 'phone_ring', 'text_message', 'ui_select', 'ui_back', 'ui_hover', 'typing', 'keyclick', 'bug_squash', 'ship_it', 'cash_register', 'camera_flash', 'crowd_cheer', 'applause', 'erp_beep', 'wanted_up', 'siren_burst', 'thunder', 'punch', 'jump', 'land',
-  'splash_big', 'wave_slap', 'durian_thud', 'cheat', 'stunt', 'taxi_meter', 'camera_shutter', 'flyer_chime', 'kopi_pour', 'crowd_gasp', 'ped_yelp', 'rotor_start', 'parachute'];
+  'splash_big', 'wave_slap', 'durian_thud', 'cheat', 'stunt', 'taxi_meter', 'camera_shutter', 'flyer_chime', 'kopi_pour', 'crowd_gasp', 'ped_yelp', 'rotor_start', 'parachute', 'bulb_horn'];
 export const BARK_KINDS = Object.keys(BARKS);
 export const MUSIC_CUES = Object.keys(CUES);
 

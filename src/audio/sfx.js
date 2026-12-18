@@ -405,6 +405,19 @@ export function createSfx(sys) {
       am(f.gain, t, f.end, 17, 0.25);
       return f.end;
     },
+    // the karung guni's rubber-bulb horn: two squeezes, a reedy honk that sags in pitch as the bulb empties
+    bulb_horn(out, t, o) {
+      const P = o.pitch ?? 1, bp = filt('bandpass', 900, 2.2), g = ctx.createGain();
+      g.gain.value = 0; bp.connect(g); g.connect(out);
+      let end = t;
+      for (const [t0, d] of [[0, 0.2], [0.3, 0.32]]) {
+        const os = ctx.createOscillator(); os.type = 'sawtooth';
+        os.frequency.setValueAtTime(470 * P, t + t0); os.frequency.exponentialRampToValueAtTime(395 * P, t + t0 + d);
+        g.gain.setValueAtTime(0, t + t0); g.gain.linearRampToValueAtTime(0.28, t + t0 + 0.02); g.gain.setTargetAtTime(0, t + t0 + d - 0.03, 0.02);
+        os.connect(bp); os.start(t + t0); os.stop(t + t0 + d + 0.08); end = t + t0 + d + 0.1;
+      }
+      return end;
+    },
   };
   S.mission_passed = (out, t) => { sys.music?.('mission_passed'); return t + 0.1; };
   return S;

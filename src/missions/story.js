@@ -96,6 +96,104 @@ function clearShot(g, f) {
 }
 async function shot(c, f, opts) { const s = clearShot(c.game, f); c.cam(s.pos, s.look, opts); }
 
+// ---- mission 4's car chase: the scout's Mercedes drives a long random route; ram it until it can't go on
+async function scoutCarChase(c, scout, spot) {
+  const g = c.game;
+  const route = g.roadnet.randomRoute(spot.pos.x, spot.pos.z, 6000, 4) || [[spot.pos.x, spot.pos.z], [spot.pos.x + 500, spot.pos.z]];
+  const drv = new PathDriver(g, scout, route, { speed: 0.7, aggression: 1 });
+  const stepFn = h => drv.update(h), stop = () => { const i = g.physics.stepCallbacks.indexOf(stepFn); if (i >= 0) g.physics.stepCallbacks.splice(i, 1); };
+  g.physics.onStep(stepFn);
+  c.onCleanup(stop);
+  if (g.audio?.createEngine) scout.engine = g.audio.createEngine({ type: 'sedan' });
+  c.objective('Ram the <b>black Mercedez</b> off the road.');
+  if (!g.player.vehicle) c.help('You\'ll need wheels. Press <b>F</b> by any car.');
+  g.ui.bar.show('SCOUT\'S CAR', 1, '#ff4060');
+  const blip = { x: 0, z: 0, type: 'enemy' };
+  g.missions.extraBlips = [blip];
+  c.onCleanup(() => { g.missions.extraBlips = []; });
+  let hp = 1;
+  const off = g.events.on('vehicleImpact', ({ vehicle, damage, other }) => {
+    if (vehicle === g.player.vehicle && other === scout.collider.handle) { hp -= Math.min(0.3, 0.06 + damage / 400); g.ui.bar.set(Math.max(0, hp)); }
+  });
+  c.onCleanup(off);
+  await c.until(() => {
+    blip.x = scout.position.x; blip.z = scout.position.z;
+    if (scout.position.distanceTo(g.player.position) > 300) c.fail('The scout got away with the laptop.');
+    if (drv.done) drv.setRoute(g.roadnet.randomRoute(scout.position.x, scout.position.z, 5000, 4) || route);
+    return hp <= 0;
+  });
+  g.ui.bar.hide();
+  stop();
+  scout.setDriverControls({ throttle: 0, brake: 1, steer: 0, handbrake: true }, 0.016);
+}
+
+// ---- mission 4's set piece: the scout bails out of his wrecked car with the laptop and runs for it along the
+// pavements, always taking the way that leads furthest from Tommy (the walkway graph: at the end of a pavement, the
+// crossing or footpath on), barging through the lunch crowd — people dive aside, shout after him, film it. A marker
+// rides over his head; Tommy catches him by running him down on foot (or cuts him off with a car). Past 90 m (or 30 m
+// further than he started off, if that's more) he's gone. Resolves with where he went down.
+const THIEF_SHOUTS = ['Oi! Thief! Catch him!', 'Walao, he snatch something!', 'Eh! Stop that guy!', 'Aiyoh, run so fast for what?'];
+const _sc = new THREE.Vector3(), _sd = new THREE.Vector3();
+async function footChase(c, from) {
+  const g = c.game, W = g.peds.walkways, P = g.player, peds = g.peds;
+  W.prepare(from.x, from.z, 60, 8); // (the pavements round here, vetted now)
+  const sn = W.snap(from.x, from.z, 30);
+  if (!sn) return from.clone();
+  let w = sn.w, s = sn.s, hop = null;
+  const away = (ww, ss, d) => { ww.path.sample(Math.max(0, Math.min(ww.path.length, ss + d * 8)), _sc); return Math.hypot(_sc.x - P.position.x, _sc.z - P.position.z); };
+  let dir = away(w, s, 1) >= away(w, s, -1) ? 1 : -1;
+  const npc = c.npc('kyle', from, 0, 'run'), pos = npc.root.position;
+  const mark = c.marker(from, { blip: 'objective', radius: 0.6, height: 2.3 });
+  c.objective('He\'s running with the laptop! <b>Catch the scout</b> on foot.');
+  g.ui.hint('Hold <b>Shift</b> to sprint.', 'Hold <b>RUN</b> to sprint.', 6000);
+  let v = 0, t = 0, shoveT = 0, shouts = 0;
+  const lost = Math.max(90, Math.hypot(P.position.x - from.x, P.position.z - from.z) + 30); // (m: he's gone past this)
+  await c.until(dt => {
+    t += dt; v = Math.min(6.1, v + dt * 8); // (a 6.1 m/s runner: Tommy's sprint is 7.4)
+    if (hop) {
+      // across to where the next pavement starts (a street crossing: the traffic stops for him)
+      const dx = hop.x - pos.x, dz = hop.z - pos.z, L = Math.hypot(dx, dz);
+      if (L < 0.6) { w = hop.w; s = hop.s; dir = hop.dir; hop = null; }
+      else { pos.x += dx / L * Math.min(L, v * dt); pos.z += dz / L * Math.min(L, v * dt); npc.root.rotation.y = Math.atan2(-dx, -dz); g.traffic.obstacles?.push(hop.ob); hop.ob.x = pos.x; hop.ob.z = pos.z; }
+    } else {
+      s += dir * v * dt;
+      if (s < 0 || s > w.path.length) {
+        // the end of this pavement: of the ways on, the one leading furthest from Tommy
+        const L = w.path.length, ex = s > 0 ? w.ends[1][0] : w.ends[0][0], ez = s > 0 ? w.ends[1][1] : w.ends[0][1];
+        s = Math.max(0, Math.min(L, s));
+        let best = null, bd = -1;
+        for (let k = 0; k < 5; k++) { const nx = W.next(w, ex, ez); if (!nx) break; const d = away(nx.w, nx.s, nx.dir); if (d > bd) { bd = d; best = { w: nx.w, s: nx.s, dir: nx.dir }; } }
+        if (best) { best.w.path.sample(best.s, _sc); hop = { ...best, x: _sc.x, z: _sc.z, ob: { x: pos.x, z: pos.z, r: 0.5 } }; } else dir = -dir;
+      } else {
+        w.path.sample(s, _sc, _sd);
+        pos.x = _sc.x; pos.z = _sc.z; npc.root.rotation.y = Math.atan2(-_sd.x * dir, -_sd.z * dir);
+      }
+    }
+    mark.m.position.set(pos.x, 0, pos.z); mark.blip.x = pos.x; mark.blip.z = pos.z;
+    // walkers in his way are knocked aside, and shout after him
+    if ((shoveT -= dt) <= 0) {
+      shoveT = 0.2;
+      const fx = -Math.sin(npc.root.rotation.y), fz = -Math.cos(npc.root.rotation.y);
+      for (const q of peds.peds) {
+        if (q.script || q.pose || q.state === 'dive' || q.state === 'flee') continue;
+        const dx = q.pos.x - pos.x, dz = q.pos.z - pos.z, ahead = dx * fx + dz * fz, side = dz * fx - dx * fz;
+        if (ahead < -0.3 || ahead > 2.2 || Math.abs(side) > 1.1) continue;
+        const sg = side >= 0 ? -1 : 1; peds.dive(q, fz * sg, -fx * sg);
+        if (shouts++ < 4) g.bark('hit', q.pos, 1.2, { text: THIEF_SHOUTS[shouts % THIEF_SHOUTS.length] });
+      }
+    }
+    const dp = Math.hypot(P.position.x - pos.x, P.position.z - pos.z);
+    if (dp > lost && t > 3) c.fail('The scout got away with the laptop.');
+    return dp < (P.vehicle ? 3.2 : 1.7);
+  });
+  mark.remove();
+  // down he goes
+  npc.setAnim('knocked'); npc.face(P.position);
+  g.audio?.sfx?.('punch', { position: pos });
+  g.cameraRig.shake?.(0.4);
+  return pos.clone();
+}
+
 // ---- mission 1 pieces shared by the cold open and the retry from the capsule hotel
 function kenCall(c) {
   return c.phone('Ken Rosenberg', [
@@ -323,7 +421,8 @@ export const STORY = [
     retry: { pos: LOC.wehustle, hint: 'Retry: Lance is waiting at <b>WeHustle</b>.' },
     // (it follows the lunch rush on its own: Tommy is still in Lance's Stinger by the last hawker centre)
     checkpoints: [{ id: 'start', label: 'Lance calls', time: 12.9, at: LOC.amoy, ride: { type: 'stinger', color: 0xc8141c } },
-      { id: 'chase', label: 'The chase', time: 13, at: LOC.amoy, ride: { type: 'stinger', color: 0xc8141c } }],
+      { id: 'chase', label: 'The chase', time: 13, at: LOC.amoy, ride: { type: 'stinger', color: 0xc8141c } },
+      { id: 'foot', label: 'On foot', time: 13.05, at: LOC.amoy }],
     async run(c, S) {
       const g = c.game;
       if (c.plays('start')) {
@@ -334,54 +433,26 @@ export const STORY = [
           { speaker: 'Lance', text: 'The sticky note is ON the laptop, Tommy! He\'s in a <b>black Mercedez</b>, heading your way! Get it back!' },
         ]);
       }
-      const P = g.player.position;
-      // spawn the scout's car ~120 m away on a lane and give it a long route
+      const P = g.player.position, chase = c.plays('chase');
+      // spawn the scout's car ~120 m away on a lane and give it a long route (on foot: pulled up just ahead, wrecked)
       let spot = null;
+      const [r0, r1] = chase ? [70, 200] : [20, 45];
       for (let k = 0; k < 30 && !spot; k++) {
-        const a = Math.random() * Math.PI * 2;
-        const p = laneSpot(g, V(P.x + Math.cos(a) * 120, 0, P.z + Math.sin(a) * 120), l => l.cls <= 4);
-        if (p.lane && p.pos.distanceTo(P) > 70 && p.pos.distanceTo(P) < 200) spot = p;
+        const a = Math.random() * Math.PI * 2, r = (r0 + r1) / 2;
+        const p = laneSpot(g, V(P.x + Math.cos(a) * r, 0, P.z + Math.sin(a) * r), l => l.cls <= 4);
+        if (p.lane && p.pos.distanceTo(P) > r0 && p.pos.distanceTo(P) < r1) spot = p;
       }
-      spot = spot || laneSpot(g, V(P.x + 100, 0, P.z));
+      spot = spot || laneSpot(g, V(P.x + (chase ? 100 : 30), 0, P.z));
       const scout = c.vehicle('luxury', spot.pos, spot.yaw, { color: 0x111214 });
       scout.locked = true; scout.health = 99999;
-      const route = g.roadnet.randomRoute(spot.pos.x, spot.pos.z, 6000, 4) || [[spot.pos.x, spot.pos.z], [spot.pos.x + 500, spot.pos.z]];
-      const drv = new PathDriver(g, scout, route, { speed: 0.7, aggression: 1 });
-      const stepFn = h => drv.update(h);
-      g.physics.onStep(stepFn);
-      c.onCleanup(() => { const i = g.physics.stepCallbacks.indexOf(stepFn); if (i >= 0) g.physics.stepCallbacks.splice(i, 1); });
-      if (g.audio?.createEngine) scout.engine = g.audio.createEngine({ type: 'sedan' });
-      c.objective('Ram the <b>black Mercedez</b> until the scout gives up the laptop.');
-      if (!g.player.vehicle) c.help('You\'ll need wheels. Press <b>F</b> by any car.');
-      g.ui.bar.show('SCOUT\'S CAR', 1, '#ff4060');
-      const blip = { x: 0, z: 0, type: 'enemy' };
-      g.missions.extraBlips = [blip];
-      c.onCleanup(() => { g.missions.extraBlips = []; });
-      let hp = 1;
-      const off = g.events.on('vehicleImpact', ({ vehicle, damage, other }) => {
-        if (vehicle === g.player.vehicle && other === scout.collider.handle) { hp -= Math.min(0.3, 0.06 + damage / 400); g.ui.bar.set(Math.max(0, hp)); }
-      });
-      c.onCleanup(off);
-      await c.until(() => {
-        blip.x = scout.position.x; blip.z = scout.position.z;
-        const d = scout.position.distanceTo(g.player.position);
-        if (d > 300) c.fail('The scout got away with the laptop.');
-        if (drv.done) drv.setRoute(g.roadnet.randomRoute(scout.position.x, scout.position.z, 5000, 4) || route);
-        return hp <= 0;
-      });
-      g.ui.bar.hide();
-      const i = g.physics.stepCallbacks.indexOf(stepFn); if (i >= 0) g.physics.stepCallbacks.splice(i, 1);
-      scout.setDriverControls({ throttle: 0, brake: 1, steer: 0, handbrake: true }, 0.016);
-      c.say([{ speaker: 'Scout', text: 'OKAY! OKAY! Take it! I\'m going back to consulting!' }]).catch(() => {}); // voiced; doesn't hold up the chase
-      const scoutNpc = c.npc('kyle', scout.doorPosition(V(0, 0, 0)), 0, 'run');
-      const lapPos = scout.position.clone().add(V(0, 0, 0));
-      const pk = c.marker(scout.doorPosition(V(0, 0, 0)).setY(0), { type: 'pickup', radius: 1.2, blip: 'objective' });
+      if (chase) await scoutCarChase(c, scout, spot);
+      else scout.setDriverControls({ throttle: 0, brake: 1, steer: 0, handbrake: true }, 0.016);
+      g.missions.extraBlips = [];
+      const down = await footChase(c, scout.doorPosition(V(0, 0, 0)).setY(0));
+      c.say([{ speaker: 'Scout', text: 'OKAY! OKAY! Take it! I\'m going back to consulting!' }]).catch(() => {}); // voiced; doesn't hold up the pickup
+      const pk = c.marker(down, { type: 'pickup', radius: 1.2, blip: 'objective' });
       c.objective('Grab the <b>laptop</b>.');
-      let fleeT = 0;
-      await c.until(dt => {
-        fleeT += dt; const r = scoutNpc.root; r.position.x += Math.sin(r.rotation.y + Math.PI) * dt * 5; r.position.z += Math.cos(r.rotation.y + Math.PI) * dt * 5; if (fleeT > 6) r.visible = false;
-        return !g.player.vehicle && g.player.position.distanceTo(pk.m.position) < 2.2;
-      });
+      await c.until(() => !g.player.vehicle && g.player.position.distanceTo(pk.m.position) < 2.2);
       pk.remove();
       g.audio?.sfx?.('pickup');
       c.splash('LAPTOP RECOVERED', '#2fe6ff');
