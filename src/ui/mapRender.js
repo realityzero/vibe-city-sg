@@ -55,11 +55,14 @@ export class MapData {
     this.pending = new Set();
   }
   /** the whole-city raster; with brk (an awaitable yield) it is painted in slices — one go was a ~0.5 s task on a
-   * phone during the load, with taps on the loading screen left waiting */
+   * phone during the load, with taps on the loading screen left waiting. It lives in the page's memory
+   * (willReadFrequently): painted on an IOSurface in Safari's GPU process, filling and stroking a canvas this size left
+   * ~90 MB of drawing scratch there for good, besides the surface's own 24 MB. The radar and the map still draw from
+   * it every frame. */
   _base(brk) {
     this.base = document.createElement('canvas');
     this.base.width = this.W; this.base.height = this.H;
-    const ctx = this.base.getContext('2d');
+    const ctx = this.base.getContext('2d', { willReadFrequently: true });
     ctx.putImageData(this._groundPixels(ctx, 0, 0, this.W, this.H), 0, 0);
     ctx.setTransform(this.ppm, 0, 0, this.ppm, -this.xmin * this.ppm, -this.zmin * this.ppm);
     const steps = this._features(ctx, this.buildings, this.roads, this.ppm);

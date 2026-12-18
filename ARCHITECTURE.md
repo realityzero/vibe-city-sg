@@ -150,8 +150,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   meshes once Rapier has them, the city's attributes and data-texture sources once uploaded.
 - Texture-source canvases are painted with `willReadFrequently`: Safari keeps those in the page's memory (freed when
   emptied) instead of as IOSurfaces in the GPU process, where WebKit's surface pool holds released ones for a while —
-  ~60 MB of them were still there at the hand-over to play, the tab's peak. Canvases on screen (radar, map) and the
-  radar's base map, drawn into them every frame, stay accelerated.
+  ~60 MB of them were still there at the hand-over to play, the tab's peak. Canvases on screen (radar, map) stay
+  accelerated; the radar's whole-city base map (3005x2101), which they draw from every frame, is in page memory too:
+  filled and stroked on an IOSurface, it left ~90 MB of the GPU process's drawing scratch behind for good ("owned
+  unmapped" in `footprint`; `tests/scratch/gputrace.mjs` traces it), besides its own 24 MB surface.
 - Convolution reverbs exist only while something plays through them (`LazyReverb`): WebKit keeps ~7 MB per second of
   stereo impulse response per `ConvolverNode`, playing or not.
 - The loading screen's art, sky included, is its one full-screen layer (the Ken Burns zoom always covers the screen);
