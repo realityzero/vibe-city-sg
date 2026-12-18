@@ -15,6 +15,7 @@ const VIEWS = [
   ['kampong-glam', [1101, 2.5, -1763], [1116, 4, -1748]],     // the row along North Bridge Road's back lane
   ['hdb-gable', [-1756, 12, -48], [-1786, 24, -50]],          // Blk 10's east gable (Bukit Merah)
   ['hdb-crown', [-1765, 55, -15], [-1818, 36, -47]],
+  ['central-hdb', [-560, 25, 430], [-680, 45, 560]],          // Chinatown's HDB towers (333-335 Kreta Ayer, 4-5)
 ];
 
 const h = await launch('chromium', { exclusive: false, device: PHONE ? undefined : { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 } });

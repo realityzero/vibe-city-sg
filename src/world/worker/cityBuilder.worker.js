@@ -958,9 +958,10 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       const lrand = (k) => hash1(b.id * 13.1 + k * 7.7);
       const S = ch.struct;
       // lift-motor room on mid/high-rise roofs (wall material so it gets the facade weathering)
-      if (isHdb && top > 28 && area > 300 && (!b.noPhys || seed < 0.4)) {
+      if (isHdb && top > 28 && area > 300 && !b.noPhys) {
         // HDB's crown: a motor room over each lift core (every ~35 m along a slab block, one over a point block's core)
-        // in the block's paint under its accent band (facade flag 7), the water tank standing on the middle one
+        // in the block's paint under its accent band (facade flag 7), the water tank standing on the middle one (the
+        // distant outskirts keep the plain lift room: their crowns were ~5 MB of vertices)
         TAG = OT + 'liftroom';
         const rc = srgbToLin(c3(0x8c8a85)), f2c = accent + 16 * 7;
         const crownBox = (a, ha, hq, y, h) => {
@@ -986,7 +987,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         let box = [P(-L, -Wd), P(L, -Wd), P(L, Wd), P(-L, Wd)];
         if (area2(box) < 0) box.reverse();
         const pf = [STYLE.plain, seed, 3, roofY];
-        const col = srgbToLin(c3(pick(PAL.lowrise, seed * 3.3)));
+        const col = isHdb ? wallCol : srgbToLin(c3(pick(PAL.lowrise, seed * 3.3)));
         for (let i = 0; i < 4; i++) {
           const p = box[i], q = box[(i + 1) % 4]; const ex = q[0] - p[0], ez = q[1] - p[1], len = Math.hypot(ex, ez); const n = [ez / len, 0, -ex / len];
           wQuad([p[0], roofY, p[1]], [q[0], roofY, q[1]], [q[0], roofY + hh, q[1]], [p[0], roofY + hh, p[1]], n, col, [0, roofY], [len, roofY], [len, roofY + hh], [0, roofY + hh], pf, [len, roofY + hh, 1, accent]);

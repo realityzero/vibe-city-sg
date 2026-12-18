@@ -438,8 +438,8 @@ ${SHOP_UNIT_SETUP}
         // its board (shopSign), the trade behind it (SIGN_TRADE: the interior), its hours; ~8% stand empty, shuttered
         bool shopWall = shopUse && fFlag < 5.5 && ((fStyle > 3.5 && fStyle < 5.5) || (fStyle > 0.5 && fStyle < 1.5 && fTop < 60.0));
         float shopBw = wallLen / max(1.0, floor(wallLen / 5.5 + 0.5)), shopUk = (wallLen - vWall.x) / shopBw, shopK = floor(shopUk);
-        int shopSg = shopWall ? shopSign(vF2.z, shopK, fSeed, wallId) : 0;
-        bool unitVacant = hash12(vec2(shopK * 5.1 + wallId, fSeed * 71.0)) < 0.08;
+        int shopSg = 0; bool unitVacant = false;
+        if (shopWall) { shopSg = shopSign(vF2.z, shopK, fSeed, wallId); unitVacant = hash12(vec2(shopK * 5.1 + wallId, fSeed * 71.0)) < 0.08; }
         bool shopG = ground && shop && shopUse;
         float shopFam = float(SIGN_TRADE[shopSg]);
         if (fFlag > 5.5) { float famH = hash12(vec2(cid.x * 3.7 + wallId * 1.9, fSeed * 53.0)); shopFam = famH < 0.65 ? 1.0 : famH < 0.85 ? 5.0 : 0.0; }   // hawker stalls: food and drinks
@@ -870,7 +870,7 @@ ${SHOP_UNIT_SETUP}
         }
         // ---- shop signboards: each unit's own board over the five-foot-way, and the same shop's name over its door
         // (on a recessed shopfront, or a street wall with no five-foot-way); an empty unit has neither
-        float lightbox = hash12(vec2(shopK * 1.7 + 3.0, fSeed * 91.0 + wallId));
+        float lightbox = shopWall ? hash12(vec2(shopK * 1.7 + 3.0, fSeed * 91.0 + wallId)) : 1.0;
         if (shopFront && cid.y > 0.5 && cid.y < 1.5 && cf.y < 0.37) {
           vec2 bc = vec2(shopUk, fy0 / fh - 1.0);
           vec2 bp = vec2((fract(bc.x) - 0.07) / 0.86, (bc.y - 0.06) / 0.27);
