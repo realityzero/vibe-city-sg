@@ -34,7 +34,9 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
     meet, or climbs steeper than its grade.
 - `ground.png` — 2 m/px RGBA mask over the bbox. R: 255 land / 128 pond / 0 water. G: vegetation (255 park/grass, 180 woods, 100 pitch). B: paving (255 plaza, 220 sidewalk, 200 parking, 150 building apron).
   A: signed distance (+-3 m) from the texel's centre to the edge of its ground class, measured on the vector geometry the
-  raster came from (`tools/ground-sdf.mjs`): the ground shader interpolates it into crisp sub-texel class edges, with
+  raster came from (`tools/ground-sdf.mjs`; within two texels of a class edge R, G and B are rewritten to the class
+  the geometry has at the texel centre, and a sliver with no neighbour of its class takes its neighbours', so class
+  and distance agree): the ground shader interpolates it into crisp sub-texel class edges, with
   kerbs, edging courses and the quays' granite coping along them; seawalls follow the same contour. Read it with
   `world/groundmask.js` (a canvas premultiplies colour by alpha: the class codes would come back rounded);
   `City.waterEdge(x, z)` is the drawn waterline as a distance (shore shelf, landmark sites).
@@ -81,13 +83,24 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 - **Height field** (`gfx/heightfield.js`): the static city rendered once from straight above into a 2.5 m/px height
   texture at load. City materials (`patch()` in materials.js) ray-march it toward the sun beyond the shadow map's box
   (far-field shadows to ~0.9 km) and sample it for street-canyon sky occlusion; tree impostors take the sun term per
-  vertex, the water its far-field sun shadow (no hard-edged shadow-map box on the bay). `?nohf` disables it.
+  vertex, the water its far-field sun shadow (no hard-edged shadow-map box on the bay). A wall's ray starts 3.6 m out,
+  clear of its own building's 2.5 m texels (the raster's staircase came back as saw-teeth of self-shadow on facades),
+  with a wider penumbra. `?nohf` disables it.
 - **Sun shadow map** (`sky.js`, `gfx/shadowfit.js`, `gfx/shadowfilter.js`): the map serves the circle of `shadowRadius`
   round the player, the height field beyond it. Its box is a fixed square (0.62 of that radius: ~1.6x the texel
   density of a box centred on the player), fitted each frame to what the camera sees of the circle and snapped to
   whole texels, so edges don't crawl as the view moves; where it can't reach (far corners of a wide view, tall
-  facades) the height field shades (`hfMapOut()`). PCF is a rotated 4-tap tent — three's taps turn by per-pixel noise,
-  a fixed dot pattern without TAA — and fades out across the box's edge band.
+  facades) the height field shades (`hfMapOut()`); a camera above 20 m adds its own height to the levels the box is
+  fitted to, so the facades it looks across at keep map shadows. PCF is a rotated 4-tap tent — three's taps turn by
+  per-pixel noise, a fixed dot pattern without TAA — and fades out across the box's edge band. Depth bias is 4 cm in
+  world units (scaled to the map's 1.4 km depth range; -0.0004 was 0.56 m, so feet, stools and tyres shadowed nothing
+  next to them) and the normal offset 1.5 texels, which the ground, roads and footways — receivers that cast nothing —
+  don't take (`RECEIVER_SHADOW_VERTEX`): it lifted their lookup off the ground and shadows began a hand's width from
+  whatever stood there. `tests/scratch/shadowab.mjs` shoots views per bias variant in one page.
+- **Contact shadows** (`world/contactshadows.js`): a soft dark blob under every person, car and piece of street
+  furniture near the camera (45 / 75 / 50 m), one instanced draw on the traffic headlight pools' program, stronger at
+  night. The sky light that can't get under them: it grounds them where the sun's map doesn't (night, rain, beyond
+  its box).
 - **Height fog** (`gfx/heightfog.js`) replaces three's fog chunks: exp² fog whose density thins with altitude. Its
   colour is the haze: `SkySystem.captureHaze()` renders the sky at 6.5° in 8 directions into an 8x1 target with each
   env refresh and reads it back asynchronously; the sky shader blends its lowest band into the same colour, so the
@@ -220,11 +233,15 @@ for a while, so allocation *churn* during the load matters as well as what stays
   it out of sight are let go first. A camera cut or `Game.relocate` fills the new view at once, with queues at red lights
   and buses standing at their stops. Big roads get more of it (per-class spawn chance); expressways flow in platoons.
   Past `farFrom` (110 m on Low, 220 m on High) from the camera and 100 m from the player a car is a **far stand-in**: no
-  physics body, drawn as a painted box with a glasshouse and lamps scaled to its type (two instanced draws for all of
-  them, sharing the wheels' material); it still drives the lane graph. Buses (kerb lanes) pull up at the StreetProps
+  physics body, drawn as a painted box with a glasshouse and lamps on four wheel blocks, scaled to its type (two
+  instanced draws for all of them, sharing the wheels' material); it still drives the lane graph. Buses (kerb lanes) pull up at the StreetProps
   shelters on their lane, indicate in and out, and stand 8-18 s. Parked cars (`world/parking.js`): along one kerb of the
   service roads and reversed into the bays of open car parks, found per 120 m cell and kept; the nearest are Traffic
-  cars in state `parked` (no AI, solid near the player, stolen with `take`, knocked loose with `wreck`).
+  cars in state `parked` (no AI, solid near the player, stolen with `take`, knocked loose with `wreck`). The city
+  draws ground-level roads 5-8 cm above the ground that lanes and physics stand on (`roadSurface(cls)`, major roads on
+  top): AI and parked cars ride that surface and a driven car's body is drawn lifted onto it; an AI body rolls and
+  pitches only as far as its wheel arches leave the tyres (`tiltRoom`). `tests/scratch/vehlineup.mjs` shoots every
+  road vehicle, AI and hero model, side-on, from the front and low.
   `tests/mobile/carcount.mjs` counts the cars (and boats) visible in the gallery's road / water views, and any cars
   inside each other (the player's included). `tests/mobile/turns.mjs` measures it (yaw rate, lateral acceleration,
   jerk, turn speeds, off-line distance, overlapping cars, red-light runs, stuck cars; `--strip` films a left and a right
