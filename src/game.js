@@ -11,6 +11,7 @@ import { Props } from './world/props.js';
 import { StreetProps } from './world/streetprops.js';
 import { StreetDetail } from './world/streetdetail.js';
 import { StreetFurniture } from './world/streetfurniture.js';
+import { ContactShadows } from './world/contactshadows.js';
 import { NightGlow } from './world/nightglow.js';
 import { SafeSpots } from './world/safespot.js';
 import { TreeColliders } from './world/treecolliders.js';
@@ -414,6 +415,7 @@ export class Game {
     this.traffic = new Traffic(this, this.R.q === QUALITY.low ? { target: 90, radius: 270, farFrom: 110, parked: { max: 24, radius: 130 } } : { target: 160, radius: 270, farFrom: 220, parked: { max: 60, radius: 200 } });
     await brk();
     this.peds = new Pedestrians(this, { max: this.R.q === QUALITY.low ? 80 : 150 });
+    this.contactShadows = new ContactShadows(this);
     this.wanted = new Wanted(this);
     this.weather = new Weather(this);
     await this.mark('player, traffic, peds');
@@ -874,6 +876,7 @@ export class Game {
     this.streetProps?.update(dt);
     this.streetDetail?.update(dt);
     this.streetFurniture?.update();
+    this.contactShadows?.update();
     this.nightGlow?.update();
     this.landmarks?.update?.(dt, { time: this.sky.time, night: U.night.value, rain: U.rain.value, camera: this.camera, playerPos: focus, flyerSpeed: this.flyerSpeed || 1, forceShow: this.showcase });
     this.updateAudio(dt);

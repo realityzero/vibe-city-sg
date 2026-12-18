@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PartBuilder, roundedBox, box, cyl, M4, sphere } from './geom.js';
 import { Atlas } from './atlas.js';
-import { buildBody, patch } from './body.js';
+import { buildBody, patch, greenSideX } from './body.js';
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 
@@ -89,8 +89,9 @@ function addMirrors({ pb, P, G, hi, design }) {
     pb.add(ind, 'indR', { matrix: M4.trs(xB + 0.06 + mw[0] / 2 + 0.04, y - mw[1] * 0.3, z + 0.02 - mw[2] / 2 - 0.002, 0, -0.12, 0) });
     pb.add(ind, 'indL', { matrix: M4.trs(-(xB + 0.06 + mw[0] / 2 + 0.04), y - mw[1] * 0.3, z + 0.02 - mw[2] / 2 - 0.002, 0, 0.12, 0) });
   }
-  const stalk = box(0.08, 0.035, 0.05);
-  pb.add(stalk, 'trim', { matrix: M4.trs(xB + 0.06, y - 0.03, z + 0.03), mirror: true });
+  // the stalk runs from the housing into the door glass (the greenhouse leans in above the waistline)
+  const x0 = Math.min(xB + 0.02, greenSideX(P, G, P.tOf(z + 0.03), y - 0.03, hi) - 0.01), x1 = xB + 0.1;
+  pb.add(box(x1 - x0, 0.035, 0.05), 'trim', { matrix: M4.trs((x0 + x1) / 2, y - 0.03, z + 0.03), mirror: true });
 }
 
 function addWipers({ pb, P, G, design }) {

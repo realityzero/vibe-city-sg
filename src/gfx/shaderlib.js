@@ -27,4 +27,6 @@ float aaPulse(float x, float w) {
 float aaBox(vec2 cellP, vec2 lo, vec2 hi) { return aaPulse(cellP.x - lo.x, max(hi.x - lo.x, 0.0)) * aaPulse(cellP.y - lo.y, max(hi.y - lo.y, 0.0)); }
 float aaStep(float edge, float x) { float w = max(fwidth(x), 1e-4) * 0.75; return smoothstep(edge - w, edge + w, x); }
 float aaBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-4) * 0.75; return smoothstep(lo - w, lo + w, x) * (1.0 - smoothstep(hi - w, hi + w, x)); }
+// share of the pixel's footprint across a line |x| < hw: crisp up close, faint (not wider) once it is sub-pixel
+float aaLine(float x, float hw) { float w = max(fwidth(x), 1e-4) * 0.5; return clamp((min(hw, x + w) - max(-hw, x - w)) / (2.0 * w), 0.0, 1.0); }
 `;
