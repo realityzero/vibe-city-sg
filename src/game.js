@@ -486,7 +486,7 @@ export class Game {
     // each type's atlas goes to the GPU straight away, which frees its canvas (gfx/texrelease.js) before the next
     // type paints one: building them all first used to hold ~350 MB of canvases at once
     for (const t of types) { try { this.traffic.renderer._type(t); R.initTexture(getTypeAssets(t, 'high').texture); } catch (e) { console.warn('prewarm', t, e); } await breathe(); }
-    for (const t of ['heli_police']) { try { R.initTexture(getTypeAssets(t, 'high').texture); } catch { } }
+    for (const [t, o] of [['heli_police'], ['bike_police', { rider: true }]]) { try { R.initTexture(getTypeAssets(t, 'high', o).texture); } catch { } } // (the police's own: not in the traffic mix)
     (1234.5).toLocaleString(); new Intl.NumberFormat().format(1);
     T.cars = performance.now() - t0; await this.mark('warm-up: vehicles'); t0 = performance.now();
     // final lighting state at the spawn point
@@ -1023,7 +1023,8 @@ export class Game {
     }
     const blips = this.missions.blips().concat(this.taxi.blips(), this._amen);
     for (const u of this.wanted.units) blips.push({ x: u.v.position.x, z: u.v.position.z, type: 'police' });
-    this.ui.radar.update({ x: p.position.x, z: p.position.z, y: p.position.y, heading: this.cameraRig.yaw, playerHeading: p.facing, blips, zoom: p.vehicle ? 150 + Math.min(200, p.speed * 5) : 110 });
+    for (const rb of this.wanted.roadblocks) blips.push({ x: rb.x, z: rb.z, type: 'police' });
+    this.ui.radar.update({ x: p.position.x, z: p.position.z, y: p.position.y, heading: this.cameraRig.yaw, playerHeading: p.facing, blips, zoom: p.vehicle ? 150 + Math.min(200, p.speed * 5) : 110, search: this.wanted.area });
     // GPS route refresh
     if (this.routeTarget && !this.paused) { this._routeT += dt; if (this._routeT > 3) this.routeTo(this.routeTarget, true); }
     // interaction prompt

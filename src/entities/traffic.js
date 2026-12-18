@@ -339,6 +339,22 @@ export class Traffic {
   }
   release() { this.way = null; }
 
+  /** A siren behind: the car ahead of (x, z) along (fx, fz), in that lane and within 35 m, moves over to the nearest
+   *  lane of its road with a gap beside it (like a car on a held way, see _clearWay) — if it's under way with room to. */
+  yieldTo(x, z, fx, fz) {
+    let car = null, bd = 35;
+    for (const c of this.cars) {
+      if (c.state !== 'drive' || c.mode !== 'lane' || c.keep) continue;
+      const dx = c.pos.x - x, dz = c.pos.z - z, ahead = dx * fx + dz * fz;
+      if (ahead > 3 && ahead < bd && Math.abs(dz * fx - dx * fz) < 2.5) { car = c; bd = ahead; }
+    }
+    if (!car || car.speed < 3 || car.lane.s1 - car.s < 25) return;
+    const l = car.lane;
+    let to = null;
+    for (const o of this.net.nodes[l.from].out) if (o.edge === l.edge && o !== l && this._clear(o, car.s, 10, 10) && (!to || Math.abs(o.idx - l.idx) < Math.abs(to.idx - l.idx))) to = o;
+    if (to) this._moveOver(car, to);
+  }
+
   /** cars ahead on a held way: out of sight they are let go; in sight, under way and with room to finish (a car only
    * moves across as it rolls: one that stopped half over would stand in the racers' way), they move over to the nearest
    * lane of the road that is not kept clear, where there is a gap beside them — the rest drive on through */
