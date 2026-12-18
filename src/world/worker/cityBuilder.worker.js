@@ -398,12 +398,20 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       if (rand() < 0.3) continue;
       const estate = Math.floor(jx / 420) * 7 + Math.floor(jz / 420) * 13;
       const ang = (hash1(estate) < 0.5 ? 0 : Math.PI / 2) + (hash1(estate * 1.7) - 0.5) * 0.5 + (rand() < 0.2 ? Math.PI / 2 : 0);
-      const kind = rand();
+      // each estate has its era: old towns of 10-13 storey slabs, new towns of 26-40 storey blocks, landed streets of
+      // low houses, the rest mixed — the skyline beyond the city rises and falls by estate (an even field read as
+      // any city). (Hash-picked: the builder's rand() sequence, and every tree planted after this, stays the same.)
+      const era = hash1(estate * 3.3 + 0.7);
+      let kind = rand();
+      if (era > 0.8) kind = 0.94 + kind * 0.06;
       let L, Wd, h, style, levels;
       if (kind < 0.62) { L = 48 + rand() * 26; Wd = 12 + rand() * 3; levels = 12 + Math.floor(rand() * 14); h = levels * 2.85 + 3; style = STYLE.hdb; }
       else if (kind < 0.82) { L = 22 + rand() * 6; Wd = 22 + rand() * 6; levels = 16 + Math.floor(rand() * 24); h = levels * 2.85 + 3; style = STYLE.hdb; }
       else if (kind < 0.94) { L = 26 + rand() * 12; Wd = 26 + rand() * 10; levels = 24 + Math.floor(rand() * 20); h = levels * 3.2; style = STYLE.resi; }
       else { L = 30 + rand() * 30; Wd = 20 + rand() * 20; levels = 3; h = 10 + rand() * 6; style = STYLE.lowrise; }
+      if (style === STYLE.hdb && era < 0.3) { levels = 10 + levels % 4; h = levels * 2.85 + 3; }
+      else if (style === STYLE.hdb && era < 0.58) { levels = 26 + levels % 15; h = levels * 2.85 + 3; }
+      else if (era > 0.8) { L *= 0.5; Wd *= 0.6; levels = hash1(oid * 0.37) < 0.5 ? 2 : 3; h = levels * 3.2 + 1.5; }
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const pts = [[-L / 2, -Wd / 2], [L / 2, -Wd / 2], [L / 2, Wd / 2], [-L / 2, Wd / 2]].map(([u, v]) => [jx + u * ca - v * sa, jz + u * sa + v * ca]);
       outskirts.push({ id: oid++, p: pts.flat(), h, s: style, l: levels, noPhys: true });

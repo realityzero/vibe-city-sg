@@ -90,9 +90,10 @@ function footCanopy(B, mats, ring, kerb, y = 5.2) {
 export function buildRaffles(city) {
   const parts = {};
   for (const [k, s] of Object.entries(SITES)) parts[k] = city.buildings.filter(b => b.pt && b.h >= s.minH && pointInRing(...centroidOf(ringOf(b)), s.zone));
-  // champagne aluminium with punched windows; silver aluminium with ribbon windows; granite with glass strips
-  const oubSkin = facadeMaterial({ wall: 0xcbc4c2, glass: 0x34404a, cell: [1.7, 3.6], frame: [0.2, 0.26, 0.2], lit: 0.5, seed: 81, wallRough: 0.4, wallMetal: 0.65, glassMetal: 0.5, litIntensity: 1.8 });
-  const uobSkin = facadeMaterial({ wall: 0xb9bec1, glass: 0x48606c, cell: [3.0, 3.9], frame: [0.015, 0.3, 0.12], lit: 0.5, seed: 82, wallRough: 0.35, wallMetal: 0.7, glassMetal: 0.5, litIntensity: 1.8 });
+  // champagne aluminium with punched windows; silver aluminium with ribbon windows; granite with glass strips. The
+  // aluminium is bright and mostly metal, the glass in it dark: they stand out pale against the CBD's glass towers
+  const oubSkin = facadeMaterial({ wall: 0xddd8d2, glass: 0x252e36, cell: [1.7, 3.6], frame: [0.27, 0.3, 0.24], lit: 0.5, seed: 81, wallRough: 0.3, wallMetal: 0.82, glassMetal: 0.5, litIntensity: 1.8 });
+  const uobSkin = facadeMaterial({ wall: 0xd8dcdf, glass: 0x2c3841, cell: [3.0, 3.9], frame: [0.015, 0.4, 0.16], lit: 0.5, seed: 82, wallRough: 0.28, wallMetal: 0.85, glassMetal: 0.5, litIntensity: 1.8 });
   const republicSkin = facadeMaterial({ wall: 0xc3b8b1, glass: 0x3f6378, cell: [2.2, 3.9], frame: [0.27, 0.02, 0.02], lit: 0.5, seed: 83, wallRough: 0.45, wallMetal: 0.15, glassMetal: 0.55, litIntensity: 1.8 });
   // blue glass banded with white spandrels and balconies (The Sail, Suntec City)
   const bandSkin = facadeMaterial({ wall: 0xe8edef, glass: 0x3b6a86, cell: [2.6, 3.4], frame: [0.03, 0.34, 0.06], lit: 0.5, seed: 84, wallRough: 0.45, glassMetal: 0.45, litIntensity: 1.7 });
