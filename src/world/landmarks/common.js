@@ -40,7 +40,7 @@ export function signedArea(r) { let a = 0; for (let i = 0; i < r.length; i++) { 
 export function pointInRing(x, z, r) {
   let inside = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, zi] = r[i], [xj, zj] = r[j];
+    const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1]; // (no destructuring: an iterator per vertex)
     if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
   }
   return inside;

@@ -29,7 +29,8 @@ self.onmessage = async e => {
 // ---------- growable buffers ----------
 // They start small: every chunk owns ~40 of them (7 geometry kinds x their attributes), most nearly empty. At 64 KB
 // apiece they once held ~1 GB of zeros at the end of the build — part of a 3.5 GB peak that, being a thread of the
-// tab, iOS charged to Safari's tab (killing it). Doubling growth costs little.
+// tab, iOS charged to Safari's tab (killing it). They grow by half (not double): at the end of the build, its memory
+// peak, they hold ~25 MB less room they never fill.
 // The hot paths write through p1..p4 / pa (fixed arity, no rest/spread arrays): the build emits ~2M vertices, and a
 // spread or literal per vertex was a good part of the 1.7 GB of garbage it once churned through in two seconds —
 // garbage JavaScriptCore lets pile up long enough to matter on a phone.
@@ -43,7 +44,7 @@ class Buf {
   p4(x, y, z, w) { if (this.n + 4 > this.a.length) this.grow(this.n + 4); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; a[n + 3] = w; this.n = n + 4; }
   // ArrayBuffer.transfer reallocates and detaches the old buffer at once: its memory is released now, not whenever
   // the garbage collector gets round to it (JavaScriptCore, busy in a tight build loop, gets round to it late)
-  grow(min) { let s = this.a.length * 2; while (s < min) s *= 2; if (XFER) { this.a = new this.T(this.a.buffer.transfer(s * this.a.BYTES_PER_ELEMENT)); return; } const b = new this.T(s); b.set(this.a.subarray(0, this.n)); this.a = b; }
+  grow(min) { let s = Math.ceil(this.a.length * 1.5); while (s < min) s = Math.ceil(s * 1.5); if (XFER) { this.a = new this.T(this.a.buffer.transfer(s * this.a.BYTES_PER_ELEMENT)); return; } const b = new this.T(s); b.set(this.a.subarray(0, this.n)); this.a = b; }
   /** the contents, exactly sized; the Buf is spent afterwards */
   out() { if (XFER) { const r = new this.T(this.a.buffer.transfer(this.n * this.a.BYTES_PER_ELEMENT)); this.a = null; return r; } return this.a.slice(0, this.n); }
   free() { if (XFER && this.a) this.a.buffer.transfer(0); this.a = null; }
@@ -142,7 +143,7 @@ const SIMPLE_LAYOUT = { position: 3, normal: 3, color: 3 };
 
 // ---------- geometry helpers ----------
 function area2(r) { let a = 0; for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a; }
-function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 function ringOf(flat) { const r = []; for (let i = 0; i < flat.length; i += 2) r.push([flat[i], flat[i + 1]]); return r; }
 function centroidOf(r) { let a = 0, cx = 0, cz = 0; for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; const f = p[0] * q[1] - q[0] * p[1]; a += f; cx += (p[0] + q[0]) * f; cz += (p[1] + q[1]) * f; } if (Math.abs(a) < 1e-6) { let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } return [x / r.length, z / r.length]; } return [cx / (3 * a), cz / (3 * a)]; }
 // minimum-area oriented bounding box: {cx, cz, ux, uz (long axis unit), L (long), Wd (short)}
