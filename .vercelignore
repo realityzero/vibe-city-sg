@@ -1,0 +1,8 @@
+# Vercel Hobby: CLI uploads are capped at 100 MB / 15,000 files. Upload only what `vite build` needs.
+.claude
+node_modules
+dist
+tests
+tools/cache
+dev
+*.log

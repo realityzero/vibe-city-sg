@@ -5,7 +5,7 @@
 import { chromium as pwChromium, webkit as pwWebkit } from 'playwright';
 import fs from 'fs';
 import os from 'os';
-const DIR = '/tmp/vc-locks', SLOTS = 2;
+const DIR = '/tmp/vc-locks', SLOTS = +(process.env.VC_BROWSER_SLOTS || 1); // one browser at a time: two plus builds froze the laptop
 fs.mkdirSync(DIR, { recursive: true });
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 function tryTake(i) {

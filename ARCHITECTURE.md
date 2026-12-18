@@ -258,6 +258,17 @@ for a while, so allocation *churn* during the load matters as well as what stays
   counted in `progress.side`, not in the story): Go Viral (1M views in 3 minutes, the REC pill as the objective bar,
   three creators' set pieces) and the Fine City Getaway (Raffles Quay to SGH with zero fines: `FineCity.enforce`, slow
   `zones`, ERP gantries as violations). `tests/scratch/goviral.mjs`, `getaway.mjs [--fail]` play them end to end.
+- Mission checkpoints (`missions/checkpoints.js`): start the game at any story mission, a phase inside one, a side job
+  or free roam. Each story mission lists its `checkpoints` in play order (`id`, `label`, optional `time` of day, `at`
+  where the player stands, `ride` the vehicle they sit in) and an `outcome`, the story state a typical pass leaves.
+  A checkpoint's world is the earlier missions passed, their `reward`s banked and their `outcome`s merged into
+  `missions.state` (idea, users, valuation, pitch). The run resumed there skips the phases before it: mission code
+  guards each skippable phase with `ctx.plays('<checkpoint id>')`. Jumps only start fresh sessions: from the title's
+  Mission Select, or the pause menu's Missions tab, which reloads into one (`sessionStorage` `vc-jump`), so no old
+  state leaks in. A checkpoint run is a sandbox (`Game.sandbox`: `save()` does nothing) unless the player turns on
+  "Save over my game". URLs: `?checkpoint=m4:chase` (also `m4`, `4`, `poached:chase`, `go_viral`, `getaway`,
+  `freeroam`, `freeroam:3`); `?mission=N` and `?freeroam=N` are the same thing. Add `skipTitle` to skip the press-start
+  gate (automation). `tests/scratch/checkpoints.mjs --url ...` starts every checkpoint on the phone profile.
 - New game: mission 1 opens cold (`missions/coldopen.js`): sunset on the Esplanade Drive bridge, a tracking shot of the
   Infernus, a radio ident and the title card, then the camera blends into the chase view and the car cruises on until
   the player touches the controls. Time holds at sunset until Ken: once the sun stops casting shadows every lit
@@ -402,7 +413,7 @@ src/missions/               mission framework (manager.js), story (8 missions), 
                             cheats, services (respray/save/food/Claudia texts), claudia.js ("/" prompt),
                             firstdrive.js (mission 1's staged beats), finecity.js (cameras + fines), dragrace.js
                             (Ah Beng at night red lights), side jobs goviral.js / getaway.js, citytalk.js (the radio
-                            and texts mention what you did)
+                            and texts mention what you did), checkpoints.js (start at any mission / phase)
 tools/vo/                   offline voice-over pipeline (Edge neural TTS -> public/vo), coverage check
 tests/                      play.mjs (scripted play-tests), regress.sh (all missions), look.mjs (look-dev views),
                             perf.mjs, soak.mjs, montage.mjs, missions/*.json
