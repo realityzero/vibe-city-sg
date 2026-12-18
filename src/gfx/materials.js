@@ -615,6 +615,9 @@ ${SHOP_UNIT_SETUP}
             vec3 Tw = vec3(-N.z, 0.0, N.x);
             vec2 tl = (vec2(hash12(cid + fSeed * 11.0), hash12(cid.yx + fSeed * 23.0)) - 0.5) * 0.012;
             fNTilt = (viewMatrix * vec4(Tw * tl.x + vec3(0.0, tl.y, 0.0), 0.0)).xyz * (1.0 - far);
+            // far off, the panels' tilts and the mullions' shadow lines are sub-pixel and a curtain wall is one smooth sheet
+            // of glass: it mirrors the sky a little more, so it still reads as glass, not as a grey slab
+            fSpecOcc = mix(1.0, 1.0 + 0.6 * far, win);
           } else if (fStyle > 9.5) {
             gAlb = vec3(0.05, 0.07, 0.08); gMetal = 0.3; gRough = 0.08; transmit = 0.8;
           } else {
