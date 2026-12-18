@@ -121,7 +121,7 @@ function shipGeometry(kind) {
 
 function wakeTexture() {
   const W = 64, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), img = g.createImageData(W, H);
+  const g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(W, H);
   const rnd = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
   const vn = (x, y) => {
     const i = Math.floor(x), j = Math.floor(y), u = (x - i) * (x - i) * (3 - 2 * (x - i)), v = (y - j) * (y - j) * (3 - 2 * (y - j));

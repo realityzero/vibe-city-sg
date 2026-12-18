@@ -9,7 +9,7 @@ import { Marker } from './markers.js';
 import { mergeStatic } from '../gfx/mergeStatic.js';
 
 function mrtSignTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
   g.fillStyle = '#d6202a'; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.fill();
   g.strokeStyle = '#ffffff'; g.lineWidth = 22; g.lineCap = 'round';

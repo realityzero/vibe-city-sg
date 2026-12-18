@@ -54,7 +54,7 @@ import { TouchControls, isTouchFirst } from './ui/touch.js';
 import { WATER_LEVEL } from './core/constants.js';
 import { bakeHeightField } from './gfx/heightfield.js';
 import { installTextureRelease, releasedTextureStats } from './gfx/texrelease.js';
-import { gpuOnly } from './gfx/geomrelease.js';
+import { gpuOnly, freeNow } from './gfx/geomrelease.js';
 import { nextTask } from './core/nextTask.js';
 installTextureRelease();
 
@@ -327,7 +327,7 @@ export class Game {
     let landmarks = null;
     try {
       const mod = await import('./world/landmarks/index.js');
-      landmarks = await mod.createLandmarks({ THREE, city: data, renderer: this.R.renderer, quality: this.R.q === QUALITY.low ? 'low' : this.R.q === QUALITY.medium ? 'medium' : 'high', isWater: (x, z) => this.city.waterEdge(x, z) > 0, facade: this.city.mats.walls });
+      landmarks = await mod.createLandmarks({ THREE, city: data, renderer: this.R.renderer, quality: this.R.q === QUALITY.low ? 'low' : this.R.q === QUALITY.medium ? 'medium' : 'high', isWater: (x, z) => this.city.waterEdge(x, z) > 0, facade: this.city.mats.wallsPlain });
       this.scene.add(landmarks.group);
       gpuOnly(landmarks.group); // (colliders were built from it already)
       for (const o of landmarks.reflective || []) o.traverse(m => m.layers.enable(REFLECT_LAYER));
@@ -342,9 +342,10 @@ export class Game {
     prog(0.72, 'Solidifying concrete');
     await this.physics.addGround(this.city, brk);
     await brk();
-    for (let i = 0; i < this.city.physChunks.length; i++) { const c = this.city.physChunks[i]; this.physics.addTrimesh(c.vertices, c.indices); if (i % 60 === 59) await brk(); }
-    this.city.physChunks = []; // Rapier keeps its own copy in WASM memory
-    for (let i = 0; i < this.city.occlChunks.length; i++) { const c = this.city.occlChunks[i]; this.physics.addSightBlocker(c.vertices, c.indices); if (i % 60 === 59) await brk(); }
+    // Rapier keeps its own copy of each mesh in WASM memory: the builder's arrays go at once
+    for (let i = 0; i < this.city.physChunks.length; i++) { const c = this.city.physChunks[i]; this.physics.addTrimesh(c.vertices, c.indices); freeNow(c.vertices); freeNow(c.indices); if (i % 60 === 59) await brk(); }
+    this.city.physChunks = [];
+    for (let i = 0; i < this.city.occlChunks.length; i++) { const c = this.city.occlChunks[i]; this.physics.addSightBlocker(c.vertices, c.indices); freeNow(c.vertices); freeNow(c.indices); if (i % 60 === 59) await brk(); }
     this.city.occlChunks = [];
     for (const c of landmarks?.colliders || []) this.physics.addStatic(c);
     this.physics.beforeWorldStep = h => { for (const v of this.vehicles) v.physicsStep(h); };

@@ -40,7 +40,7 @@ export function signedArea(r) { let a = 0; for (let i = 0; i < r.length; i++) { 
 export function pointInRing(x, z, r) {
   let inside = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, zi] = r[i], [xj, zj] = r[j];
+    const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1]; // (no destructuring: an iterator per vertex)
     if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
@@ -458,7 +458,7 @@ export function palmGeometry(x, y, z, h = 6, R = Math.random) {
 // ---------------------------------------------------------------- textures
 export function canvasTexture(w, h, draw, { repeat = true, srgb = true, aniso = 8 } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const ctx = c.getContext('2d', { willReadFrequently: true }); draw(ctx, w, h);
   const t = new THREE.CanvasTexture(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;

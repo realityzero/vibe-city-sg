@@ -484,7 +484,7 @@ function dressNS(p) {
 class Flood {
   constructor(scene) {
     const c = document.createElement('canvas'); c.width = 32; c.height = 128;
-    const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 32, 128);
+    const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, 32, 128);
     for (let i = 0; i < 10; i++) {
       const cx = 16 + rnd(-4, 4), cz = 8 + i * 12.5, r = rnd(10, 15), gr = x.createRadialGradient(cx, cz, 0, cx, cz, r);
       gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');

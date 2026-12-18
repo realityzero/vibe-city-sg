@@ -50,6 +50,7 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 - `Game.warmUp()` runs behind the title screen: prebuilds every traffic/hero vehicle asset, sets the final environment map, compiles every program with `compileAsync` **while a render target is bound** (output colour space is part of the program key), uploads all geometry in batches through an ortho camera, then renders one real frame with every optional post pass on and every shadow caster unculled (so depth-material variants exist). `node tests/scratch/newprogs.mjs` must report **0** programs compiled after warm-up — anything created later (missions, cheats) should reuse existing material types.
 - Create materials/meshes at load and toggle `visible`; never add/remove lights at runtime (light count is in every lit program's key — `fx.flash` and `wanted.spot` are permanent, intensity-animated). Shadow type is `PCFShadowMap` (r186 silently swaps `PCFSoftShadowMap`, recompiling everything).
 - Transparent `DoubleSide` materials get `forceSinglePass` (three.js otherwise flips `side` and bumps `material.version` twice per draw → a full program lookup every frame).
+- A material drawn both batched or instanced and plain switches program at every draw that changes between the two, and three re-derives the program's parameters each time (megabytes of garbage a second): plain meshes beside a batch or a near pool get their own copy (`twinMaterial` for patched materials: same programs). `tests/scratch/matflip.mjs` lists offenders.
 - No layout reads in per-frame UI (`ResizeObserver`-cached sizes; `restartClass()` instead of the `offsetWidth` reflow trick). Dynamic resolution resizes at most every few seconds (median frame time, hysteresis, back-off) because each resize reallocates every post target.
 - Instanced pools upload only their live prefix (`addUpdateRange`); particle pools hide themselves when empty. Line-of-sight BVHs are built for mission locations during warm-up and the rest in idle time while menus are up.
 - Tools: `tests/hitch.mjs` (start flow + clicks/pause/map with long-task attribution), `tests/profspikes.mjs` (busy spans in a CPU profile), `tests/scratch/newprogs.mjs`, `tests/scratch/matflip.mjs` (materials forcing per-draw program switches), `dev/sky.html` (sky look-dev bench).
@@ -118,7 +119,8 @@ composited layers at device scale, ~12 MB per full-screen layer on an iPhone 12)
 for a while, so allocation *churn* during the load matters as well as what stays alive.
 - **City worker** (`cityBuilder.worker.js`): growable typed buffers start small (every chunk owns ~40) and grow / trim
   with `ArrayBuffer.transfer` (old memory released at once, not at the next GC); vertices go through the positional
-  writers (`wv/sv/rv/dv`, `p1..p4`) — no object or array literal, spread or string key per vertex. Its output is
+  writers (`wv/sv/rv/dv`, `p1..p4`) — no object or array literal, spread or string key per vertex; normals are packed
+  as they are written (no float copy of them during the build). Its output is
   checked bit-identical with `tests/mobile/workerhash.mjs`; `tests/mobile/workermem.mjs` / `workerallocs.mjs` measure it.
 - **Road network** (`world/roadnet.js`): every lane, sidewalk and junction-connector point lives in one packed
   `PathStore` (doubles; a `Path` is an offset + count into it), built with scalar math — no array per point or typed
@@ -127,6 +129,13 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Static textures drop their canvases / bitmaps after upload (`gfx/texrelease.js`); static geometry drops its arrays
   (`gfx/geomrelease.js`) and stores unit normals as normalized `Int8x4` (also the worker's output). Vehicle atlases go
   to the GPU at half size on Low (`setAtlasGpuScale`) — what a ~630 px wide phone render samples anyway.
+- Arrays nothing reads again are freed on the spot with `freeNow` (`ArrayBuffer.transfer(0)`), not left for a garbage
+  collector that runs late while the load is busy: the builder's chunks once copied into the batches, the physics
+  meshes once Rapier has them, the city's attributes and data-texture sources once uploaded.
+- Texture-source canvases are painted with `willReadFrequently`: Safari keeps those in the page's memory (freed when
+  emptied) instead of as IOSurfaces in the GPU process, where WebKit's surface pool holds released ones for a while —
+  ~60 MB of them were still there at the hand-over to play, the tab's peak. Canvases on screen (radar, map) and the
+  radar's base map, drawn into them every frame, stay accelerated.
 - Convolution reverbs exist only while something plays through them (`LazyReverb`): WebKit keeps ~7 MB per second of
   stereo impulse response per `ConvolverNode`, playing or not.
 - Nothing 3D is drawn under the opaque loading screen. The warm-up upload pass keeps the lights in (no 0-light twin of

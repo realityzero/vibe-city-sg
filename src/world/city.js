@@ -1,9 +1,10 @@
 // City: drives the builder worker, owns chunk meshes, ground and water, exposes data for gameplay systems.
 import * as THREE from 'three';
-import { createFacadeMaterial, createRoofMaterial, createRoadMaterial, createStructMaterial, createGroundMaterial, FACADE_REC, FACADE_REC_W } from '../gfx/materials.js';
+import { createFacadeMaterial, createRoofMaterial, createRoadMaterial, createStructMaterial, createGroundMaterial, twinMaterial, FACADE_REC, FACADE_REC_W } from '../gfx/materials.js';
 import { REFLECT_LAYER } from './water.js';
 import { nextTask } from '../core/nextTask.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from './groundmask.js';
+import { freeNow } from '../gfx/geomrelease.js';
 
 const SHORE_TILE = 32; // texels a side of a tile of the waterline's edge distances kept on the CPU (see waterEdge)
 
@@ -11,9 +12,10 @@ const NOBATCH = typeof location !== 'undefined' && new URLSearchParams(location.
 
 // City geometry lives on the GPU only: nothing reads it on the CPU after upload (line of sight and collisions use
 // the physics world), so every array is dropped once uploaded. Indices are swapped for an empty array of the same
-// type rather than null: BatchedMesh reads index.array.BYTES_PER_ELEMENT every frame.
-function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
-function emptyIndex() { this.array = new this.array.constructor(0); }
+// type rather than null: BatchedMesh reads index.array.BYTES_PER_ELEMENT every frame. The arrays are the city's own
+// (the builder's output, the batches'), so their memory goes at once (freeNow), not at the next collection.
+function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; freeNow(this.array); this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
+function emptyIndex() { freeNow(this.array); this.array = new this.array.constructor(0); }
 function toGeometry(g, freeOnUpload = true) {
   const geo = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
@@ -39,6 +41,9 @@ export class City {
     this.mats.wallsRefl = createFacadeMaterial({ reflection: true });
     this.mats.roofsRefl = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0 });
     this.mats.foot.polygonOffsetFactor = -1; this.mats.foot.polygonOffsetUnits = -3;
+    // the facade and structure materials for plain meshes (near detail, landmark walls, lantern wires): the batches keep
+    // their own, so neither switches between the batched and the plain program variant every frame
+    this.mats.wallsPlain = twinMaterial(this.mats.walls); this.mats.structPlain = twinMaterial(this.mats.struct);
     this.chunks = [];
     this.physChunks = [];
     this.occlChunks = []; // camera-only sight blockers (see cityBuilder.worker.js occlTri)
@@ -89,12 +94,14 @@ export class City {
     const i0 = Math.floor(fx), j0 = Math.floor(fz), u = fx - i0, v = fz - j0, m = this.mask;
     // (no water texel among the four: land, whatever a land texel's own class edge says)
     if (m[(j0 * W + i0) * 3] >= 160 && m[(j0 * W + i0 + 1) * 3] >= 160 && m[((j0 + 1) * W + i0) * 3] >= 160 && m[((j0 + 1) * W + i0 + 1) * 3] >= 160) return -GROUND_SMAX;
-    const at = (i, j) => {
-      const tile = this.shoreTiles.get(Math.floor(j / T) * tw + Math.floor(i / T));
-      const s = groundEdgeDistance(tile ? tile[(j % T) * T + (i % T)] : 255);
-      return this.mask[(j * W + i) * 3] < 160 ? s : -s;
-    };
-    return (at(i0, j0) * (1 - u) + at(i0 + 1, j0) * u) * (1 - v) + (at(i0, j0 + 1) * (1 - u) + at(i0 + 1, j0 + 1) * u) * v;
+    // (no closure here: the shore shelf asks this ~4 million times during the load, and each one was garbage)
+    return (this._edgeAt(i0, j0, tw) * (1 - u) + this._edgeAt(i0 + 1, j0, tw) * u) * (1 - v) + (this._edgeAt(i0, j0 + 1, tw) * (1 - u) + this._edgeAt(i0 + 1, j0 + 1, tw) * u) * v;
+  }
+  /** texel (i, j)'s signed distance to the waterline (+ over water); tw: shore tiles per row */
+  _edgeAt(i, j, tw) {
+    const T = SHORE_TILE, tile = this.shoreTiles.get(Math.floor(j / T) * tw + Math.floor(i / T));
+    const s = groundEdgeDistance(tile ? tile[(j % T) * T + (i % T)] : 255);
+    return this.mask[(j * this.maskW + i) * 3] < 160 ? s : -s;
   }
 
   /** facades: walls a landmark draws with the facade shader ({ geometry, records }, see _facadeRecords); placed: street
@@ -198,11 +205,14 @@ export class City {
         const bm = this.batches[name];
         chunk.inst[name] = bm.addInstance(bm.addGeometry(geo));
         chunk.vis[name] = true; chunk.tris[name] = c[name].index.length / 3; chunk.sphere[name] = geo.boundingSphere;
+        // (copied into the batch: the chunk's own arrays go now, not with the whole build's at the next collection)
+        for (const a of Object.values(c[name].attributes)) freeNow(a.array);
+        freeNow(c[name].index);
       }
       // street-level detail: ordinary meshes, drawn for nearby chunks only (see update)
       for (const name of ['wallsNear', 'structNear']) {
         if (!c[name]) continue;
-        const mesh = new THREE.Mesh(toGeometry(c[name]), this.mats[name === 'wallsNear' ? 'walls' : 'struct']);
+        const mesh = new THREE.Mesh(toGeometry(c[name]), this.mats[name === 'wallsNear' ? 'wallsPlain' : 'structPlain']);
         mesh.matrixAutoUpdate = false;
         mesh.receiveShadow = true; mesh.castShadow = true;
         mesh.name = `${name}_${c.key}`;

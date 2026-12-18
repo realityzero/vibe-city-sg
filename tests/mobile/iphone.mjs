@@ -138,6 +138,8 @@ try {
 await new Promise(r => setTimeout(r, 1500));
 mem.stop(); pressureOn = false;
 out.gpu = await readGpu(page).catch(() => null);
+// the world-load steps (Game.mark's 'vc:<step>' performance marks) on the sampler's clock: which step holds the load peak
+const steps = await page.evaluate(() => performance.getEntriesByType('mark').filter(m => m.name.startsWith('vc:')).map(m => [(performance.timeOrigin + m.startTime), m.name.slice(3)])).catch(() => []);
 out.memory = { peak: mem.peak, last: mem.last, timeline: mem.timeline };
 out.alive = await alive();
 await h.browser.close();
@@ -146,6 +148,9 @@ console.log(`memory (phys_footprint MB): content peak ${r(mem.peak.content)} · 
 if (out.gpu) console.log(`in-page: GPU buffers ${out.gpu.buffers} · textures ${out.gpu.textures} · renderbuffers ${out.gpu.renderbuffers} · GPU peak ${out.gpu.gpuPeak} · WASM ${out.gpu.wasm}${out.gpu.jsHeap != null ? ' · JS heap ' + out.gpu.jsHeap : ''} MB`);
 const byMark = {}; for (const [, c, g, m] of mem.timeline) { const b = byMark[m] || (byMark[m] = [0, 0]); b[0] = Math.max(b[0], c); b[1] = Math.max(b[1], g); }
 console.log('peak by phase:', Object.entries(byMark).map(([m, [c, g]]) => `${m} ${c}+${g}`).join(' · '));
+// (a sample is charged to the step running when it was taken: the one after the last mark passed)
+const bySt = new Map(); for (const [t, c, g] of mem.timeline) { const at = mem.t0 + t * 1000; let k = -1; while (k + 1 < steps.length && steps[k + 1][0] <= at) k++; if (k < 0 || k >= steps.length - 1) continue; const n = steps[k + 1][1], b = bySt.get(n) || [0, 0]; bySt.set(n, [Math.max(b[0], c), Math.max(b[1], g)]); }
+if (bySt.size) console.log('peak by load step:', [...bySt].map(([m, [c, g]]) => `${m} ${c}+${g}`).join(' · '));
 if (out.errors.length) console.log('errors:', out.errors.slice(0, 8));
 fs.mkdirSync('/tmp/vc-mobile', { recursive: true });
 const f = `/tmp/vc-mobile/${new Date().toISOString().replace(/[:.]/g, '-')}-${engine}.json`;

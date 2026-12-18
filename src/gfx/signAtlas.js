@@ -183,7 +183,7 @@ function fit(g, text, font, maxW, size) {
 export function makeSignAtlas() {
   const W = 2048, bw = W / SIGN_COLS, bh = 128, H = bh * SIGN_ROWS;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   g.textAlign = 'center'; g.textBaseline = 'middle';
   let rs = 7;
   const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
@@ -265,7 +265,7 @@ export const NEON_COLS = 2, NEON_ROWS = 8; // cells of 256 x 64
 export function makeNeonWordAtlas() {
   const W = 256 * NEON_COLS, H = 64 * NEON_ROWS;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   NEON_WORDS.forEach((w, i) => {

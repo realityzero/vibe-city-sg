@@ -56,10 +56,10 @@ export async function pagePids(h) {
 
 /** samples footprints every `ms` until stop(); keeps the peak per process and a timeline */
 export function sampleMemory(pids, ms = 700) {
-  const s = { timeline: [], peak: { content: 0, gpu: 0, sum: 0 }, last: {}, mark: '' };
+  const s = { timeline: [], peak: { content: 0, gpu: 0, sum: 0 }, last: {}, mark: '', t0: Date.now() };
   let on = true;
   (async () => {
-    const t0 = Date.now();
+    const t0 = s.t0;
     while (on) {
       const [c, g] = await Promise.all([footprintMB(pids.content), pids.gpu ? footprintMB(pids.gpu) : 0]);
       if (c != null) {

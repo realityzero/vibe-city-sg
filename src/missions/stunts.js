@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FILTER } from '../physics/physics.js';
 
 function chevronTex() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, 256, 256);
   g.fillStyle = '#ffcf1a';
   for (let i = -2; i < 8; i++) { g.beginPath(); g.moveTo(0, i * 48); g.lineTo(128, i * 48 + 40); g.lineTo(256, i * 48); g.lineTo(256, i * 48 + 22); g.lineTo(128, i * 48 + 62); g.lineTo(0, i * 48 + 22); g.fill(); }

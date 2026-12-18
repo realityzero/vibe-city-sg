@@ -54,6 +54,15 @@ function patch(mat, { uniforms = {}, vertexHead = '', vertexBody = '', fragHead 
   return mat;
 }
 
+/** A second material drawing exactly like a patched one (same patch and uniform holders, so the same programs), for
+ * plain meshes next to a BatchedMesh on it: one material drawn batched and plain switches program at every draw that
+ * changes between them, and three re-derives the program's parameters each time (megabytes of garbage a second). */
+export function twinMaterial(mat) {
+  const t = mat.clone();
+  t.onBeforeCompile = mat.onBeforeCompile; t.customProgramCacheKey = mat.customProgramCacheKey;
+  return t;
+}
+
 const COMMON_U = () => ({ uTime: U.time, uNight: U.night, uWet: U.wet, uRain: U.rain, uOfficeLit: LIT.office, uResiLit: LIT.resi, uDetailDist: U.detailDist });
 const COMMON_HEAD = /* glsl */`
 uniform float uTime; uniform float uNight; uniform float uWet; uniform float uRain; uniform float uOfficeLit; uniform float uResiLit; uniform float uDetailDist;
