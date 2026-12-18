@@ -94,7 +94,7 @@ const NEON_FS = /* glsl */`
     vec3 word = vec3(0.0); float board = 0.0;
     if (kind < 0.5) {
       // a dark board behind the tubes: the facade's painted signboard under it would fight the word
-      vec2 qb = abs(vP) - hs; board = 0.88 * (1.0 - smoothstep(-0.03, 0.0, max(qb.x, qb.y)));
+      vec2 qb = abs(vP) - hs; board = 1.0 - smoothstep(-0.03, 0.0, max(qb.x, qb.y));
       // the word, fitted to the frame at the atlas cells' 4:1, in its own colour on half the signs
       vec2 inner = hs - 0.16;
       vec2 box = inner.x > inner.y * 4.0 ? vec2(inner.y * 8.0, inner.y * 2.0) : vec2(inner.x * 2.0, inner.x * 0.5);
@@ -117,7 +117,9 @@ const NEON_FS = /* glsl */`
     float on = vN.w > 0.97 ? step(0.15, fract(sin(floor(uTime * 9.0) * 12.9898 + vN.w * 311.0) * 43758.5453)) : 1.0;
     vec3 c = mix(vCol, vec3(1.0), 0.3) * core * 5.0 + vCol * (halo * 0.55 + glow) + word;
     float k = vFade * smoothstep(0.12, 0.5, uNight);
-    gl_FragColor = vec4(c * on * k, board * k); // (premultiplied: light added, the board covering what is behind)
+    // (premultiplied: light added, the board covering what is behind). The board is whole while any of the neon
+    // shows: at dusk a half-covered painted sign read through the lit word
+    gl_FragColor = vec4(c * on * k, board * vFade * smoothstep(0.12, 0.2, uNight));
   }`;
 
 export class NightGlow {
@@ -241,18 +243,23 @@ export class NightGlow {
       let c = PALETTE[Math.floor(hash(id * 1.3 + k * 0.71, 4.1) * PALETTE.length)];
       // neon over this shop: an outlined signboard, a blade sign, or a line under the fascia — where the facade shader
       // puts its signboards: shophouses over the five-foot way (the second-storey band), low-rise atop the shopfront
-      const hn = hash(id * 0.91 + k * 2.3, 7.7), rate = fr.nightlife ? 0.6 : shop ? 0.14 : 0.06;
+      const hn = hash(id * 0.91 + k * 2.3, 7.7), rate = fr.nightlife ? 0.6 : shop ? 0.14 : 0.06, fh = fr.fh;
+      const bladeY = shop ? fh * 1.42 : fh * 1.05, bladeH = Math.min(2.8, fr.wallTop - 0.5 - bladeY);
+      const blade = (nc, seed) => {
+        const e = (k % 2 ? 0.45 : w - 0.45) - w / 2; // at the bay's edge (alternating sides: they don't line up in pairs)
+        this._neon(bx + ux * e + nx * 0.7, bladeY + bladeH / 2, bz + uz * e + nz * 0.7, yaw - Math.PI / 2, K_BLADE, 0.82 + 0.6, bladeH + 0.6, seed, nc);
+      };
+      let bladed = false;
       if (fr.shopUse && hn < rate && w > 2.5) {
-        const nc = NEON[Math.floor(hash(id * 2.1 + k * 0.53, 1.9) * NEON.length)], seed = hash(id + k * 3.1, 5.5), kind = hn / rate, fh = fr.fh;
-        const signY = shop ? fh * 1.195 : fh * 0.9, signH = shop ? fh * 0.33 : fh * 0.2, bladeY = shop ? fh * 1.42 : fh * 1.05;
-        const bladeH = Math.min(2.8, fr.wallTop - 0.5 - bladeY);
+        const nc = NEON[Math.floor(hash(id * 2.1 + k * 0.53, 1.9) * NEON.length)], seed = hash(id + k * 3.1, 5.5), kind = hn / rate;
+        const signY = shop ? fh * 1.195 : fh * 0.9, signH = shop ? fh * 0.33 : fh * 0.2;
         if (kind < 0.4) this._neon(bx + nx * 0.07, signY, bz + nz * 0.07, yaw, K_FRAME, w * 0.9 + 0.6, signH + 0.6, seed, nc);
-        else if (kind < 0.8 && bladeH > 1.3) {
-          const e = (k % 2 ? 0.45 : w - 0.45) - w / 2; // at the bay's edge (alternating sides: they don't line up in pairs)
-          this._neon(bx + ux * e + nx * 0.7, bladeY + bladeH / 2, bz + uz * e + nz * 0.7, yaw - Math.PI / 2, K_BLADE, 0.82 + 0.6, bladeH + 0.6, seed, nc);
-        } else this._neon(bx + nx * 0.07, shop ? fh * 1.04 : fh * 0.8, bz + nz * 0.07, yaw, K_LINE, w * 0.86 + 0.6, 0.6, seed, nc);
+        else if (kind < 0.8 && bladeH > 1.3) { blade(nc, seed); bladed = true; }
+        else this._neon(bx + nx * 0.07, shop ? fh * 1.04 : fh * 0.8, bz + nz * 0.07, yaw, K_LINE, w * 0.86 + 0.6, 0.6, seed, nc);
         c = [(c[0] + nc[0] * 1.5) / 2.5, (c[1] + nc[1] * 1.5) / 2.5, (c[2] + nc[2] * 1.5) / 2.5];
       }
+      // the nightlife quarters' streets are a forest of blades: about half the open bays hang one, over a board or not
+      if (fr.nightlife && fr.shopUse && !bladed && w > 2.5 && bladeH > 1.3 && hash(id * 1.7 + k * 0.37, 3.3) < 0.32) blade(NEON[Math.floor(hash(id * 3.7 + k * 1.1, 2.6) * NEON.length)], hash(id * 0.3 + k * 5.3, 8.1));
       const x = bx + nx * 1.6, z = bz + nz * 1.6;
       if (this.n * 2 >= this.xz.length) { const a = new Float32Array(this.xz.length * 2); a.set(this.xz); this.xz = a; const r = new Float32Array(this.rec.length * 2); r.set(this.rec); this.rec = r; }
       const v = 0.65 + 0.7 * hash(id + k, 9.3), o = this.n * 8;
