@@ -101,7 +101,7 @@ export class Pedestrians {
     game.scene.add(this.crowd.mesh);
     this.farBase = Math.round(max * FAR_SHARE);
     this.far = new FarCrowd(this, { max: Math.round(this.farBase * BOOST_MAX) });
-    this._ambient = 0; this._target = 0;
+    this._ambient = 0; this._target = 0; this._rush = 1;
     this.peds = [];
     this.clusters = [];
     this.spawnT = 0;
@@ -198,15 +198,16 @@ export class Pedestrians {
   }
 
   /** a walker already within a stride, four within 10 m, or a path that already has one walker per 15 m of it (at
-   * most six): people set off spaced out, in ones and twos, and a sparse estate's one footpath gets no procession */
+   * most six): people set off spaced out, in ones and twos, and a sparse estate's one footpath gets no procession —
+   * all of it times the hour's rush where the streets pack (`_rush`, see RUSH) */
   crowded(x, z, w) {
-    const cap = Math.max(2, Math.min(6, Math.floor(w.path.length / 15)));
+    const k = this._rush, cap = Math.max(2, Math.min(6 * k, Math.floor(w.path.length * k / 15))), near = Math.round(4 * k);
     let n = 0, on = 0;
     for (const p of this.peds) {
       if (p.state !== 'walk' || p.pose || p.script) continue;
       if (p.sw === w && ++on >= cap) return true;
       const d = Math.abs(p.pos.x - x) + Math.abs(p.pos.z - z);
-      if (d < 2.5 || (d < 10 && ++n >= 4)) return true;
+      if (d < 2.5 || (d < 10 && ++n >= near)) return true;
     }
     return false;
   }
@@ -494,14 +495,16 @@ export class Pedestrians {
     const t = game.sky.time, district = this._district(V);
     let dens = HOURLY[Math.floor(t) % 24] + (HOURLY[(Math.floor(t) + 1) % 24] - HOURLY[Math.floor(t) % 24]) * (t % 1);
     if (NIGHTLIFE.has(district) && inHours(t, 19, 2)) dens = Math.max(dens, 0.95);
-    dens *= this._boost(district, t) * (1 - 0.35 * U.rain.value);
+    this._rush = this._boost(district, t);
+    dens *= this._rush * (1 - 0.35 * U.rain.value);
     const target = this._target = Math.round(this.maxWalkers * dens);
     let ambient = 0, standing = 0;
     for (const p of this.peds) if (!p.pose && !p.script) { ambient++; if (p.cluster) standing++; }
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawnT = 0.1;
-      for (let k = 0, n = this.seeding ? 24 : 3; k < n && ambient < target && this.peds.length < this.max - 6; k++) {
+      // (more tries the further short of the target: a district filling up for its rush hour fills in a few seconds)
+      for (let k = 0, n = this.seeding ? 24 : 3 + Math.min(9, Math.floor((target - ambient) / 15)); k < n && ambient < target && this.peds.length < this.max - 6; k++) {
         const r = Math.random();
         if (r < 0.3 && standing < target * 0.45) { const c = this.spawnCluster(); ambient += c; standing += c; }
         else if (r < 0.55) { const c = this.spawnPlaza(); ambient += c; if (c > 1) standing += c; }
