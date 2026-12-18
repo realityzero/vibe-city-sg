@@ -276,6 +276,7 @@ for (const el of bEls) {
       for (let gz = Math.floor(minz / cell); gz <= Math.floor(maxz / cell); gz++)
         for (const p of grid.get(`${gx},${gz}`) || []) if (pointInRing(p.c[0], p.c[1], b.outer)) {
           has = true;
+          if (!p.outline || p.outline.area > b.area) p.outline = b; // (the smallest outline round the part)
           const pm = parseNum(p.t.min_height) > 0 ? parseNum(p.t.min_height) : (parseNum(p.t['building:min_level']) > 0 ? parseNum(p.t['building:min_level']) * 3.3 : 0);
           if (pm < 3) ground = true; else minPart = Math.min(minPart, pm);
         }
