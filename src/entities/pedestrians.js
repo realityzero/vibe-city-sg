@@ -9,6 +9,9 @@ import * as THREE from 'three';
 import { Crowd, randomLook, CROWD_ACC, CROWD_ANIM as A } from './humanoid/index.js';
 import { districtAt } from '../ui/index.js';
 import { Walkways } from './walkways.js';
+import { FarCrowd } from './farcrowd.js';
+import { KINDS } from '../world/streetpieces.js';
+import { marketOpen } from '../world/streetfurniture.js';
 import { StreetLife } from '../world/streetlife.js';
 import { U } from '../gfx/globals.js';
 
@@ -33,6 +36,22 @@ const NIGHTLIFE = new Set(['Clarke Quay', 'Boat Quay', 'Chinatown', 'Kampong Gla
 // share of the crowd out on the street by hour: quiet small hours, the commute, lunch and after-work peaks
 const HOURLY = [0.22, 0.16, 0.12, 0.1, 0.1, 0.14, 0.3, 0.6, 0.85, 0.75, 0.75, 0.85, 1, 1, 0.85, 0.8, 0.85, 0.95, 1, 0.95, 0.85, 0.7, 0.5, 0.35];
 const inHours = (t, a, b) => (a <= b ? t >= a && t < b : t >= a || t < b);
+// ...and where it packs the streets, on top of that: [districts, from, to (hours), times as many people]. Chinatown and
+// the quays out at night, Raffles Place and the CBD at lunch, the town's food centres and MRT exits at meal times
+// (HOTSPOT_RUSH); the heartland estates stay calm. The far crowd (entities/farcrowd.js) is FAR_SHARE of the street's.
+const RUSH = [
+  [new Set(['Chinatown', 'Clarke Quay', 'Boat Quay']), 19, 1, 2.5],
+  [new Set(['Kampong Glam', 'Bugis']), 19, 23.5, 1.6],
+  [new Set(['Raffles Place', 'Downtown Core', 'Tanjong Pagar']), 11.75, 14, 2.5],
+  [new Set(['Raffles Place', 'Downtown Core', 'Tanjong Pagar']), 8, 9.5, 1.5],
+  [new Set(['Raffles Place', 'Downtown Core', 'Tanjong Pagar']), 17.5, 19, 1.5],
+];
+const MEALS = [[7, 9], [11.5, 14], [17.5, 20.5]], HOTSPOT_RUSH = 2, BOOST_MAX = 2.5, FAR_SHARE = 1.2;
+/** 0..1: how far into hours [a, b) t is, ramped over half an hour at each end */
+const ramp = (t, a, b) => {
+  const span = (b - a + 24) % 24, u = (t - a + 24) % 24;
+  return u >= span ? 0 : Math.min(1, u / 0.5, (span - u) / 0.5);
+};
 
 // walking pace (m/s), how often they stop (per second) and how many walk staring at their phone
 const HABITS = {
@@ -56,7 +75,7 @@ const HOTSPOT_KIND = {
 const BUSY = {
   shop: t => inHours(t, 8, 22) ? 1 : 0.15, hawker: t => inHours(t, 7, 14) || inHours(t, 17, 21.5) ? 1 : 0.25, bar: t => inHours(t, 18, 2) ? 1 : 0.1,
   sight: t => inHours(t, 8, 20) ? 1 : inHours(t, 20, 23) ? 0.5 : 0.1, landmark: t => inHours(t, 7.5, 22.5) ? 1 : 0.15,
-  bus: t => inHours(t, 6, 24) ? 1 : 0.1, mrt: t => inHours(t, 6, 24) ? 1 : 0.1,
+  bus: t => inHours(t, 6, 24) ? 1 : 0.1, mrt: t => inHours(t, 6, 24) ? 1 : 0.1, market: t => marketOpen(t) ? 1 : 0,
 };
 const LANDMARKS = new Set(['merlion', 'flyer', 'mbs', 'esplanade', 'supertrees', 'artscience', 'fullerton', 'clarkequay', 'raffles', 'buddhatooth', 'mariamman', 'sultanmosque', 'nationalgallery', 'victoria', 'laupasat', 'cityhall', 'standrews', 'flowerdome', 'cloudforest']);
 
@@ -70,7 +89,9 @@ export class Pedestrians {
     this.game = game;
     this.walkways = new Walkways(game);
     this.maxWalkers = max;
-    this.max = max + 200; // extra capacity for posed scene crowds, diners (world/scenes.js) and staged street scenes
+    // room for the busiest quarter at its busiest hour (BOOST_MAX) plus posed scene crowds, diners (world/scenes.js)
+    // and staged street scenes
+    this.max = Math.round(max * BOOST_MAX) + 200;
     // the same people per square metre of view on every preset: the phone's 80 cover a 75 m view, 150 cover ~100 m
     this.view = Math.round(75 * Math.sqrt(max / 80));
     this.keep = this.view * 1.35;   // beyond this anyone not pinned is recycled, seen or not (a few pixels tall)
@@ -78,6 +99,9 @@ export class Pedestrians {
     this.crowd = new Crowd(this.max, { lod: ['low', 'medium'].includes(game.R?.qualityName) ? 'low' : 'high' }); // low LOD = 45% fewer triangles
     this.crowd.mesh.layers?.enable?.(0);
     game.scene.add(this.crowd.mesh);
+    this.farBase = Math.round(max * FAR_SHARE);
+    this.far = new FarCrowd(this, { max: Math.round(this.farBase * BOOST_MAX) });
+    this._ambient = 0; this._target = 0;
     this.peds = [];
     this.clusters = [];
     this.spawnT = 0;
@@ -94,6 +118,8 @@ export class Pedestrians {
     for (const p of game.city.data.pois || []) { const k = HOTSPOT_KIND[p.k]; if (k) this._addHotspot({ x: p.x, z: p.z, kind: k }); }
     for (const p of game.landmarks?.pois || []) if (LANDMARKS.has(p.id)) this._addHotspot({ x: p.x, z: p.z, kind: 'landmark', id: p.id });
     for (const s of game.streetProps?.stops || []) this._addHotspot({ x: s.x, z: s.z, kind: 'bus', yaw: s.yaw });
+    const F = game.city.furniture?.pieces || [], PASAR = KINDS.indexOf('pasar');
+    for (let i = 0; i < F.length; i += 6) if (F[i] === PASAR) this._addHotspot({ x: F[i + 1], z: F[i + 3], kind: 'market', yaw: F[i + 4] });
     this.life = new StreetLife(game, this);
     const ev = game.events;
     ev.on('trafficWreck', car => this.spectacle(car.pos, 'crash'));
@@ -130,20 +156,36 @@ export class Pedestrians {
     // no twins: a look someone within 30 m already wears (same variant, print and colours) is rolled again
     let look = randomLook(Math.floor(Math.random() * 1e6), variant);
     for (let k = 0; k < 4 && this.twin(look, pos); k++) look = randomLook(Math.floor(Math.random() * 1e6), variant);
-    const H = HABITS[variant] || HABITS.male;
     const p = {
-      variant, look, pos: pos.clone(), yaw: 0, state: 'walk', sw: null, s: 0, dir: 1, lat: 0, target: null, slot: -1,
-      phase: Math.random() * 10, speed: rnd(H.pace[0], H.pace[1]), stops: H.stops * rnd(0.5, 1.5), walkAnim: variant === 'jogger' ? A.run : A.walk,
+      variant, look, pos: pos.clone(), yaw: 0, state: 'walk', sw: null, s: 0, dir: 1, lat: 0, target: null, slot: -1, phase: Math.random() * 10,
       idleT: 0, idleAnim: A.idle, knockT: 0, knockAt: 0, lastAnim: -1, fleeFrom: null, t: 0, anim: A.idle, sitting: false,
-      umbrellaTh: variant === 'jogger' || variant === 'delivery' || Math.random() < 0.2 ? 2 : rnd(0.08, 0.35), // rain level that opens it
-      ...extra,
+      ...this.traits(variant, look, (extra?.state ?? 'walk') === 'walk'), ...extra,
     };
-    if (variant !== 'jogger' && Math.random() < H.phone) { p.walkAnim = A.walk_phone; p.speed *= 0.85; }
-    if (variant === 'auntie' && p.state === 'walk' && Math.random() < (inHours(this.game.sky.time, 7, 12) ? 0.6 : 0.35)) { look.acc |= CROWD_ACC.trolley; p.walkAnim = A.walk; p.speed = rnd(0.8, 0.95); look.colors.acc2 = [0x7a1f2b, 0x1f2a44, 0x2b5a3a, 0x5c3d6e][Math.floor(Math.random() * 4)]; }
-    if (p.umbrellaTh < 1) look.umbrellaColor = UMBRELLAS[Math.floor(Math.random() * UMBRELLAS.length)];
     p.hs = look.height / 1.78;
     this.peds.push(p);
     return p;
+  }
+
+  /** how someone new goes about (also the far crowd's people): pace, how often they stop, a phone in hand or an
+   * auntie's trolley (`walking` only), the rain that opens their umbrella — its colour and the trolley go on the look */
+  traits(variant, look, walking) {
+    const H = HABITS[variant] || HABITS.male;
+    const t = { speed: rnd(H.pace[0], H.pace[1]), stops: H.stops * rnd(0.5, 1.5), walkAnim: variant === 'jogger' ? A.run : A.walk,
+      umbrellaTh: variant === 'jogger' || variant === 'delivery' || Math.random() < 0.2 ? 2 : rnd(0.08, 0.35) }; // rain level that opens it
+    if (variant !== 'jogger' && Math.random() < H.phone) { t.walkAnim = A.walk_phone; t.speed *= 0.85; }
+    if (variant === 'auntie' && walking && Math.random() < (inHours(this.game.sky.time, 7, 12) ? 0.6 : 0.35)) { look.acc |= CROWD_ACC.trolley; t.walkAnim = A.walk; t.speed = rnd(0.8, 0.95); look.colors.acc2 = [0x7a1f2b, 0x1f2a44, 0x2b5a3a, 0x5c3d6e][Math.floor(Math.random() * 4)]; }
+    if (t.umbrellaTh < 1) look.umbrellaColor = UMBRELLAS[Math.floor(Math.random() * UMBRELLAS.length)];
+    return t;
+  }
+
+  /** a far-crowd walker coming within our view: one of ours now, if there's room — same look, pace and step */
+  adopt(w) {
+    if (this._ambient >= this._target || this.peds.length >= this.max - 6) return false;
+    const p = this.makePed(w.variant, _p.set(w.x, 0, w.z), { sw: w.w, s: w.s, dir: w.dir, lat: w.lat });
+    Object.assign(p, { look: w.look, hs: w.hs, yaw: w.yaw, speed: w.speed, phase: w.phase, walkAnim: w.walkAnim, umbrellaTh: w.umbrellaTh, umbrella: w.umbrella });
+    if (w.target) { p.target = w.target; p.crossing = !p.sw.foot; }
+    this._ambient++;
+    return true;
   }
 
   twin(L, pos) {
@@ -238,7 +280,7 @@ export class Pedestrians {
     if (!list.length) return 0;
     const h = list[Math.floor(Math.random() * list.length)];
     h.until = now + 15000; // tried: leave it a while even if no spot fits
-    const made = h.kind === 'bus' ? this.busStop(h, t) : h.kind === 'landmark' ? this.photoGroup(h, 12, 40) : h.kind === 'sight' && Math.random() < 0.6 ? this.photoGroup(h, 4, 14) : this.gathering(h, t);
+    const made = h.kind === 'bus' ? this.busStop(h, t) : h.kind === 'market' ? this.marketStall(h) : h.kind === 'landmark' ? this.photoGroup(h, 12, 40) : h.kind === 'sight' && Math.random() < 0.6 ? this.photoGroup(h, 4, 14) : this.gathering(h, t);
     if (made) h.until = now + rnd(60000, 150000);
     return made;
   }
@@ -334,6 +376,21 @@ export class Pedestrians {
     return c.members.length;
   }
 
+  /** a night-market stall: its keeper on the stool behind the wares, one or two shoppers looking them over */
+  marketStall(h) {
+    const V = this.viewer;
+    if (!this.unseen(h.x, h.z, Math.hypot(h.x - V.x, h.z - V.z))) return 0;
+    const c = this.newCluster(h.x, h.z, rnd(20, 50)), cs = Math.cos(h.yaw), sn = Math.sin(h.yaw);
+    const at = (lx, lz) => [h.x + lx * cs + lz * sn, h.z - lx * sn + lz * cs]; // (the stall's frame: its front is +z)
+    c.market = true;
+    { const [x, z] = at(0.4, -0.7), p = this.addMember(c, Math.random() < 0.5 ? 'auntie' : 'uncle', x, z, h.yaw + Math.PI, A.sit); p.sitting = true; p.look.acc &= ~CROWD_ACC.trolley; }
+    for (let i = 0, n = 1 + Math.floor(Math.random() * 2.2); i < n; i++) {
+      const [x, z] = at(rnd(-1, 1), rnd(1.7, 2.1));
+      if (this.freeSpot(x, z)) this.addMember(c, this.pickVariant(x, z, this.game.sky.time), x, z, h.yaw + rnd(-0.35, 0.35), Math.random() < 0.3 ? A.idle_phone : A.idle);
+    }
+    return c.members.length;
+  }
+
   /** tourists at a landmark: one takes the photo, the rest pose with the landmark behind them */
   photoGroup(h, r0, r1) {
     const V = this.viewer, W = this.walkways;
@@ -426,22 +483,24 @@ export class Pedestrians {
     (this._lastViewer ||= new THREE.Vector3()).copy(V);
     this.recenter -= dt; this.cut -= dt;
     this.seeding = this.recenter > 0 || this.cut > 0;
-    // footways around the viewer get vetted a little each frame (all at once behind a relocation's fade)
-    this.walkways.prepare(V.x, V.z, this.view + 20, this.recenter > 0 ? 40 : this.cut > 0 ? 4 : 0.35);
+    // footways around the viewer (out to the far crowd's range) get vetted a little each frame, nearest first (all at
+    // once behind a relocation's fade)
+    this.walkways.prepare(V.x, V.z, this.far.outer + 15, this.recenter > 0 ? 40 : this.cut > 0 ? 4 : 0.35);
     this._mrtHotspots();
 
     const pp = game.player?.position || cam.position;
     const pv = game.player?.vehicle;
-    // spawn towards a time-of-day / weather target
+    // spawn towards a time-of-day / district / weather target
     const t = game.sky.time, district = this._district(V);
     let dens = HOURLY[Math.floor(t) % 24] + (HOURLY[(Math.floor(t) + 1) % 24] - HOURLY[Math.floor(t) % 24]) * (t % 1);
     if (NIGHTLIFE.has(district) && inHours(t, 19, 2)) dens = Math.max(dens, 0.95);
-    const target = Math.round(this.maxWalkers * dens * (1 - 0.35 * U.rain.value));
+    dens *= this._boost(district, t) * (1 - 0.35 * U.rain.value);
+    const target = this._target = Math.round(this.maxWalkers * dens);
+    let ambient = 0, standing = 0;
+    for (const p of this.peds) if (!p.pose && !p.script) { ambient++; if (p.cluster) standing++; }
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawnT = 0.1;
-      let ambient = 0, standing = 0;
-      for (const p of this.peds) if (!p.pose && !p.script) { ambient++; if (p.cluster) standing++; }
       for (let k = 0, n = this.seeding ? 24 : 3; k < n && ambient < target && this.peds.length < this.max - 6; k++) {
         const r = Math.random();
         if (r < 0.3 && standing < target * 0.45) { const c = this.spawnCluster(); ambient += c; standing += c; }
@@ -449,6 +508,7 @@ export class Pedestrians {
         else if (this.spawnWalker()) ambient++;
       }
     }
+    this._ambient = ambient; // (the far crowd's walkers coming into view join while this is under target)
     // the player's car: velocity from its motion (reversing, drifting and sliding included)
     let carSpeed = 0;
     if (pv && dt > 0) { this._carVel.subVectors(pv.position, this._carPrev).divideScalar(dt); this._carVel.y = 0; carSpeed = this._carVel.length(); }
@@ -467,8 +527,12 @@ export class Pedestrians {
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
       const vx = p.pos.x - V.x, vz = p.pos.z - V.z, vd = Math.hypot(vx, vz);
-      // recycle: far away, or out of sight beyond the near ring (their budget is better spent in view)
-      if (!p.pose && !p.script && !p.hailing && !p.cluster && (vd > this.keep || (vd > this.popDist && !this.inView(p.pos.x, p.pos.y, p.pos.z)) || (p.lost && !this.inView(p.pos.x, p.pos.y, p.pos.z)))) { this.peds.splice(i, 1); continue; }
+      // recycle: far away (a walker walks on as one of the far crowd), or out of sight beyond the near ring (their
+      // budget is better spent in view)
+      if (!p.pose && !p.script && !p.hailing && !p.cluster && (vd > this.keep || (vd > this.popDist && !this.inView(p.pos.x, p.pos.y, p.pos.z)) || (p.lost && !this.inView(p.pos.x, p.pos.y, p.pos.z)))) {
+        if (vd > this.keep && p.state === 'walk') this.far.take(p);
+        this.peds.splice(i, 1); this._ambient--; continue;
+      }
       const dx = p.pos.x - pp.x, dz = p.pos.z - pp.z, dist = Math.hypot(dx, dz);
       // react to the player's vehicle
       if (pv && carSpeed > 3.5 && p.state !== 'knocked' && p.state !== 'dive' && dist < 40) {
@@ -566,12 +630,27 @@ export class Pedestrians {
     }
     crowd.setCount(n);
     crowd.update(dt);
+    this.far.update(dt, Math.round(this.farBase * dens));
   }
 
   _district(V) {
     // district lookups are point-in-polygon tests: refresh only when the viewer has moved on
-    if (!this._dPos || this._dPos.distanceToSquared(V) > 400) { (this._dPos ||= new THREE.Vector3()).copy(V); this._dName = districtAt(V.x, V.z); }
+    if (!this._dPos || this._dPos.distanceToSquared(V) > 400) {
+      (this._dPos ||= new THREE.Vector3()).copy(V); this._dName = districtAt(V.x, V.z);
+      this._food = false; // a food centre or an MRT exit within 120 m
+      for (let gx = Math.floor((V.x - 120) / 60); gx <= Math.floor((V.x + 120) / 60) && !this._food; gx++)
+        for (let gz = Math.floor((V.z - 120) / 60); gz <= Math.floor((V.z + 120) / 60) && !this._food; gz++)
+          for (const h of this.hotspots.get(gx * 100003 + gz) || []) if ((h.kind === 'hawker' || h.kind === 'mrt') && Math.hypot(h.x - V.x, h.z - V.z) < 120) { this._food = true; break; }
+    }
     return this._dName;
+  }
+
+  /** how many times the hourly crowd is out here now (RUSH; HOTSPOT_RUSH round food centres and MRT exits at meals) */
+  _boost(district, t) {
+    let b = 1, meal = 0;
+    for (const [where, a, e, k] of RUSH) if (where.has(district)) b = Math.max(b, 1 + (k - 1) * ramp(t, a, e));
+    if (this._food) for (const [a, e] of MEALS) meal = Math.max(meal, ramp(t, a, e));
+    return Math.min(BOOST_MAX, Math.max(b, 1 + (HOTSPOT_RUSH - 1) * meal));
   }
 
   _mrtHotspots() {
@@ -617,6 +696,7 @@ export class Pedestrians {
         for (const p of c.members) { const j = this.peds.indexOf(p); if (j >= 0) this.peds.splice(j, 1); p.cluster = null; }
         this.clusters.splice(i, 1); continue;
       }
+      if (c.market && !marketOpen(this.game.sky.time)) c.t = 0; // (packed up for the night)
       if (c.t <= 0) { for (const p of c.members.slice()) if (p.state === 'stand') this.leave(p); continue; }
       // conversation: one talks, the others listen (someone always half on their phone); photographers swap poses
       if (c.chat && (c.speakT -= dt) <= 0) {
