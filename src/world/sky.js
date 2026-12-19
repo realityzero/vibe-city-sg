@@ -391,17 +391,22 @@ export class SkySystem {
     const lowSun = (1 - THREE.MathUtils.smoothstep(sunY, 0.02, 0.32)) * day * (1 - this.rain);
     this.hemi.color.setRGB(THREE.MathUtils.lerp(0.45, 0.87, day), THREE.MathUtils.lerp(0.5, 0.92, day), THREE.MathUtils.lerp(0.85, 1.0, day)).lerp(this._hc.setRGB(0.95, 0.8, 0.8), lowSun * 0.6);
     this.hemi.groundColor.setRGB(THREE.MathUtils.lerp(0.9, 0.42, day), THREE.MathUtils.lerp(0.55, 0.36, day), THREE.MathUtils.lerp(0.3, 0.28, day)).lerp(this._hc.setRGB(0.72, 0.46, 0.28), lowSun * 0.6);
-    this.hemi.intensity = (0.05 + 0.55 * day * (1 - 0.1 * lowSun)) * (1 - this.rain * 0.3) + night * 0.03 + this.rain * 0.12 * day + this.lightning * 2.2;
+    // rain: a flat slate-grey fill from a cloud deck that has swallowed the sun (no warm bounce off dry pavements)
+    this.hemi.color.lerp(this._hc.setRGB(0.66, 0.7, 0.76), this.rain * day);
+    this.hemi.groundColor.lerp(this._hc.setRGB(0.34, 0.35, 0.37), this.rain * day);
+    this.hemi.intensity = (0.05 + 0.55 * day * (1 - 0.1 * lowSun)) * (1 - this.rain * 0.35) + night * 0.03 + this.lightning * 2.2;
 
     // fog = haze: the horizon sky's colour (golden at sunset, blue at dusk, city glow at night, grey in rain), so
     // distant towers and the sea fade into the sky instead of into a darker band under it
     this.haze.lerp(this.hazeTarget, Math.min(1, dt * 0.6));
-    const fog = this.haze;
-    this.scene.fog.color.copy(fog);
+    // (a downpour greys it: the distance whites out behind the rain, it doesn't turn blue or gold)
+    const fog = this.scene.fog.color.copy(this.haze);
+    const hl = fog.r * 0.2126 + fog.g * 0.7152 + fog.b * 0.0722;
+    fog.lerp(this._hc.setRGB(hl * 0.97, hl, hl * 1.03), this.rain);
     // by day the haze is thinner (humid, but the far city keeps its colour); golden hour: the humid air glows — a
     // little more of the peach haze between the camera and the far city
     const gold = (1 - THREE.MathUtils.smoothstep(sunY, 0.12, 0.32)) * THREE.MathUtils.smoothstep(sunY, -0.1, 0.0) * (1 - this.rain);
-    this.scene.fog.density = this.fogBase * THREE.MathUtils.lerp(0.64, 1, night) * (1 + this.rain * 2.5) * (1 + 0.5 * gold);
+    this.scene.fog.density = this.fogBase * THREE.MathUtils.lerp(0.64, 1, night) * (1 + this.rain * 11) * (1 + 0.5 * gold);
     U.fogColor.value.copy(fog); U.fogDensity.value = this.scene.fog.density;
 
     // window lighting schedules (fraction of windows lit)
@@ -411,8 +416,9 @@ export class SkySystem {
     LIT.office.value = officeSched * Math.max(night, 0.0) + (1 - night) * 0.0;
     LIT.resi.value = resiSched * night;
 
-    // exposure: brighter at night (eye adaptation)
-    this.exposure = THREE.MathUtils.lerp(0.62, 1.38, night) * (1 + this.rain * 0.12);
+    // exposure: brighter at night (eye adaptation); a downpour reads as the afternoon going dark, so the eye doesn't
+    // adapt it back to daylight (the renderer also lowers the auto exposure's ceiling in rain)
+    this.exposure = THREE.MathUtils.lerp(0.62, 1.38, night) * (1 - this.rain * 0.2 * (1 - night));
 
     // env map refresh when sun moved enough or rain changed
     if (Math.abs(t - this.lastEnvTime) > 0.12 || Math.abs(this.rain - this.lastEnvRain) > 0.08) this.refreshEnv();

@@ -171,7 +171,8 @@ export class Renderer {
     const tm = { aces: ToneMappingMode.ACES_FILMIC, agx: ToneMappingMode.AGX, neutral: ToneMappingMode.NEUTRAL }[new URLSearchParams(location.search).get('tm')] ?? ToneMappingMode.ACES_FILMIC;
     this.tone = new ToneMappingEffect({ mode: tm });
     const film = !new URLSearchParams(location.search).has('nofilm');
-    this.grade = new HueSaturationEffect({ saturation: film ? 0.04 : 0.12, hue: 0 });
+    this.gradeSat = film ? 0.04 : 0.12;
+    this.grade = new HueSaturationEffect({ saturation: this.gradeSat, hue: 0 });
     this.bc = new BrightnessContrastEffect({ contrast: film ? 0.05 : 0.06, brightness: 0.0 });
     this.vignette = new VignetteEffect({ darkness: 0.3, offset: 0.34 });
     this.film = new FilmGradeEffect({ split: film ? 0.6 : 0, grain: film ? 0.011 : 0, lift: film ? 0.005 : 0 });
@@ -351,7 +352,9 @@ export class Renderer {
     // eye adaptation ceiling: daylight 1.4 (a dark tower filling the frame mustn't turn the sky to paper), more room in
     // the golden hour when the low sun leaves streets in shadow under a dimming sky, night 1.6 (night stays night: at
     // 1.95 a dark frame was lifted until its unlit walls and lawns read as dusk)
-    if (this.autoExposure) { const golden = 1 - THREE.MathUtils.smoothstep(U.sunDir.value.y, 0.04, 0.28); this.autoExposure.maxE = THREE.MathUtils.lerp(THREE.MathUtils.lerp(1.4, 2.3, golden), 1.6, U.night.value); }
+    if (this.autoExposure) { const golden = 1 - THREE.MathUtils.smoothstep(U.sunDir.value.y, 0.04, 0.28); this.autoExposure.maxE = THREE.MathUtils.lerp(THREE.MathUtils.lerp(1.4, 2.3, golden), 1.6, U.night.value) * (1 - 0.3 * U.rain.value); }
+    // a downpour drains the colour out of the afternoon
+    this.grade.saturation = THREE.MathUtils.lerp(this.gradeSat, -0.3, U.rain.value * (1 - U.night.value));
     // physically-based bloom: no hard threshold (a thresholded sky around the sun bloomed into a disc with a coloured
     // rim); a small fraction of the blurred frame is added, so only genuinely bright things glow. Night = stronger.
     if (this.bloom) {
