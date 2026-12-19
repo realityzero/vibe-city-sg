@@ -32,7 +32,7 @@ const SMELL = ['Walao, the smell!', 'Aiyoh, my nose!', 'Durian in public? Siao l
 const HONK = ['Oi! My paint!', 'Durian on my bonnet?!', 'Walao, my car will smell for a week!'];
 const STINK = [0.34, 0.5, 0.12], STINK_PALE = [0.5, 0.6, 0.22]; // (FX colours: emit copies them)
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
 /** a durian: an icosphere whose every face is raised into a spike (green husk, brown tips), a little taller than wide,
  *  and a stub of stalk; vertex colours and flat normals, for the crowd props' material */
@@ -168,7 +168,7 @@ export class Durians {
     t.p.addScaledVector(t.v, dt);
     t.q.premultiply(_q.setFromAxisAngle(t.axis, t.spin * dt));
     if ((t.t -= dt) <= 0 || t.p.y < -20) { t.on = 0; return; }
-    if (!t.hit && (this.hitPed(t) || this.hitCar(t))) return;
+    if (!t.hit && (this.hitPed(t, _p) || this.hitCar(t, _p))) return;
     // the world: the segment flown this frame against the ground, walls and parked bodies
     _v.subVectors(t.p, _p); const L = _v.length(); if (L < 1e-4) return;
     const r = this.ray; r.origin.x = _p.x; r.origin.y = _p.y; r.origin.z = _p.z; r.dir.x = _v.x / L; r.dir.y = _v.y / L; r.dir.z = _v.z / L;
@@ -182,12 +182,21 @@ export class Durians {
     if (!t.hit) this.splat(t.p, 0.5);
   }
 
-  hitPed(t) {
+  /** where the segment flown this frame (from a to t.p) passes closest to (x, z): into _c (a slow frame on a phone moves
+   *  it further than a person is wide) */
+  closest(a, t, x, z) {
+    const dx = t.p.x - a.x, dz = t.p.z - a.z, L2 = dx * dx + dz * dz;
+    const u = L2 > 1e-6 ? Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / L2)) : 1;
+    return _c.lerpVectors(a, t.p, u);
+  }
+
+  hitPed(t, a) {
     const g = this.game, peds = g.peds;
     for (const p of peds.peds) {
-      if (p.state === 'knocked' || Math.abs(p.pos.x - t.p.x) > 0.42 || Math.abs(p.pos.z - t.p.z) > 0.42) continue;
-      const y = t.p.y - p.pos.y; if (y < 0.1 || y > 1.85 * (p.hs || 1)) continue;
-      t.hit = true; this.hits++;
+      if (p.state === 'knocked' || Math.abs(p.pos.x - t.p.x) > 3 || Math.abs(p.pos.z - t.p.z) > 3) continue;
+      const c = this.closest(a, t, p.pos.x, p.pos.z), y = c.y - p.pos.y;
+      if ((c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2 > 0.2 || y < 0.1 || y > 1.85 * (p.hs || 1)) continue;
+      t.hit = true; this.hits++; t.p.copy(c);
       peds.detach(p); p.state = 'knocked'; p.knockT = 2.4; p.yaw = Math.atan2(t.v.x, t.v.z);
       t.v.set(-t.v.x * 0.12, 1.5, -t.v.z * 0.12);
       g.audio?.sfx?.('punch', { position: p.pos, volume: 0.9 });
@@ -207,14 +216,15 @@ export class Durians {
     return false;
   }
 
-  hitCar(t) {
+  hitCar(t, a) {
     const g = this.game;
     for (const c of g.traffic.cars) {
-      const dx = t.p.x - c.pos.x, dz = t.p.z - c.pos.z;
-      if (dx * dx + dz * dz > 16 || t.p.y > c.pos.y + c.spec.height + R || c.state === 'wreck') continue;
+      if (Math.abs(t.p.x - c.pos.x) > 6 || Math.abs(t.p.z - c.pos.z) > 6 || c.state === 'wreck') continue;
+      const k = this.closest(a, t, c.pos.x, c.pos.z), dx = k.x - c.pos.x, dz = k.z - c.pos.z;
+      if (k.y > c.pos.y + c.spec.height + R) continue;
       const s = Math.sin(c.yaw), co = Math.cos(c.yaw), along = -dx * s - dz * co, side = dx * co - dz * s;
       if (Math.abs(along) > c.len * 0.5 + R || Math.abs(side) > c.spec.width * 0.5 + R) continue;
-      t.hit = true; this.hits++;
+      t.hit = true; this.hits++; t.p.copy(k);
       // a rock on its springs (traffic.js damps it out), a honk and a word from the driver
       c.rollV += (side > 0 ? -1 : 1) * 2.4; c.pitchV += (along > 0 ? 1 : -1) * 1.2;
       t.v.set(-t.v.x * 0.2, 2.5, -t.v.z * 0.2);
