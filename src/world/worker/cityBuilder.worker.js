@@ -148,6 +148,45 @@ function recIndex(f1, f2) {
 }
 const ROOF_LAYOUT = { position: 3, normal: 3, color: 3, aRoof: 4 };
 const CANOPY = new Kit(), CANOPY_COL = { top: lin(0x6c737a), soffit: lin(0xd6d6d0) }; // office towers' lobby canopies
+// Maxwell's roof trusses, open to the hall below (Kit frame: the hall's centre, local z along it, x across): a green
+// steel truss every bay, its tie beam at the columns' heads, rafters up under the roof to the clerestory, posts from the
+// tie to the clerestory's head and rafters on to the ridge, verticals and diagonals between tie and rafters; beams
+// along the hall over the fan rows for the fans to hang from, and tube lights slung under the ties (self-lit, n 3)
+const TRUSS = new Kit(), TRUSS_COL = lin(0x33503f), TUBE = lin(0xd8ecf0).map(v => v + 6);
+function marketTrusses(K, o, H1, R, fans) {
+  const { e, We, Wi, y2, y3, Wu, pitch } = R, hw = o.Wd / 2 - 0.3, n = Math.max(2, Math.round(o.L / 6)), hz = 0.04;
+  const roofAt = x => e + (We - Math.abs(x)) * pitch - 0.2, upAt = x => y2 + (Wu - Math.abs(x)) * (y3 - y2) / Wu - 0.18;
+  // a member in the truss's plane from (x0, y0) to (x1, y1), t either side of its line, all four faces
+  const beam = (x0, y0, x1, y1, z, t) => {
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l * t, ny = (x1 - x0) / l * t;
+    const A = [x0 - nx, y0 - ny], B = [x1 - nx, y1 - ny], C2 = [x1 + nx, y1 + ny], D = [x0 + nx, y0 + ny];
+    K.quad(A[0], A[1], z + hz, B[0], B[1], z + hz, C2[0], C2[1], z + hz, D[0], D[1], z + hz, TRUSS_COL);
+    K.quad(D[0], D[1], z - hz, C2[0], C2[1], z - hz, B[0], B[1], z - hz, A[0], A[1], z - hz, TRUSS_COL);
+    K.quad(D[0], D[1], z + hz, C2[0], C2[1], z + hz, C2[0], C2[1], z - hz, D[0], D[1], z - hz, TRUSS_COL);
+    K.quad(A[0], A[1], z - hz, B[0], B[1], z - hz, B[0], B[1], z + hz, A[0], A[1], z + hz, TRUSS_COL);
+  };
+  // a box seen from below too
+  const slab = (x, y, z, hx, h, hzs, col) => { K.box(x, y, z, hx, h, hzs, col); K.quad(x - hx, y, z - hzs, x + hx, y, z - hzs, x + hx, y, z + hzs, x - hx, y, z + hzs, col); };
+  for (let k = 1; k < n; k++) {
+    const z = -o.L / 2 + o.L * k / n;
+    beam(-hw, H1 - 0.11, hw, H1 - 0.11, z, 0.11);
+    for (const s of [-1, 1]) {
+      beam(s * hw, roofAt(hw), s * Wi, roofAt(Wi), z, 0.1);
+      K.box(s * Wi, H1, z, 0.06, y2 - H1, hz, TRUSS_COL);
+      beam(s * Wi, upAt(Wi), 0, upAt(0), z, 0.08);
+      for (let m = 1; m <= 2; m++) {
+        const x = s * (hw - (hw - Wi) * m / 3), xp = s * (hw - (hw - Wi) * (m - 1) / 3);
+        K.box(x, H1, z, 0.035, roofAt(x) - H1, 0.035, TRUSS_COL);
+        beam(xp, H1, x, roofAt(x), z, 0.04);
+      }
+      const xt = s * hw * 0.55;
+      K.box(xt, H1 - 0.5, z, 0.006, 0.3, 0.006, TRUSS_COL); slab(xt, H1 - 0.55, z, 0.6, 0.05, 0.03, TUBE);
+    }
+  }
+  const rows = new Set();
+  for (let i = 0; i < fans.length; i += 2) rows.add(Math.round(((fans[i] - o.cx) * -o.uz + (fans[i + 1] - o.cz) * o.ux) * 10) / 10);
+  for (const b of rows) slab(-b, H1 - 0.12, 0, 0.05, 0.12, o.L / 2 - 0.4, TRUSS_COL);
+}
 const N_UP = [0, 1, 0], N_DOWN = [0, -1, 0];
 const ROAD_LAYOUT = { position: 3, normal: 3, aRoad: 4, aLanes: 4, aJunc: 4 };
 const SIMPLE_LAYOUT = { position: 3, normal: 3, color: 3 };
@@ -543,7 +582,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     const style = b.s;
     const hawker = isHawkerHall(b, outer, Math.abs(area2(outer)) / 2);
     if (hawker) rebuilt.push(b.id);
-    // (Maxwell is the old market hall of 1928: cream, taller, its clerestory higher)
+    // (Maxwell is the old market hall of 1928: cream walls under a long, steep gabled roof of weathered metal, low eaves,
+    // a raised clerestory along its ridge, its steel trusses open to the hall below)
     const maxwell = hawker && /maxwell/i.test(b.n || '');
     // (a single-storey hall's OSM height is its roof's; the stalls stand under a 4.6 m colonnade below it)
     const top = hawker ? Math.min(b.h, 4.5 * (b.l || 1) + 3) : Math.min(b.h, TOWER_MAX_H);
@@ -569,9 +609,10 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     // shophouses: the OSM height usually includes the roof; keep the pitch modest and extend the walls so every floor shows
     let topAdj = top;
     if (style === STYLE.shophouse && roofShape) { roofH = Math.min(roofH, Math.max(1.4, (top - base) * 0.22)); topAdj = top + roofH * 0.6; }
-    // (an open hall: 5.6 m to the ceiling of a single-storey one, under a fascia; 4.8 m under the floors of a block)
-    const hallH = (b.l || 1) > 1 ? 4.8 : maxwell ? 6.4 : 5.6;
-    if (hawker) topAdj = Math.max(top, hallH + 0.7 + roofH);
+    // (an open hall: 5.6 m to the ceiling of a single-storey one, under a fascia; 4.8 m under the floors of a block;
+    // Maxwell 4.4 m to its trusses' ties, under a thin fascia and low eaves)
+    const hallH = (b.l || 1) > 1 ? 4.8 : maxwell ? 4.4 : 5.6;
+    if (hawker) topAdj = maxwell ? hallH + 0.35 + roofH : Math.max(top, hallH + 0.7 + roofH);
     const area = Math.abs(area2(outer)) / 2;
     let floorH = style === STYLE.shophouse ? 3.9 : style === STYLE.glass ? 4.1 : style === STYLE.office ? 3.9 : style === STYLE.parking ? 3.0 : style === STYLE.hdb ? 2.85 : style === STYLE.civic ? 5.0 : 3.25;
     // (distant procedural outskirts skip the parapet: its inner faces are sub-pixel there, ~90k triangles)
@@ -594,7 +635,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     // 4 HDB common-corridor side, 5 HDB end wall (painted block number), 6 hawker hall (columns, ceiling, floor)
     const nE = outer.length, eFlag = new Array(nE).fill(0);
     const edgeN = i => { const p = outer[i], q = outer[(i + 1) % nE]; const ex = q[0] - p[0], ez = q[1] - p[1], len = Math.hypot(ex, ez) || 1; return [ez / len, -ex / len, len]; };
-    let recess = null, H1 = 0;
+    let recess = null, H1 = 0, hallFans = null;
     const isShop = style === STYLE.shophouse && !b.noPhys && base < 0.5 && wallTop - gBase > floorH * 1.7;
     const isHdb = style === STYLE.hdb;
     if (isShop) {
@@ -742,8 +783,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       // tray-return stations round them (worker/hawkerhall.js lays it out)
       const FLOOR_Y = 0.12, fA = accent + 16 * 6, o = obb(outer), f2h = [1, wallTop, blockNo, fA], flCol = srgbToLin(c3(0xb4b2ac));
       addWalls(outer, H1, wallTop, (b.l || 1) > 1 ? [style, seed, floorH, H1] : [STYLE.plain, seed, floorH, base], wallCol, false, eFlag);
-      // ceiling (drawn from afar with the fascia: the open sides show it) and floor over the outline, uv in the hall's
-      // frame (the ceiling's tubes run in rows along it)
+      // ceiling (drawn from afar with the fascia: the open sides show it; Maxwell has none, its roof's trusses show) and
+      // floor over the outline, uv in the hall's frame (the ceiling's tubes run in rows along it)
       const flat = []; for (const p of outer) flat.push(p[0], p[1]);
       const tris = earcut(flat), ux0 = o ? o.ux : 1, uz0 = o ? o.uz : 0;
       const uA = i => flat[i * 2] * ux0 + flat[i * 2 + 1] * uz0, vA = i => -flat[i * 2] * uz0 + flat[i * 2 + 1] * ux0;
@@ -755,7 +796,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         if ((flat[ib * 2] - flat[ia * 2]) * (flat[ic * 2 + 1] - flat[ia * 2 + 1]) - (flat[ic * 2] - flat[ia * 2]) * (flat[ib * 2 + 1] - flat[ia * 2 + 1]) < 0) { const k = ib; ib = ic; ic = k; }
         const ax = flat[ia * 2], az = flat[ia * 2 + 1], bx = flat[ib * 2], bz = flat[ib * 2 + 1], cx2 = flat[ic * 2], cz2 = flat[ic * 2 + 1];
         const G = ch.walls, N = ch.wallsNear;
-        G.tri(G.wv(ax, H1, az, N_DOWN, wallCol, uA(ia), vA(ia), fC, f2h), G.wv(bx, H1, bz, N_DOWN, wallCol, uA(ib), vA(ib), fC, f2h), G.wv(cx2, H1, cz2, N_DOWN, wallCol, uA(ic), vA(ic), fC, f2h));
+        if (!maxwell) G.tri(G.wv(ax, H1, az, N_DOWN, wallCol, uA(ia), vA(ia), fC, f2h), G.wv(bx, H1, bz, N_DOWN, wallCol, uA(ib), vA(ib), fC, f2h), G.wv(cx2, H1, cz2, N_DOWN, wallCol, uA(ic), vA(ic), fC, f2h));
         N.tri(N.wv(ax, FLOOR_Y, az, N_UP, flCol, uA(ia), vA(ia), fF, f2h), N.wv(cx2, FLOOR_Y, cz2, N_UP, flCol, uA(ic), vA(ic), fF, f2h), N.wv(bx, FLOOR_Y, bz, N_UP, flCol, uA(ib), vA(ib), fF, f2h));
         occlTri(ch, [ax, H1, az], [bx, H1, bz], [cx2, H1, cz2]);
         physTri(ch, [ax, FLOOR_Y, az], [cx2, FLOOR_Y, cz2], [bx, FLOOR_Y, bz]);
@@ -811,6 +852,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           physWall(ch, x - c, z + s, x + c, z - s, FLOOR_Y, FLOOR_Y + 1.5);
         }
         for (let i = 0; i < lay.fans.length; i += 2) colonnade.push([lay.fans[i], lay.fans[i + 1], 0, 'fan', hash1(b.id + i * 1.3), H1]);
+        hallFans = lay.fans;
         for (let i = 0; i < lay.carts.length; i += 3) colonnade.push([lay.carts[i], lay.carts[i + 1], lay.carts[i + 2], 'cleanCart', 0.5, FLOOR_Y]);
         // one stool colour a centre; a quarter of the tables choped with a packet of tissues
         const stool = Math.floor(hash1(b.id * 4.1) * 4);
@@ -894,7 +936,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     }
     TAG = OT + 'r.main';
     // roof colour
-    let roofHex = crownH > 0 || tiers ? DECK : maxwell ? 0x6f736c : b.rc; // (Maxwell: weathered zinc over cream)
+    let roofHex = crownH > 0 || tiers ? DECK : maxwell ? 0x86624a : b.rc; // (Maxwell: rust-weathered metal over cream)
     if (roofHex == null || roofHex < 0) {
       // weathered Marseille/clay tiles in many shades, the odd re-roofed grey one
       if (roofShape && (style === STYLE.shophouse || style === STYLE.civic || style === STYLE.lowrise)) roofHex = seed < 0.88 ? pick(ROOF_CLAY, hash1(b.id * 2.3)) : ROOF_DEFAULT.dark;
@@ -929,13 +971,13 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         roofTris++;
       }
     };
-    const roofTri = (a, bb, c, colour = roofCol, attr = roofAttr, sight = true) => {
-      // computes face normal, ensures it points up/outward
+    const roofTri = (a, bb, c, colour = roofCol, attr = roofAttr, sight = true, down = false) => {
+      // computes face normal, ensures it points up/outward (down: the underside, seen from below)
       let ux = bb[0] - a[0], uy = bb[1] - a[1], uz = bb[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
       let A = a, B = bb, C = c;
-      if (ny < 0) { B = c; C = bb; nx = -nx; ny = -ny; nz = -nz; }
+      if (down ? ny > 0 : ny < 0) { B = c; C = bb; nx = -nx; ny = -ny; nz = -nz; }
       const i0 = ch.roofs.rv(A[0], A[1], A[2], nx, ny, nz, colour, attr);
       const i1 = ch.roofs.rv(B[0], B[1], B[2], nx, ny, nz, colour, attr);
       const i2 = ch.roofs.rv(C[0], C[1], C[2], nx, ny, nz, colour, attr);
@@ -999,23 +1041,51 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         if (hawker) {
           // a hawker centre's roof: deep eaves over the columns (a plastered soffit under them, a fascia board along
           // the edge), a hipped lower roof up to a raised middle that breathes through a band of louvres (the
-          // clerestory), and a hipped roof over that, overhanging it
-          const ovE = maxwell ? 1.2 : 1.5, We = o.Wd / 2 + ovE, Le = o.L / 2 + ovE, Wi = Math.max(2.2, o.Wd * 0.17), Li = Math.max(Wi, o.L / 2 - o.Wd / 2 + Wi);
-          const y1 = e + (We - Wi) * (maxwell ? 0.36 : 0.26), y2 = y1 + (maxwell ? 1.5 : 1.05), Wu = Wi + 0.7, Lu = Li + 0.7, y3 = y2 + Wu * (maxwell ? 0.62 : 0.42);
+          // clerestory), and a hipped roof over that, overhanging it. Maxwell's is gabled, steeper, over low eaves: its
+          // ends are tall cream gables, an oculus under the clerestory's roof, and from inside the roof is seen from
+          // below, on its trusses
+          const ovE = maxwell ? 1.2 : 1.5, We = o.Wd / 2 + ovE, Le = o.L / 2 + ovE, Wi = Math.max(2.2, o.Wd * 0.17), Lg = o.L / 2 - 0.05;
+          const Li = maxwell ? Lg : Math.max(Wi, o.L / 2 - o.Wd / 2 + Wi), pitch = maxwell ? 0.42 : 0.26, pitchU = maxwell ? 0.62 : 0.42;
+          const y1 = e + (We - Wi) * pitch, y2 = y1 + (maxwell ? 1.5 : 1.05), Wu = Wi + 0.7, Lu = Li + 0.7, y3 = y2 + Wu * pitchU;
           const box = (l, w, y) => [P(-l, -w, y), P(l, -w, y), P(l, w, y), P(-l, w, y)];
-          const lo = box(Le, We, e), mid = box(Li, Wi, y1), up = box(Lu, Wu, y2), ridgeL = Math.max(0, Lu - Wu);
-          const ridge = [P(-ridgeL, 0, y3), P(ridgeL, 0, y3)], rOf = [0, 1, 1, 0];
-          for (let k = 0; k < 4; k++) {
-            const j = (k + 1) % 4;
+          const lo = box(Le, We, e), mid = box(maxwell ? Le : Li, Wi, y1), up = box(Lu, Wu, y2), ridgeL = maxwell ? Lu : Math.max(0, Lu - Wu);
+          const ridge = [P(-ridgeL, 0, y3), P(ridgeL, 0, y3)], rOf = [0, 1, 1, 0], sides = maxwell ? [0, 2] : [0, 1, 2, 3];
+          // (Maxwell's roof seen from inside: each face again, facing down a hand's breadth under it)
+          const under = lin(0x8c8476), roofUnder = (A, B, C) => roofTri(...[A, B, C].map(q => [q[0], q[1] - 0.06, q[2]]), under, roofAttr, false, true);
+          for (const k of sides) {
+            const j = (k + 1) % 4, ra = ridge[rOf[k]], rb = ridge[rOf[j]];
             roofTri(lo[k], lo[j], mid[j]); roofTri(lo[k], mid[j], mid[k]);
-            const ra = ridge[rOf[k]], rb = ridge[rOf[j]];
             roofTri(up[k], up[j], rb); if (ra !== rb) roofTri(up[k], rb, ra);
+            if (maxwell) { roofUnder(lo[k], lo[j], mid[j]); roofUnder(lo[k], mid[j], mid[k]); roofUnder(up[k], up[j], rb); roofUnder(up[k], rb, ra); }
           }
-          // the clerestory: a dark band behind three (Maxwell: four) tilted louvre slats a side
+          if (maxwell) {
+            // the gables, fanned from the middle of each end wall over the fascia (roof heights at the wall: the lower
+            // roof's at its long walls, the clerestory's foot and head, the upper roof's at the clerestory and ridge),
+            // each side facing its own way; a dark round vent, the oculus, under the clerestory's roof
+            const w0 = o.Wd / 2, yw = e + ovE * pitch, yu = y2 + 0.7 * pitchU, yc = (y1 + y2) / 2, pf = [STYLE.plain, seed, floorH, base], f2g = [1, top, 1, accent];
+            const ring = [[-w0, wallTop - 0.05], [w0, wallTop - 0.05], [w0, yw - 0.06], [Wi, y1 - 0.06], [Wi, yu - 0.06], [0, y3 - 0.08], [-Wi, yu - 0.06], [-Wi, y1 - 0.06], [-w0, yw - 0.06]];
+            const oculus = Array.from({ length: 12 }, (_, k) => [0.55 * Math.cos(k / 12 * Math.PI * 2), yc + 0.55 * Math.sin(k / 12 * Math.PI * 2)]);
+            // a fan round (b, y) points in the end wall's plane at a, centre first; CCW in (b, y) faces -u
+            const fan = (a, pts, n, col, cw) => {
+              const id = pts.map(([q, y]) => { const p = P(a, q, y); return ch.walls.wv(p[0], p[1], p[2], n, col, q + w0, y, pf, f2g); });
+              for (let k = 1; k < pts.length; k++) { const k1 = k + 1 < pts.length ? k + 1 : 1; if (cw) ch.walls.tri(id[0], id[k1], id[k]); else ch.walls.tri(id[0], id[k], id[k1]); }
+            };
+            TAG = OT + 'w.gable';
+            for (const sa of [-1, 1]) for (const side of [1, -1]) {
+              const n = [o.ux * sa * side, 0, o.uz * sa * side], cw = sa * side > 0, a = sa * Lg;
+              fan(a, [[0, (wallTop + y1) / 2], ...ring], n, wallCol, cw);
+              if (!b.noPhys && side > 0) for (let k = 0; k < ring.length; k++) occlTri(ch, P(a, 0, (wallTop + y1) / 2), P(a, ...ring[k]), P(a, ...ring[(k + 1) % ring.length]));
+              fan(a + sa * side * 0.04, [[0, yc], ...oculus], n, [0.03, 0.03, 0.03], cw);
+            }
+            TAG = OT + 'r.main';
+            marketTrusses(TRUSS.at(ch.structNear, o.cx, 0, o.cz, Math.atan2(o.ux, o.uz)), o, H1, { e, We, Wi, y2, y3, Wu, pitch }, hallFans || []);
+          }
+          // the clerestory: a dark band behind three (Maxwell: four, along its long sides) tilted louvre slats a side
           TAG = OT + 'w.clerestory';
           const pf = [STYLE.plain, seed, floorH, base], f2c = [1, top, blockNo, accent], vent = [0.035, 0.036, 0.038], nSlat = maxwell ? 4 : 3, slatH = (y2 - y1) / nSlat;
-          for (let k = 0; k < 4; k++) {
-            const A = mid[k], B = mid[(k + 1) % 4], ex = B[0] - A[0], ez = B[2] - A[2], l = Math.hypot(ex, ez) || 1, nx = ez / l, nz = -ex / l;
+          const band = maxwell ? box(Li, Wi, y1) : mid;
+          for (const k of sides) {
+            const A = band[k], B = band[(k + 1) % 4], ex = B[0] - A[0], ez = B[2] - A[2], l = Math.hypot(ex, ez) || 1, nx = ez / l, nz = -ex / l;
             wQuad(A, B, [B[0], y2, B[2]], [A[0], y2, A[2]], [nx, 0, nz], vent, [0, y1], [l, y1], [l, y2], [0, y2], pf, f2c);
             for (let t = 0; t < nSlat; t++) {
               const yt = y1 + (t + 1) * slatH - 0.02, yb = yt - slatH * 0.9, d = 0.16;
@@ -1026,7 +1096,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           // the eaves: soffit (from just inside the walls, so no sliver of sky shows between an outline and its box)
           // and the fascia board round the edge
           const soff = box(o.L / 2 - 1, o.Wd / 2 - 1, e - 0.3), edge = box(Le, We, e - 0.3), sCol = lin(maxwell ? 0xefe7d2 : 0xe4e2dc);
-          for (let k = 0; k < 4; k++) {
+          for (const k of sides) {
             const j = (k + 1) % 4, A = edge[k], B = edge[j], ex = B[0] - A[0], ez = B[2] - A[2], l = Math.hypot(ex, ez) || 1;
             wQuad(soff[k], soff[j], B, A, N_DOWN, sCol, [0, 0], [l, 0], [l, 1], [0, 1], pf, f2c, ch.walls);
             wQuad(A, B, [B[0], e + 0.06, B[2]], [A[0], e + 0.06, A[2]], [ez / l, 0, -ex / l], sCol, [0, e - 0.3], [l, e - 0.3], [l, e + 0.06], [0, e + 0.06], pf, f2c);
