@@ -10,7 +10,7 @@
 // clear of buildings, carriageways and the sidewalk lines beside them, footways, trees and landmark plazas. Every piece
 // people would walk into is listed (x, z, radius, solid): pedestrians step round them and the solid ones get colliders
 // near the player (world/treecolliders.js).
-import { Kit, C, KINDS, hash, pick, linkway } from '../streetpieces.js';
+import { Kit, C, KINDS, hash, pick, linkway, PASAR } from '../streetpieces.js';
 
 const KIND = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 // trees by type (world/vegetation.js KINDS): rain tree, angsana and tembusu on the squares; on the estate greens those,
@@ -320,9 +320,33 @@ export function buildStreetscape(ctx) {
       const i0 = cells[0] % NI, j0 = (cells[0] - i0) / NI, hs = cellHash(i0, j0, 7), oi = Math.floor(hs * 2), oj = Math.floor(hash(i0, j0) * 2);
       const type = SQUARE_TREES[Math.floor(hs * SQUARE_TREES.length)], bed = cellHash(i0, j0, 11) < 0.5;
       let mx = 0, mz = 0;
+      for (const c of cells) { const i = c % NI; mx += cx0(i) / cells.length; mz += cz0((c - i) / NI) / cells.length; }
+      // a night market down the square's long axis (every big square, most of the large ones), laid out before the trees
+      // so its rows run unbroken: two rows of stalls shoulder to shoulder facing each other across a 3 m aisle (a
+      // pushcart at each end); the strip is clear paving by day (world/streetfurniture.js puts the stalls out at dusk)
+      if (cells.length >= 60 && !(cells.length < 90 && hash(mx, mz) > 0.6)) {
+        let sxx = 0, szz = 0, sxz = 0;
+        for (const c of cells) { const i = c % NI, j = (c - i) / NI, dx = cx0(i) - mx, dz = cz0(j) - mz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+        const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ax = Math.cos(th), az = Math.sin(th), yaw = Math.atan2(ax, az), off = PASAR.AISLE / 2 + 1.5;
+        const spots = [];
+        for (let k = -7; k <= 7; k++) for (const side of [-1, 1]) {
+          const x = mx + ax * k * PASAR.PITCH - az * side * off, z = mz + az * k * PASAR.PITCH + ax * side * off, face = yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+          if (inside(x, z, 1.9) && rectFree(x, z, face, 1.5, 1.5)) spots.push(x, z, face, k);
+        }
+        if (spots.length >= 24) {
+          // (the stalls go in once all are chosen: each one's clearance would keep its neighbour out)
+          let kmin = 7, kmax = -7;
+          for (let n = 0; n < spots.length; n += 4) {
+            const x = spots[n], z = spots[n + 1], face = spots[n + 2];
+            put('pasar', x, z, face, hash(x, z), 0, false); obstacle(x, z, face, 0, -0.2, 1.6, false); kmin = Math.min(kmin, spots[n + 3]); kmax = Math.max(kmax, spots[n + 3]);
+          }
+          for (let n = 0; n < spots.length; n += 4) occMark(spots[n], spots[n + 1], 2.2);
+          for (let k = kmin; k <= kmax; k++) occMark(mx + ax * k * PASAR.PITCH, mz + az * k * PASAR.PITCH, 1.6); // (the aisle)
+          for (const e of [-1, 1]) { const t = (e > 0 ? kmax + 1.4 : kmin - 1.4) * PASAR.PITCH, x = mx + ax * t, z = mz + az * t; if (inside(x, z, 2) && free(x, z, 1.1)) put('cart', x, z, yaw, hash(x, z) * 0.99, 1.0, true); }
+        }
+      }
       for (const c of cells) {
         const i = c % NI, j = (c - i) / NI, x = cx0(i), z = cz0(j), hc = cellHash(i, j, 9);
-        mx += x / cells.length; mz += z / cells.length;
         if ((i + oi) % 2 === 0 && (j + oj) % 2 === 0) {
           if (!inside(x, z, 3.5) || !offWalls(x, z, 3) || !free(x, z, 1.8)) continue;
           // under some, benches back to back across the tree (facing out) and a bin at the end of one: their ground is
@@ -352,19 +376,6 @@ export function buildStreetscape(ctx) {
         for (const sx of [-1.9, 1.9]) for (const sz of [-1.3, 1.3]) obstacle(x, z, 0, sx, sz, 0.3, true);
         break;
       }
-      // a night market down the square's long axis (every big square, most of the large ones): two rows of stalls
-      // facing each other across a 3.4 m aisle (a pushcart at the ends), on the paving left free
-      if (cells.length < 60 || (cells.length < 90 && hash(mx, mz) > 0.6)) continue;
-      let sxx = 0, szz = 0, sxz = 0;
-      for (const c of cells) { const i = c % NI, j = (c - i) / NI, dx = cx0(i) - mx, dz = cz0(j) - mz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
-      const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ax = Math.cos(th), az = Math.sin(th), yaw = Math.atan2(ax, az);
-      let stalls = 0;
-      for (let k = -6; k <= 6 && stalls < 14; k++) for (const side of [-1, 1]) {
-        const x = mx + ax * k * 3.3 - az * side * 3.4, z = mz + az * k * 3.3 + ax * side * 3.4, face = yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
-        if (!inside(x, z, 2.2) || !rectFree(x, z, face, 1.6, 1.6)) continue;
-        put('pasar', x, z, face, hash(x, z), 1.6, false); stalls++;
-      }
-      if (stalls >= 4) for (const e of [-1, 1]) { const x = mx + ax * e * 25, z = mz + az * e * 25; if (inside(x, z, 2) && free(x, z, 1.1)) put('cart', x, z, yaw, hash(x, z) * 0.99, 1.0, true); }
     }
   }
   // ---- bollards along the kerb where a big square comes up to the carriageway (every 2.4 m, clear of junctions,

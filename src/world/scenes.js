@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../gfx/globals.js';
 import { KINDS, SEATS, CHOPE } from './streetpieces.js';
+import { marketOpen, stallFood } from './streetfurniture.js';
 import { LocalSpice } from './spice.js';
 
 const inWindow = (t, a, b) => (a <= b ? t >= a && t < b : t >= a || t < b);
@@ -194,12 +195,13 @@ class Seating {
     this.fresh = fresh; this.at.copy(V);
     if ((this.t -= dt) > 0 && !fresh) return;
     this.t = 0.3;
-    const f = peds._fwd, half = peds.hfov / 2 + 0.35, R = this.reach, t = this.game.sky.time;
+    const f = peds._fwd, half = peds.hfov / 2 + 0.35, R = this.reach, t = this.game.sky.time, market = marketOpen(t);
     const cand = this._c; cand.length = 0;
     for (let gx = Math.floor((V.x - R) / CELL); gx <= Math.floor((V.x + R) / CELL); gx++)
       for (let gz = Math.floor((V.z - R) / CELL); gz <= Math.floor((V.z + R) / CELL); gz++) {
         const a = this.grid.get(gx * 100003 + gz); if (!a) continue;
         for (const id of a) {
+          if (id >= 0 && this.F[id * 6] === this.pasar && !market) continue;
           const dx = this._x(id) - V.x, dz = this._z(id) - V.z, d = Math.hypot(dx, dz);
           // ahead (the view cone and a margin, so a slow pan finds its tables already taken) or right beside the camera
           if (d < R && (d < NEAR || Math.abs(Math.atan2(dx * f.y - dz * f.x, dx * f.x + dz * f.y)) < half)) cand.push(d, id);
@@ -269,6 +271,13 @@ class Seating {
         const n = 1 + Math.floor(Math.random() * 3);
         for (let k = 0; k < n; k++) { const a = Math.PI / 2 + (k - (n - 1) / 2) * 0.7 + (k % 2) * Math.PI, r = 1.25 + Math.random() * 0.3; stand(Math.cos(a) * r, Math.sin(a) * r, ['argue', 'talk', 'idle'][k % 3], 'uncle'); }
       } else if (Math.random() < 0.45 * (1 - late)) SEATS.stoneTable.forEach(([lx, lz], k) => { if (k % 2 === 0 && Math.random() < 0.6) seat(lx, lz, 0, 0, Math.random() < 0.5 ? 'sit' : 'sit_eat'); });
+    } else if (kind === 'pasar') {
+      // the stallholder behind the counter (a food stall's has a helper at the hotplate) and two or three customers
+      // waiting along its front, out of the aisle's middle
+      seat(0.2, -0.15, 0.2, 1.5, Math.random() < 0.6 ? 'talk' : 'idle', Math.random() < 0.5 ? 'hawker' : this._diner(x, z, t));
+      if (stallFood(x, z, h) >= 0 && Math.random() < 0.4) seat(0.75, 0.05, 0.6, 1.5, 'idle', 'hawker');
+      const n = 2 + (Math.random() < 0.5 ? 1 : 0);
+      for (let k = 0; k < n; k++) seat(0.55 - k * 0.68 + (Math.random() - 0.5) * 0.12, 1.85 + Math.random() * 0.2, 0.3 - k * 0.68, 0.8, k === n - 1 && Math.random() < 0.5 ? 'idle_phone' : 'idle');
     } else if (kind === 'cleanCart') {
       // the cleaner at the trolley while the centre trades, clearing the tables next to it
       if (Math.random() < stallsOpen(t)) stand(0, 0.85, Math.random() < 0.5 ? 'talk' : 'idle', 'cleaner');

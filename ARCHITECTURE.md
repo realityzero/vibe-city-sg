@@ -407,12 +407,16 @@ for a while, so allocation *churn* during the load matters as well as what stays
   wedding's tent. Squares of ~400 m² and more of plaza or forecourt paving get a tree every 13 m (rain tree, angsana
   or tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
   planters between, a shared-bike rack at the edge, a shelter in the larger ones, bollards along the kerb where they
-  meet a carriageway, and in some of the largest a night market's two rows of stalls (shown 18:30-23:30 by
-  `StreetFurniture`, where the crowd gathers stallholders and shoppers). A stall's bulbs hang from its valance and
-  light its canopy, cloth and wares: their vertex colours are 2n + albedo, which the structure material reads as
-  self-lit faces (no lights, no program of its own; furniture colours stay float for it: n over 4 is a lamp, which
-  fades as it goes under a pixel), and `NightGlow` lays a warm
-  pool round each stall while the market trades. Estates get mature trees on a jittered ~12 m
+  meet a carriageway, and in some of the largest a night market (laid out before the trees: two rows of stalls shoulder
+  to shoulder across a 3 m aisle, shown 18:30-23:30 by `StreetFurniture`). Three in four stalls sell food under a
+  sign-atlas banner (Ramly burger, apam balik, takoyaki, Turkish ice cream, lok lok, mala: `PASAR_FOOD`) with cards of
+  the dish on the counter, one static mesh a market with the durian signs' material type; every third one's hotplate
+  smokes (the FX smoke pool); the rest sell T-shirts and phone cases. `Seating` puts a stallholder behind each counter
+  and two or three customers along its front. A stall's bulbs hang from its valance and on a string out to the
+  aisle's middle, and light its canopy, cloth and wares: their vertex colours are 2n + albedo, which the structure
+  material reads as self-lit faces (no lights, no program of its own; furniture colours stay float for it: n over 4 is
+  a lamp, which fades as it goes under a pixel), and `NightGlow` lays a warm pool round each stall while the market
+  trades. Estates get mature trees on a jittered ~12 m
   grid over the greens between the blocks and a covered linkway from each block to its bus stop or the road. Landmarks
   set out pieces on their own ground (Clarke Quay's bar terraces, Merlion Park's rain trees in raised beds and
   benches). It keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m),
