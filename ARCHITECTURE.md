@@ -108,7 +108,9 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
   world units (scaled to the map's 1.4 km depth range; -0.0004 was 0.56 m, so feet, stools and tyres shadowed nothing
   next to them) and the normal offset 1.5 texels, which the ground, roads and footways — receivers that cast nothing —
   don't take (`RECEIVER_SHADOW_VERTEX`): it lifted their lookup off the ground and shadows began a hand's width from
-  whatever stood there. `tests/scratch/shadowab.mjs` shoots views per bias variant in one page.
+  whatever stood there. Tree impostors read the map on the cards they cast with (down the sun-facing card's centre
+  line, no lower than the top card): read on the camera-facing card, half of every far crown lay behind its own
+  caster, split from the lit half by a hard seam. `tests/scratch/shadowab.mjs` shoots views per bias variant in one page.
 - **Contact shadows** (`world/contactshadows.js`): a soft dark blob under every person, car and piece of street
   furniture near the camera (45 / 75 / 50 m), one instanced draw on the traffic headlight pools' program, stronger at
   night. The sky light that can't get under them: it grounds them where the sun's map doesn't (night, rain, beyond
@@ -232,6 +234,16 @@ for a while, so allocation *churn* during the load matters as well as what stays
   onto its centre line, a shirt to its hook), and the piece is shaded by its face (`createStructMaterial`). Window
   grids are box-filtered per axis (landmark `facadeMaterial`): a frame narrower than a pixel fades to its share of the
   cell, so far floors stay calm bands; MBS's hotel rooms light at an even occupancy and blur into those bands.
+  Leaves go under a pixel too: on Low a near tree keeps its impostor as a dark shell inside its crown, set back from
+  the viewer (`Vegetation.crownShell`), so the gaps between its leaf cards show the crown's shaded inside, not sky or
+  street, and across the near/impostor hand-over its leaves erode away over a whole impostor rather than a half-eroded
+  one (the leaf confetti seen from above). Denser leaf mips (a mip bias, an alpha gain) were tried instead: near leaves
+  went soft and the hand-over's eroded leaves grew into bigger flakes. Bloom is composited from its quarter-resolution
+  chain through a cubic B-spline (4 bilinear taps): one bilinear tap drew a creased square round every small light.
+  While the view holds still the glow is averaged over frames (`BLOOM_HOLD`): a light a pixel or two big flickers in
+  the bloom as the jitter moves it over the pixel grid, and the TAA printed that flicker as a lattice of squares round
+  it (the Flyer's rim at night). A shop's interior artwork magnified past ~4 displayed pixels a texel gives way to its cell out of focus (the cell's
+  mean colour graded down its height, mip 7 of the interior atlas).
 - Touch: the splash answers `pointerup`/`click`/`keydown` (iOS unlocks audio only in those), eats the ghost click that
   follows, and creates the AudioContext synchronously in the gesture. Small touch controls get their own layers so the
   full-screen overlay has no backing store.
