@@ -95,6 +95,7 @@ export class UI {
     this.floater = makeFloater(this.hud);
     this.views = makeViews(this.hud.topRight);
     this.goal = makeGoal(game);
+    this.radar.onSearch = this.goal.search;
     this.raceLights = makeRaceLights(this);
 
     window.addEventListener('keydown', e => {

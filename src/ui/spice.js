@@ -94,17 +94,33 @@ export function makeClipCard(ui, w, h) {
   return show;
 }
 
-/** the always-on one-line objective at the top of the screen (html; empty hides it). quiet: no glow (a distance tick) */
+/** the always-on one-line objective at the top of the screen (html; empty hides it). quiet: no glow (a distance tick).
+ *  set.search(html, deg): while the police search an area the way out of it takes the line, in siren colours, its
+ *  arrow turned deg clockwise from straight ahead (ui/radar.js); set.search(null) gives the line back */
 export function makeGoal(parent) {
   const g = el('div', 'vc-goal', '<span class="d"></span><span class="tx"></span>');
   parent.appendChild(g);
-  const tx = g.lastChild;
-  let cur = null;
+  const d = g.firstChild, tx = g.lastChild;
+  let cur = null, search = null, deg = null;
+  const show = () => {
+    const html = search ?? cur;
+    g.classList.toggle('on', !!html);
+    if (html) tx.innerHTML = html;
+  };
   const set = (html, quiet = false) => {
     if (html === cur) return;
     cur = html;
-    g.classList.toggle('on', !!html);
-    if (html) { tx.innerHTML = html; if (!quiet) restartClass(g, 'pop'); }
+    if (search) return;
+    show();
+    if (html && !quiet) restartClass(g, 'pop');
+  };
+  set.search = (html, a = 0) => {
+    if (html !== search) {
+      search = html; show(); g.classList.toggle('search', !!html);
+      if (!html) { d.style.transform = ''; deg = null; }
+    }
+    const k = Math.round(a / 5) * 5;
+    if (html && k !== deg) { deg = k; d.style.transform = `rotate(${k}deg)`; }
   };
   set.el = g;
   return set;

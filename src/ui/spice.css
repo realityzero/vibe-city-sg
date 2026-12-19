@@ -76,6 +76,12 @@
 .vc-goal i { color: var(--cyan); font-style: normal; }
 .vc-goal u { color: var(--gold); text-decoration: none; }
 .vc-root.vc-cine .vc-goal, .vc-root.vc-photomode .vc-goal, .vc-root.vc-slowmo-on .vc-goal, .vc-goal.hud-off { opacity: 0 !important; }
+/* a police search: the way out of it, in siren colours, the arrow pointing out (turned from straight ahead) */
+.vc-goal.search { animation: vc-goal-siren .8s steps(1) infinite; }
+.vc-goal.search .d { width: 0; height: 0; background: none; box-shadow: none; border: calc(var(--u) * .75) solid transparent; border-top: 0; border-bottom: calc(var(--u) * 1.5) solid #fff;
+  filter: drop-shadow(0 0 calc(var(--u) * .5) var(--red)); transition: transform .25s; }
+.vc-goal.search b { color: #ff8a98; }
+@keyframes vc-goal-siren { 0% { border-color: rgba(255,61,84,.9); box-shadow: 0 0 calc(var(--u) * 1.6) rgba(255,61,84,.55); } 50% { border-color: rgba(110,165,255,.9); box-shadow: 0 0 calc(var(--u) * 1.6) rgba(70,130,255,.55); } }
 /* the station flash moves down out of the objective's way (touch shows the station on its radio button instead) */
 .vc-flash-radio { top: calc(var(--u) * 8.4); }
 .vc-touchmode .vc-flash-radio { display: none; }
