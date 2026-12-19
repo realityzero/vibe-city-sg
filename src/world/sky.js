@@ -383,8 +383,9 @@ export class SkySystem {
     if (this.rainbowT > 0) this.rainbowT -= dt;
     const rbTarget = this.rainbowT > 0 ? Math.min(1, this.rainbowT / 20) * (1 - this.rain * 3) : 0;
     this.rainbowU.value += (Math.max(0, rbTarget) - this.rainbowU.value) * Math.min(1, dt * 0.5);
-    // towering cumulus build through the early afternoon, stand through golden hour and sink away in the night
-    this.towersU.value = THREE.MathUtils.smoothstep(t, 12.5, 15.5) * (1 - THREE.MathUtils.smoothstep(t, 19.5, 23.5));
+    // towering cumulus build through the early afternoon, stand lit through golden hour and are lost in the dark within
+    // the hour after sunset (lit only by the city from below, they stood as flat brown cut-outs on the night skyline)
+    this.towersU.value = THREE.MathUtils.smoothstep(t, 12.5, 15.5) * (1 - THREE.MathUtils.smoothstep(t, 18.8, 19.8));
     // directional light: sun by day, moon by night
     const useSun = sunY > -0.04;
     const ld = useSun ? this.sun : this.moon;
