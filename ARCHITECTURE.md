@@ -235,7 +235,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   laundry) a collapse: each vertex's normal holds the way to the point it shrinks to as it goes under a pixel (a pole
   onto its centre line, a shirt to its hook), and the piece is shaded by its face (`createStructMaterial`). Window
   grids are box-filtered per axis (landmark `facadeMaterial`): a frame narrower than a pixel fades to its share of the
-  cell, so far floors stay calm bands; MBS's hotel rooms light at an even occupancy and blur into those bands.
+  cell, so far floors stay calm bands. Offices light by the tenant (`shaderlib.js` TENANCY, city and landmark towers
+  alike): whole floors, filtered to their block's share and only then the building's, so a far tower keeps lighter
+  and darker blocks; MBS's hotel rooms light at a high occupancy drifting by stacks of floors and blur into its bands.
   Leaves go under a pixel too: on Low a near tree keeps its impostor as a dark shell inside its crown, set back from
   the viewer (`Vegetation.crownShell`), so the gaps between its leaf cards show the crown's shaded inside, not sky or
   street, and across the near/impostor hand-over its leaves erode away over a whole impostor rather than a half-eroded

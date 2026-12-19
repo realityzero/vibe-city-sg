@@ -40,3 +40,28 @@ float aaBand(float x, float lo, float hi) {
 // share of the pixel's footprint across a line |x| < hw: crisp up close, faint (not wider) once it is sub-pixel
 float aaLine(float x, float hw) { float w = max(fwidth(x) * PIXEL_FOOT, 1e-4) * 0.5; return clamp((min(hw, x + w) - max(-hw, x - w)) / (2.0 * w), 0.0, 1.0); }
 `;
+
+// Office towers at night, lit by the tenant (the city's facades, its cheap reflection, the landmark towers; needs NOISE):
+// a firm takes a run of 2-4 floors (the run length the building's) and lights all of it, all round the tower, or (a
+// third of the lit runs) one side of its core; the other runs are dark. Every three runs make a block whose share lit
+// varies about the building's (litFrac), and its runs are lit at the block's share. A floor is lit the same on every
+// bay of a wall, so a tower reads in whole floor bands, never as confetti; tenantLit box-filters the floors over the
+// pixel's footprint w (in floors) about floor coordinate y, so bands a pixel or two high don't crawl under the TAA's
+// jitter, then gives way to the block's share (their mean) once floors are finer than that, and the building's only
+// once the blocks are too: a far tower keeps its lighter and darker blocks rather than one flat glow.
+export const TENANCY = /* glsl */`
+float tenantRun(float fl, float seed) { float L = 2.0 + floor(fract(seed * 17.3) * 3.0); return floor((fl + floor(fract(seed * 7.9) * L)) / L); }
+float tenantBlock(float run, float seed, float litFrac) { return clamp(litFrac * mix(0.55, 1.45, hash12(vec2(floor(run / 3.0) * 2.71 + 1.3, seed * 43.0))), 0.0, 1.0); }
+float tenantFloor(float fl, float seed, vec2 side, float litFrac) {
+  float run = tenantRun(fl, seed), b = tenantBlock(run, seed, litFrac);
+  vec2 h = hash22(vec2(run * 1.71 + 3.0, seed * 57.0));
+  return h.x < b * 0.8 ? 1.0 : h.x < b * 1.2 ? step(0.0, dot(side, vec2(h.y - 0.5, fract(h.y * 13.7) - 0.5))) : 0.0;
+}
+float tenantLit(float y, float w, float seed, vec2 side, float litFrac) {
+  if (w < 0.3) return tenantFloor(floor(y), seed, side, litFrac);
+  float s = 0.0;
+  if (w < 3.0) for (int i = 0; i < 4; i++) s += tenantFloor(floor(y + w * (float(i) - 1.5) * 0.25), seed, side, litFrac);
+  float blk = tenantBlock(tenantRun(floor(y), seed), seed, litFrac);
+  return mix(mix(s * 0.25, blk, smoothstep(1.5, 3.0, w)), litFrac, smoothstep(8.0, 16.0, w));
+}
+`;
