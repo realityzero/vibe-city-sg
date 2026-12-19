@@ -42,5 +42,8 @@ THREE.ShaderChunk.fog_fragment = /* glsl */`
 	#else
 		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
 	#endif
+	#ifdef FOG_FLOOR
+		fogFactor = max(fogFactor, FOG_FLOOR); // (a material's own least haze: the ground's far edge, materials.js)
+	#endif
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
 #endif`;
