@@ -169,9 +169,9 @@ ${SHOP_UNIT_SETUP}
           win *= step(0.0, cell.y) * step(cell.y, nFloors - 0.02);
           bool resi = fStyle > 1.5 && fStyle < 4.5;
           float litFrac = resi ? uResiLit : uOfficeLit;
-          litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.3, 1.75, fract(fSeed * 41.3))), 0.0, 1.0);
+          litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.55, 1.5, fract(fSeed * 41.3))), 0.0, 1.0);
           float lit = resi ? mix(step(hash13(vec3(cid.yx + 17.0, fSeed * 31.0)), litFrac), litFrac, smoothstep(0.3, 1.0, max(fw.x, fw.y)))
-                           : tenantLit(cell.y, fw.y, fSeed, normalize(vWN.xz + 1e-4), litFrac);
+                           : mix(tenantGlow(fw.y) * uNight, 1.0, tenantLit(cell.y, fw.y, fSeed, normalize(vWN.xz + 1e-4), litFrac));
           vec3 lampCol = resi ? vec3(1.0, 0.7, 0.42) : vec3(0.85, 0.9, 1.0);
           vec3 gAlb = fStyle < 0.5 ? mix(vec3(0.03), wallCol * 1.1, 0.75) : vec3(0.02, 0.025, 0.03);
           albedo = mix(albedo, gAlb, win);
@@ -197,7 +197,7 @@ const FACADE_VBODY = /* glsl */`vWall = aWall;
 export function createFacadeMaterial({ reflection = false } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   if (reflection) return patch(mat, {
-    key: 'facade-refl-v3', specMul: 1.35, hf: false,
+    key: 'facade-refl-v4', specMul: 1.35, hf: false,
     uniforms: { ...COMMON_U(), uRec: FACADE_REC },
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
@@ -206,7 +206,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
     fragAfterEmissive: `totalEmissiveRadiance += fEmis;`,
   });
   return patch(mat, {
-    key: 'facade-v4', specMul: 1.35,
+    key: 'facade-v5', specMul: 1.35,
     uniforms: { ...COMMON_U(), uSigns: { value: getSignAtlas() }, uInterior: { value: makeInteriorAtlas() }, uSunDirF: U.sunDir, uRec: FACADE_REC,
       uLamp: STREET.lamp, uLampOrigin: STREET.lampOrigin, uLampSize: STREET.lampSize, uStreetGlow: STREET.glow, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
@@ -604,7 +604,7 @@ ${SHOP_UNIT_SETUP}
         bool homes = resi || ground;   // lit window by window
         float litFrac = resi ? uResiLit : uOfficeLit;
         // occupancy differs per building: one tower still glowing at 23:00, its neighbour nearly dark
-        litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.3, 1.75, fract(fSeed * 41.3))), 0.0, 1.0);
+        litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.55, 1.5, fract(fSeed * 41.3))), 0.0, 1.0);
         if (ground) litFrac = max(litFrac, 0.6 * uNight);
         // Lit windows come in levels of detail, each the mean of the one below, so a far skyline reads as floors lit and
         // never as confetti. Offices light by the tenant (shaderlib.js TENANCY): whole floors, all round or one side of the
@@ -863,7 +863,7 @@ ${SHOP_UNIT_SETUP}
             // tenant's lamp colour until its floors do)
             float homeLod = smoothstep(0.25, 0.75, max(fw.y, fw.x / 2.5));
             float share = homes ? mix(blkLit, litFrac, smoothstep(3.0, 5.0, fw.y)) : offShare;
-            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit);
+            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(tenantGlow(fw.y) * uNight, 1.0, mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit));
             lampCol = mix(lampCol, lampAvg, homes ? homeLod : smoothstep(0.6, 2.0, fw.y));
             lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * hv, 0.55, farLit);
           }
@@ -1659,17 +1659,20 @@ export function createRoadMaterial() {
 // Thin near detail (HDB laundry: the city builder's thinQuadGeo) has in place of a normal the way to the point it
 // collapses to, halved (shorter than a unit normal). It shrinks to that point as it goes under a pixel, a 6 cm pole
 // onto its centre line long before a shirt to its hook, rather than alias into hatching across a far facade; it is
-// shaded by its face. THIN_PXH: the height of the target being drawn, set as the near-detail meshes are drawn.
+// shaded by its face. Its colour greys out first (vThinC), from ~4 px down to the size it starts shrinking at: a
+// saturated red or blue shirt a pixel or two big read as a dead pixel on the phone, not as washing.
+// THIN_PXH: the height of the target being drawn, set as the near-detail meshes are drawn.
 export const THIN_PXH = { value: 1000 };
 const _dbSize = new THREE.Vector2();
 export const trackThinPixels = r => { const rt = r.getRenderTarget(); THIN_PXH.value = rt ? rt.height : r.getDrawingBufferSize(_dbSize).y; };
 const THIN_VBODY = /* glsl */`
-  vThin = 0.0;
+  vThin = 0.0; vThinC = 1.0;
   if (length(objectNormal) < 0.95) {
     vec3 off = objectNormal * 2.0, anchor = transformed + off;
     float size = length(off) < 0.1 ? 2.0 * length(off) : 0.6;   // (a pole's thickness; a garment's size)
     float px = -(modelViewMatrix * vec4(anchor, 1.0)).z * 2.0 / (projectionMatrix[1][1] * uThinPxH);
     transformed = anchor - off * smoothstep(0.6, 1.6, size / px);
+    vThinC = smoothstep(1.6, 4.0, size / px);
     objectNormal = vec3(0.0, 1.0, 0.0); transformedNormal = normalMatrix * objectNormal; vNormal = normalize(transformedNormal);
     vThin = 1.0;
   }
@@ -1682,10 +1685,10 @@ const THIN_VBODY = /* glsl */`
 export function createStructMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   return patch(mat, {
-    key: 'struct-v1',
+    key: 'struct-v2',
     uniforms: { ...COMMON_U(), uThinPxH: THIN_PXH },
-    vertexHead: COMMON_VHEAD + 'varying float vThin; uniform float uThinPxH;', vertexBody: THIN_VBODY + COMMON_VBODY,
-    fragHead: COMMON_HEAD + 'float selfLit; varying float vThin;',
+    vertexHead: COMMON_VHEAD + 'varying float vThin; varying float vThinC; uniform float uThinPxH;', vertexBody: THIN_VBODY + COMMON_VBODY,
+    fragHead: COMMON_HEAD + 'float selfLit; varying float vThin; varying float vThinC;',
     fragAfterNormal: /* glsl */`
       { vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (vThin > 0.5) normal = faceN; }
     `,
@@ -1697,6 +1700,7 @@ export function createStructMaterial() {
         selfLit = 0.0;
       #endif
       vec3 albedo = diffuseColor.rgb * (0.8 + 0.35 * fbm3(vWPos.xz * 0.3 + vWPos.y * 0.5));
+      albedo = mix(vec3(0.4, 0.39, 0.37), albedo, vThinC);   // (washing too small to read: an HDB wall's grey)
       albedo *= mix(0.55, 1.0, smoothstep(-1.5, -0.6, vWPos.y));  // algae line at the waterline
       albedo *= 1.0 - uWet * 0.3;
       diffuseColor.rgb = albedo;
@@ -1763,7 +1767,7 @@ export function createGroundMaterial(maskTex, meta, { shore = true, pad = 0 } = 
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0 });
   const sizeW = meta.w * meta.res, sizeH = meta.h * meta.res;
   return patch(mat, {
-    key: shore ? 'ground-v8-shore' : 'ground-v8', receiver: true,
+    key: shore ? 'ground-v9-shore' : 'ground-v9', receiver: true,
     uniforms: { ...COMMON_U(), ...STREET_U(), uMask: { value: maskTex }, uMaskOrigin: { value: new THREE.Vector2(meta.xmin, meta.zmin) }, uMaskSize: { value: new THREE.Vector2(sizeW, sizeH) }, uGrass: { value: _grassTex || (_grassTex = grassDetail()) }, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD, vertexBody: COMMON_VBODY,
     fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + STREET_GLSL + `uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize; uniform sampler2D uGrass;
@@ -1789,8 +1793,9 @@ vec3 classCover(float c) { return vec3(c == 1.0 || c == 6.0 ? 1.0 : 0.0, c == 6.
 float classB(float c) { return c < 2.5 ? 1.0 : c < 3.5 ? 0.86 : c < 4.5 ? 0.78 : 0.59; }
 // share of the pixel footprint [x - w, x + w] inside [lo, hi]: crisp up close, a band's faint average once sub-pixel
 float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w) - max(lo, x - w)) / (2.0 * w), 0.0, 1.0); }`,
+    // (under a street lamp a lawn goes olive, as the trees do: see LEAF_LAMP in vegetation.js)
     fragAfterEmissive: `normal = bumpNormal(normal, bh, vViewPosition);
-      if (uNight > 0.02) totalEmissiveRadiance += diffuseColor.rgb * lampLight(wp, camD);`,
+      if (uNight > 0.02) totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.55 * gv * (1.0 - pavW)) * lampLight(wp, camD);`,
     fragAfterMetal: /* glsl */`
       float bh = 0.0;
       float camD = distance(cameraPosition, vWPos);
