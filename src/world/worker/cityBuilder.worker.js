@@ -63,7 +63,8 @@ let F32_NORMALS = false; // ?f32normals: A/B against full-precision normals
 // sits within a rounding step of a bin edge keeps its bin (the nearest neighbouring 8-bit value on the right side),
 // so packing re-rolls no wall's streaks or mould.
 const wallBin = (x, z) => Math.floor(Math.atan2(z, x) * 2 + 10);
-// Facades (glass panes mirror the sky; a 0.4° tilt visibly moves a sharp reflection across a whole pane) take 16 bits.
+// Facades (glass panes mirror the sky; a 0.4° tilt visibly moves a sharp reflection across a whole pane) take 16 bits;
+// their near detail (five-foot-way piers and floors, cornices, stall boards: no glass) 8.
 // Packed as each vertex is written (from its float32 value, as when the floats were kept and packed at the end): the
 // float normals were 12 bytes a vertex of the build's peak for nothing.
 const qn = (x, M) => Math.round((x > 1 ? 1 : x < -1 ? -1 : x) * M);
@@ -89,9 +90,9 @@ function packNormal(o, x, y, z, M) {
 // materials packs its colours the same way (City cityColors), or those programs would compile twice.
 const qc = x => Math.round(x <= 0 ? 0 : x >= 1 ? 65535 : x * 65535);
 class Geo {
-  constructor(layout) {
+  constructor(layout, fine = layout === WALL_LAYOUT) {
     this.layout = layout; this.b = {}; for (const k in layout) this.b[k] = new Buf(); this.idx = new IBuf(); this.vc = 0;
-    this.nM = F32_NORMALS ? 0 : layout === WALL_LAYOUT ? 32767 : 127; // normals' packing scale (0: floats)
+    this.nM = F32_NORMALS ? 0 : fine ? 32767 : 127; // normals' packing scale (0: floats)
     if (this.nM) this.b.normal = new Buf(256, this.nM > 127 ? Int16Array : Int8Array);
     if (layout.color) { this.b.color = new Buf(256, Uint16Array); this.cS = layout === ROOF_LAYOUT ? 0.5 : 1; }
   }
@@ -188,6 +189,8 @@ function marketTrusses(K, o, H1, R, fans) {
   for (const b of rows) slab(-b, H1 - 0.12, 0, 0.05, 0.12, o.L / 2 - 0.4, TRUSS_COL);
 }
 const N_UP = [0, 1, 0], N_DOWN = [0, -1, 0];
+// a shophouse cornice's soffit, returns and top: the trim's plaster, one facade record for all (plain wall: no window grid)
+const CORNICE_LIN = lin(0xe2ddd0), CORNICE_F1 = [STYLE.plain, 0.5, 3, 0], CORNICE_F2 = [1, 0, 0, 0];
 const ROAD_LAYOUT = { position: 3, normal: 3, aRoad: 4, aLanes: 4, aJunc: 4 };
 const SIMPLE_LAYOUT = { position: 3, normal: 3, color: 3 };
 
@@ -324,7 +327,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   const chunk = k => {
     // wallsNear / structNear: street-level detail (colonnade pillars, five-foot-way floors, laundry poles, walkway posts)
     // that the main thread only draws for nearby chunks
-    if (!chunks.has(k)) chunks.set(k, { walls: new Geo(WALL_LAYOUT), roofs: new Geo(ROOF_LAYOUT), roads: new Geo(ROAD_LAYOUT), foot: new Geo(ROAD_LAYOUT), struct: new Geo(SIMPLE_LAYOUT), wallsNear: new Geo(WALL_LAYOUT), structNear: new Geo(SIMPLE_LAYOUT), phys: { pos: new Buf(), idx: new IBuf(), vc: 0 }, occl: { pos: new Buf(), idx: new IBuf(), vc: 0 } });
+    if (!chunks.has(k)) chunks.set(k, { walls: new Geo(WALL_LAYOUT), roofs: new Geo(ROOF_LAYOUT), roads: new Geo(ROAD_LAYOUT), foot: new Geo(ROAD_LAYOUT), struct: new Geo(SIMPLE_LAYOUT), wallsNear: new Geo(WALL_LAYOUT, false), structNear: new Geo(SIMPLE_LAYOUT), phys: { pos: new Buf(), idx: new IBuf(), vc: 0 }, occl: { pos: new Buf(), idx: new IBuf(), vc: 0 } });
     return chunks.get(k);
   };
   // physics triangle soup per chunk (buildings + bridge decks)
@@ -570,6 +573,9 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       at.push([cx, cz]); crownOf.set(b.id, CROWNS[Math.floor(hash1(b.id * 9.7) * CROWNS.length)]);
     }
   }
+  // shophouse cornices' ends: [x, z (on the wall line), nx, nz, yB, yT] by 1 m cell, and the caps (the box's open end)
+  // each may need — not where the next unit's cornice runs on from it at least as deep (drawn after the buildings)
+  const corniceEnds = new Map(), corniceCaps = [];
   for (const b of city.buildings.concat(outskirts)) {
     let outer = ringOf(b.p);
     if (outer.length < 3) continue;
@@ -635,7 +641,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     // 4 HDB common-corridor side, 5 HDB end wall (painted block number), 6 hawker hall (columns, ceiling, floor)
     const nE = outer.length, eFlag = new Array(nE).fill(0);
     const edgeN = i => { const p = outer[i], q = outer[(i + 1) % nE]; const ex = q[0] - p[0], ez = q[1] - p[1], len = Math.hypot(ex, ez) || 1; return [ez / len, -ex / len, len]; };
-    let recess = null, H1 = 0, hallFans = null;
+    let recess = null, H1 = 0, cornice = null, hallFans = null;
     const isShop = style === STYLE.shophouse && !b.noPhys && base < 0.5 && wallTop - gBase > floorH * 1.7;
     const isHdb = style === STYLE.hdb;
     if (isShop) {
@@ -660,6 +666,13 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           const a = outer[i], c = outer[(i + 1) % nE];
           shopBacks.push([a[0], a[1], c[0], c[1], nx, nz, gBase, floorH, Math.max(1, Math.round((wallTop - gBase) / floorH) - 1)]);
         }
+        // the cornice under the eaves runs along the front, and on round a side facing a street (a corner unit's)
+        cornice = eFlag.map((_, i) => {
+          const [nx, nz, len2] = edgeN(i); if (i === bi) return true;
+          if (len2 < 2.8 || nx * fx + nz * fz < -0.7) return false;
+          const p = outer[i], q = outer[(i + 1) % nE];
+          return roadScore((p[0] + q[0]) / 2 + nx * 1.5, (p[1] + q[1]) / 2 + nz * 1.5) < 8.5;
+        });
       }
     }
     let hdbO = null, hdbSlab = false, deckCodes = null, deckShops = -1;
@@ -667,13 +680,17 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       hdbO = obb(outer);
       hdbSlab = !!hdbO && hdbO.L > hdbO.Wd * 1.8;
       const corr = hash1(b.id * 5.3) < 0.5 ? 1 : -1;
+      // a point block has flats' windows on every face but one, its number painted up the narrowest broad face (half
+      // its faces blank was a tower of 20-30 m blind walls, which no HDB tower is)
+      let gi = -1, gLen = 1e9;
       for (let i = 0; i < nE; i++) {
         const [nx, nz, len] = edgeN(i);
         if (!hdbO) break;
         const du = nx * hdbO.ux + nz * hdbO.uz, dv = nx * -hdbO.uz + nz * hdbO.ux;
         if (hdbSlab) { if (Math.abs(du) > 0.8 && len > 6 && len < 26) eFlag[i] = 5; else if (dv * corr > 0.8 && len > 16) eFlag[i] = 4; }
-        else if (len > 10 && len < 34 && hash1(b.id + i * 1.7) < 0.5) eFlag[i] = 5;
+        else if (len > 10 && len < 34 && len < gLen) { gi = i; gLen = len; }
       }
+      if (gi >= 0) eFlag[gi] = 5;
       if (!b.noPhys && base < 0.5 && top > 14 && !holes.length) {
         const r2 = recessRing(outer, new Array(nE).fill(3.0));
         if (r2) recess = { ring: r2, D: new Array(nE).fill(3.0), pw: 0.75, step: 6.5, first: false, flag: 3 };
@@ -984,6 +1001,17 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       ch.roofs.tri(i0, i1, i2); roofTris++;
       if (sight && !b.noPhys) occlTri(ch, A, B, C);
     };
+    // a planar quad a-b-c-d of roof: its four vertices, not two triangles' six (pitched roofs are mostly quads)
+    const roofQuad = (a, bb, c, d, colour = roofCol, attr = roofAttr, sight = true) => {
+      const px = c[0] - a[0], py = c[1] - a[1], pz = c[2] - a[2], qx = d[0] - bb[0], qy = d[1] - bb[1], qz = d[2] - bb[2];
+      let nx = py * qz - pz * qy, ny = pz * qx - px * qz, nz = px * qy - py * qx;
+      const l = Math.hypot(nx, ny, nz) || 1, flip = ny < 0, s = flip ? -1 / l : 1 / l; nx *= s; ny *= s; nz *= s;
+      const R = ch.roofs, i0 = R.rv(a[0], a[1], a[2], nx, ny, nz, colour, attr), i1 = R.rv(bb[0], bb[1], bb[2], nx, ny, nz, colour, attr);
+      const i2 = R.rv(c[0], c[1], c[2], nx, ny, nz, colour, attr), i3 = R.rv(d[0], d[1], d[2], nx, ny, nz, colour, attr);
+      if (flip) { R.tri(i0, i2, i1); R.tri(i0, i3, i2); } else { R.tri(i0, i1, i2); R.tri(i0, i2, i3); }
+      roofTris += 2;
+      if (sight && !b.noPhys) occlQuad(ch, a, bb, c, d);
+    };
     const gableEnd = (a, bb, c) => {
       // vertical triangle in wall material (plain)
       const pt = TAG; TAG = 'w.gable';
@@ -998,7 +1026,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       TAG = pt;
     };
 
-    let roofDone = false;
+    let roofDone = false, eaveU = null; // (the eaves' run of a gable roof, [0, 0] for eaves all round)
     if (roofShape === 1 || roofShape === 2) {
       const o = obb(outer);
       // shophouse roofs pitch front-to-back: ridge parallel to the street front (across the narrow plot)
@@ -1019,16 +1047,26 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const ov = 0.35, ovU = shopGable ? 0 : ov; // eave overhang
         const L = o.L / 2 + ovU, Wh = o.Wd / 2 + ov;
         const ux = o.ux, uz = o.uz, vx = -uz, vz = ux;
+        if (!hawker) eaveU = roofShape === 2 ? [0, 0] : [ux, uz];
         const P = (a, bq, y) => [o.cx + ux * a + vx * bq, y, o.cz + uz * a + vz * bq];
         const ridgeIn = roofShape === 2 ? Math.min(Wh, L * 0.9) : 0;
-        const e = wallTop, r = topAdj;
+        const fi = shopGable ? eFlag.indexOf(1) : -1;
+        // a shophouse's front roof (over the front house) rises ~5 m back from the eaves at 25-29° and the rest of the
+        // plot falls back gently to the rear: from the street the clay tiles show over the cornice, and the ridges of a
+        // row of units mapped one by one line up whatever their depths (a ridge down the middle of a deep plot was too
+        // flat to see from anywhere near)
+        const e = wallTop; let vR = 0, r = topAdj, sF = 0;
+        if (fi >= 0) {
+          const [fnx, fnz] = edgeN(fi); sF = fnx * vx + fnz * vz > 0 ? 1 : -1;
+          vR = sF * Math.max(0, o.Wd / 2 - 5.2);
+          r = e + (Wh - Math.abs(vR)) * (0.47 + 0.08 * hash1(b.id * 6.1));
+        }
         const c1 = P(-L, -Wh, e), c2 = P(L, -Wh, e), c3 = P(L, Wh, e), c4 = P(-L, Wh, e);
         const r1 = P(-L + ridgeIn, 0, r), r2 = P(L - ridgeIn, 0, r);
         // and a terrace mapped as one outline is still a row of houses, not one long shed: a roof per unit on the
         // facade's ~5.5 m unit grid (materials.js SHOP_UNIT_SETUP, along the five-foot-way front), each re-tiled in its
         // own time
         const cuts = [];
-        const fi = shopGable ? eFlag.indexOf(1) : -1;
         if (fi >= 0) {
           const p = outer[fi], q = outer[(fi + 1) % nE], fl = Math.hypot(q[0] - p[0], q[1] - p[1]);
           const unitN = fl > 8 ? Math.max(1, Math.floor(fl / 5.5 + 0.5)) : 1;
@@ -1089,8 +1127,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
             wQuad(A, B, [B[0], y2, B[2]], [A[0], y2, A[2]], [nx, 0, nz], vent, [0, y1], [l, y1], [l, y2], [0, y2], pf, f2c);
             for (let t = 0; t < nSlat; t++) {
               const yt = y1 + (t + 1) * slatH - 0.02, yb = yt - slatH * 0.9, d = 0.16;
-              roofTri([A[0], yt, A[2]], [B[0], yt, B[2]], [B[0] + nx * d, yb, B[2] + nz * d], roofCol.map(v => v * 0.8));
-              roofTri([A[0], yt, A[2]], [B[0] + nx * d, yb, B[2] + nz * d], [A[0] + nx * d, yb, A[2] + nz * d], roofCol.map(v => v * 0.8));
+              roofQuad([A[0], yt, A[2]], [B[0], yt, B[2]], [B[0] + nx * d, yb, B[2] + nz * d], [A[0] + nx * d, yb, A[2] + nz * d], roofCol.map(v => v * 0.8));
             }
           }
           // the eaves: soffit (from just inside the walls, so no sliver of sky shows between an outline and its box)
@@ -1111,29 +1148,37 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           TAG = OT + 'r.main';
         } else if (shopGable) {
           TAG = OT + 'r.terrace';
-          const fwAttr = [style, seed, 2, 0], hb = 0.14, hf = 0.38;
+          const fwAttr = [style, seed, 2, 0], hb = 0.15, hf = 0.45;
           const at = [-L, ...cuts, L];
           for (let k = 0; k + 1 < at.length; k++) {
             const a0 = at[k], a1 = at[k + 1], hu = hash1(b.id * 13.7 + k * 3.1);
             const col = cuts.length ? (hu < 0.25 ? pick(ROOF_CLAY_LIN, hash1(b.id + k * 7.9)) : roofCol).map(v => v * (0.86 + 0.28 * hash1(hu * 91.3))) : roofCol;
-            const u1 = P(a0, -Wh, e), u2 = P(a1, -Wh, e), u3 = P(a1, Wh, e), u4 = P(a0, Wh, e), s1 = P(a0, 0, r), s2 = P(a1, 0, r);
-            roofTri(u1, u2, s2, col); roofTri(u1, s2, s1, col);
-            roofTri(u3, u4, s1, col); roofTri(u3, s1, s2, col);
+            const u1 = P(a0, -Wh, e), u2 = P(a1, -Wh, e), u3 = P(a1, Wh, e), u4 = P(a0, Wh, e), s1 = P(a0, vR, r), s2 = P(a1, vR, r);
+            roofQuad(u1, u2, s2, s1, col);
+            roofQuad(u3, u4, s1, s2, col);
           }
-          for (const a of [...cuts, L]) for (const [v0, v1] of [[-Wh, 0], [0, Wh]]) {
-            const y0 = v0 ? e : r, y1 = v1 ? e : r;
-            for (const sd of [-1, 1]) {
-              const f0 = P(a + sd * hb, v0, y0), f1 = P(a + sd * hb, v1, y1), t0 = P(a, v0, y0 + hf), t1 = P(a, v1, y1 + hf);
-              roofTri(f0, f1, t1, FIREWALL_LIN, fwAttr, false); roofTri(f0, t1, t0, FIREWALL_LIN, fwAttr, false);
+          for (const a of [...cuts, L]) {
+            for (const [v0, v1] of [[-Wh, vR], [vR, Wh]]) {
+              const y0 = v0 === vR ? r : e, y1 = v1 === vR ? r : e;
+              for (const sd of [-1, 1]) {
+                const f0 = P(a + sd * hb, v0, y0), f1 = P(a + sd * hb, v1, y1), t0 = P(a, v0, y0 + hf), t1 = P(a, v1, y1 + hf);
+                roofQuad(f0, f1, t1, t0, FIREWALL_LIN, fwAttr, false);
+              }
+            }
+            // (its end over the street front closed: the street opposite sees it)
+            if (sF) {
+              const R = ch.roofs, A = P(a - sF * hb, sF * Wh, e), B = P(a + sF * hb, sF * Wh, e), C = P(a, sF * Wh, e + hf);
+              R.tri(R.rv(A[0], A[1], A[2], sF * vx, 0, sF * vz, FIREWALL_LIN, fwAttr), R.rv(B[0], B[1], B[2], sF * vx, 0, sF * vz, FIREWALL_LIN, fwAttr), R.rv(C[0], C[1], C[2], sF * vx, 0, sF * vz, FIREWALL_LIN, fwAttr));
+              roofTris++;
             }
           }
           TAG = OT + 'r.main';
         } else {
-          roofTri(c1, c2, r2); roofTri(c1, r2, r1);
-          roofTri(c3, c4, r1); roofTri(c3, r1, r2);
+          roofQuad(c1, c2, r2, r1);
+          roofQuad(c3, c4, r1, r2);
         }
         if (hawker) { /* (its own roof, above) */ } else if (roofShape === 2) { roofTri(c2, c3, r2); roofTri(c4, c1, r1); }
-        else { gableEnd(P(L - ovU, -Wh + ov, e), P(L - ovU, Wh - ov, e), P(L - ovU, 0, r)); gableEnd(P(-L + ovU, Wh - ov, e), P(-L + ovU, -Wh + ov, e), P(-L + ovU, 0, r)); }
+        else { gableEnd(P(L - ovU, -Wh + ov, e), P(L - ovU, Wh - ov, e), P(L - ovU, vR, r)); gableEnd(P(-L + ovU, Wh - ov, e), P(-L + ovU, -Wh + ov, e), P(-L + ovU, vR, r)); }
         addFlat(outer, holes, e - 0.01, false);
         roofDone = true;
       } else roofShape = outer.length <= 12 ? 3 : 0;
@@ -1152,7 +1197,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           const j = (i + 1) % outer.length;
           // smooth-ish normals: radial direction blended with up
           const quad = [prev[i], prev[j], cur[j], cur[i]];
-          roofTri(quad[0], quad[1], quad[2]); if (k < N) roofTri(quad[0], quad[2], quad[3]);
+          if (k < N) roofQuad(quad[0], quad[1], quad[2], quad[3]); else roofTri(quad[0], quad[1], quad[2]);
         }
         prev = cur;
       }
@@ -1161,6 +1206,38 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     TAG = OT + 'r.main';
     if (!roofDone) addFlat(outer, holes, roofY);
     if (base > 0.5) addFlat(outer, holes, base, true);
+    // ---- a shophouse's cornice: a moulded band 0.3 m proud of the facade under the eaves, the height of the crown the
+    // facade shader paints the unit (frieze, dentils, Peranakan tiles), which it paints on its face instead. Mitred
+    // round a corner into the next run, capped where it stops; its top open only under a roof's eave. Near detail
+    if (cornice) {
+      TAG = 'w.cornice';
+      const run = wallRuns(outer, eFlag), d = 0.3, yT = wallTop, yB = wallTop - 0.18 * floorH, G = ch.wallsNear;
+      const joined = (i, k) => { if (!cornice[k]) return false; const [nx, nz] = edgeN(i), [mx, mz] = edgeN(k); return nx * mx + nz * mz > -0.3; };
+      for (let i = 0; i < nE; i++) {
+        if (!cornice[i]) continue;
+        const ip = (i - 1 + nE) % nE, iq = (i + 1) % nE, p = outer[i], q = outer[iq];
+        const [nx, nz, len] = edgeN(i), ux = (q[0] - p[0]) / len, uz = (q[1] - p[1]) / len;
+        const corner = (P, k) => {
+          if (!joined(i, k)) return [P[0] + nx * d, P[1] + nz * d];
+          const [mx, mz] = edgeN(k), s = d / (1 + nx * mx + nz * mz);
+          return [P[0] + (nx + mx) * s, P[1] + (nz + mz) * s];
+        };
+        const S = corner(p, ip), E = corner(q, iq);
+        const ua = run.u0[i] + (S[0] - p[0]) * ux + (S[1] - p[1]) * uz, ub = run.u0[i] + len + (E[0] - q[0]) * ux + (E[1] - q[1]) * uz;
+        const f2 = [run.len[i], wallTop, signCodes ? signCodes[i] : blockNo, accent + 16 * eFlag[i] + 4096 * front[i]];
+        wQuad([S[0], yB, S[1]], [E[0], yB, E[1]], [E[0], yT, E[1]], [S[0], yT, S[1]], [nx, 0, nz], wallCol, [ua, yB], [ub, yB], [ub, yT], [ua, yT], f1, f2, G);
+        wQuad([p[0], yB, p[1]], [q[0], yB, q[1]], [E[0], yB, E[1]], [S[0], yB, S[1]], N_DOWN, CORNICE_LIN, [0, yB], [len, yB], [len, yB], [0, yB], CORNICE_F1, CORNICE_F2, G);
+        if (!eaveU || (eaveU[0] || eaveU[1]) && Math.abs(ux * eaveU[0] + uz * eaveU[1]) < 0.9)
+          wQuad([S[0], yT, S[1]], [E[0], yT, E[1]], [q[0], yT, q[1]], [p[0], yT, p[1]], N_UP, CORNICE_LIN, [0, yT], [len, yT], [len, yT], [0, yT], CORNICE_F1, CORNICE_F2, G);
+        for (const [W, O, k, s] of [[p, S, ip, -1], [q, E, iq, 1]]) {
+          if (joined(i, k)) continue;
+          const key = Math.round(W[0]) * 100003 + Math.round(W[1]);
+          let l = corniceEnds.get(key); if (!l) corniceEnds.set(key, l = []);
+          l.push(W[0], W[1], nx, nz, yB, yT, b.id);
+          corniceCaps.push([G, W, O, s * ux, s * uz, yB, yT, b.id, nx, nz]);
+        }
+      }
+    }
 
     // ---- rooftops: lift-motor room, plant (AC condensers, water tanks, cooling towers), antenna masts, and
     // flat "decal" quads in the roof material: 20 helipad, 21 pool, 22 roof garden, 23 solar array (uv in aRoof.zw)
@@ -1327,6 +1404,24 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     nb++;
     if (nb % 1500 === 0) progress(0.1 + 0.35 * Math.min(1, nb / (city.buildings.length + outskirts.length)), 'Raising the skyline');
   }
+
+  // the cornices' open ends, capped unless another building's cornice carries on from the same corner, facing the same
+  // way, at least as deep (a terrace mapped unit by unit: its party walls)
+  TAG = 'w.cornice';
+  for (const [G, W, O, ux, uz, yB, yT, id, nx, nz] of corniceCaps) {
+    let hidden = false;
+    for (let gx = Math.round(W[0]) - 1; gx <= Math.round(W[0]) + 1 && !hidden; gx++) for (let gz = Math.round(W[1]) - 1; gz <= Math.round(W[1]) + 1 && !hidden; gz++) {
+      const l = corniceEnds.get(gx * 100003 + gz); if (!l) continue;
+      for (let k = 0; k < l.length; k += 7) if (l[k + 6] !== id && Math.hypot(l[k] - W[0], l[k + 1] - W[1]) < 0.4 && l[k + 2] * nx + l[k + 3] * nz > 0.9 && l[k + 4] <= yB + 0.05 && l[k + 5] >= yT - 0.05) { hidden = true; break; }
+    }
+    if (hidden) continue;
+    const i0 = G.wv(W[0], yB, W[1], [ux, 0, uz], CORNICE_LIN, 0, yB, CORNICE_F1, CORNICE_F2), i1 = G.wv(O[0], yB, O[1], [ux, 0, uz], CORNICE_LIN, 0.3, yB, CORNICE_F1, CORNICE_F2);
+    const i2 = G.wv(O[0], yT, O[1], [ux, 0, uz], CORNICE_LIN, 0.3, yT, CORNICE_F1, CORNICE_F2), i3 = G.wv(W[0], yT, W[1], [ux, 0, uz], CORNICE_LIN, 0, yT, CORNICE_F1, CORNICE_F2);
+    // (wound to face along the run, out of the box's end)
+    if ((O[0] - W[0]) * uz - (O[1] - W[1]) * ux > 0) { G.tri(i0, i1, i2); G.tri(i0, i2, i3); } else { G.tri(i0, i2, i1); G.tri(i0, i3, i2); }
+    wallTris += 2;
+  }
+  corniceEnds.clear(); corniceCaps.length = 0;
 
   // ================= ROADS =================
   console.log(`[city] ${kerbPushed} building footprint vertices pushed out of carriageways to the kerb line`);

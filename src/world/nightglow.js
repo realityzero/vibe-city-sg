@@ -214,6 +214,7 @@ export class NightGlow {
       fr.nightlife = NIGHTLIFE.has(districtAt(p[0], p[1]));
       fr.shopUse = (b.u || 0) <= 1; // (tools/building-uses.mjs: retail or unknown — the facades that get shopfronts and signboards)
       fr.eave = fr.nightlife && hash1(b.id * 2.7) < 0.4 ? NEON[Math.floor(hash1(b.id * 5.9) * NEON.length)] : null;
+      fr.eaveOut = b.s === STYLE_SHOPHOUSE ? 0.34 : 0.08; // (a shophouse's street fronts carry a cornice 0.3 m proud: cityBuilder)
       // shophouses: the one front facing the best street (the five-foot way); low-rise: every wall right on a street
       let best = -1, bestS = 8.5;
       for (let i = 0; i < nV; i++) {
@@ -244,7 +245,8 @@ export class NightGlow {
     for (let k = 0; k < nb; k++) {
       const t = (k + 0.5) * w, h = hash(id * 0.37 + k * 1.7, t);
       const bx = x0 + ux * t, bz = z0 + uz * t;
-      if (fr.eave && w > 2) this._neon(bx + nx * 0.08, fr.wallTop - (fr.flat ? 0.45 : 0.2), bz + nz * 0.08, yaw, K_LINE, w + 0.6, 0.6, 0.5, fr.eave);
+      const eo = fr.eaveOut || 0.08;
+      if (fr.eave && w > 2) this._neon(bx + nx * eo, fr.wallTop - (fr.flat ? 0.45 : 0.2), bz + nz * eo, yaw, K_LINE, w + 0.6, 0.6, 0.5, fr.eave);
       if (h < 0.22) continue; // shuttered for the night
       let c = PALETTE[Math.floor(hash(id * 1.3 + k * 0.71, 4.1) * PALETTE.length)];
       // neon over this shop: an outlined signboard, a blade sign, or a line under the fascia — where the facade shader
