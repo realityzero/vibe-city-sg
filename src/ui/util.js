@@ -17,6 +17,8 @@ export function fmtCompact(n) {
   if (a >= 1e3) return `S$${(n / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K`;
   return `S$${Math.round(n)}`;
 }
+/** 1.2M / 45K / 2.4K / 800 style (views, likes, users) */
+export const fmtCount = n => n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.round(n));
 export const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** Wraps "Press F", "Hold Shift" etc. in <kbd>. Leaves text that already has <kbd> alone. */
 export function keyify(text) {

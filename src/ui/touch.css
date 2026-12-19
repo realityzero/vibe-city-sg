@@ -86,8 +86,10 @@
 .vc-touchmode .vc-help { left: calc(var(--u) * 3 + var(--sl)); top: calc(var(--u) * 42); max-width: min(32vw, calc(var(--u) * 44));
   padding: calc(var(--u) * 1) calc(var(--u) * 1.6) calc(var(--u) * 1.1); font-size: max(calc(var(--u) * 2.4), 11px); line-height: 1.3; }
 .vc-touchmode .vc-texts { top: calc(var(--u) * 46); left: calc(var(--u) * 3 + var(--sl)); }
+.vc-touchmode .vc-text { width: min(30vw, calc(var(--u) * 64)); } /* (wide and short: a long text stays clear of the stick) */
 .vc-touchmode .vc-flash-zone { right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--t) * 57 + var(--sb)); }
-.vc-touchmode .vc-flash-vehicle { right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--t) * 57 + var(--u) * 8.5 + var(--sb)); }
+/* the district's name gives way to the views pill above it; the car's name is on the speedometer already */
+.vc-touchmode:has(.vc-views.on) .vc-flash-zone, .vc-touchmode .vc-flash-vehicle { visibility: hidden; }
 .vc-touchmode .vc-phone { right: auto; left: calc(var(--u) * 3 + var(--sl)); bottom: calc(var(--t) * 34 + var(--sb)); scale: .62; transform-origin: bottom left; }
 .vc-touchmode .vc-bottom { bottom: calc(var(--u) * 3.5 + var(--sb)); width: min(70vw, calc(100vw - var(--t) * 112), calc(var(--u) * 120)); }
 .vc-touchmode .vc-map-zoom button { width: max(calc(var(--u) * 4.4), 40px); height: max(calc(var(--u) * 4.4), 40px); }
