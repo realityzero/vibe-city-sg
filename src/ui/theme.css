@@ -264,13 +264,17 @@
 .vc-phone .btns svg { width: 50%; height: 50%; fill: #fff; }
 
 .vc-texts { position: absolute; left: calc(var(--u) * 3.4); top: calc(var(--u) * 20); display: flex; flex-direction: column; gap: calc(var(--u)*1); align-items: flex-start; }
-.vc-text { width: calc(var(--u) * 40); background: rgba(245,242,255,.95); color: #160c26; border-radius: calc(var(--u)*2); padding: calc(var(--u)*1.3) calc(var(--u)*1.8);
-  box-shadow: 0 calc(var(--u)*.8) calc(var(--u)*3) rgba(0,0,0,.45); animation: vc-textin 6s cubic-bezier(.2,.9,.25,1) forwards; display: grid; grid-template-columns: auto 1fr; gap: 0 calc(var(--u)*1.2); }
-.vc-text .ic { grid-row: span 2; width: calc(var(--u)*4.6); height: calc(var(--u)*4.6); border-radius: calc(var(--u)*1.2); background: linear-gradient(135deg, #2fd27a, #1b9d55); display: grid; place-items: center; }
-.vc-text .ic svg { width: 60%; height: 60%; fill: #fff; }
-.vc-text .fr { font: 800 calc(var(--u)*1.9)/1.2 var(--f-ui); }
-.vc-text .fr span { font-weight: 500; opacity: .55; margin-left: .5em; }
-.vc-text .msg { font: 500 calc(var(--u)*2.05)/1.35 var(--f-ui); }
+.vc-text { width: calc(var(--u) * 40); background: linear-gradient(100deg, rgba(14,6,30,.9), rgba(8,4,20,.8)); color: #efe8ff; border-radius: calc(var(--u)*.8); padding: calc(var(--u)*1.1) calc(var(--u)*1.6) calc(var(--u)*1.2);
+  border: 1px solid rgba(47,230,255,.28); border-left: calc(var(--u)*.45) solid var(--pink); box-shadow: 0 0 calc(var(--u)*2) rgba(255,63,164,.28), inset 0 0 calc(var(--u)*2.5) rgba(47,230,255,.08);
+  animation: vc-textin 6s cubic-bezier(.2,.9,.25,1) forwards; display: grid; grid-template-columns: auto 1fr; gap: 0 calc(var(--u)*1.1); }
+.vc-text .ic { grid-row: span 2; width: calc(var(--u)*3.6); height: calc(var(--u)*3.6); border-radius: calc(var(--u)*.7); border: 1px solid var(--cyan); box-shadow: 0 0 calc(var(--u)*1) rgba(47,230,255,.5); display: grid; place-items: center; }
+.vc-text .ic svg { width: 58%; height: 58%; fill: var(--cyan-hi); }
+.vc-text .fr { font: italic 800 calc(var(--u)*2.3)/1.1 var(--f-hud); letter-spacing: .08em; text-transform: uppercase; color: var(--pink-hi); text-shadow: 0 0 calc(var(--u)*1) rgba(255,63,164,.6); }
+.vc-text .fr span { font-weight: 600; letter-spacing: .16em; color: var(--cyan-hi); opacity: .75; margin-left: .7em; font-size: .78em; }
+.vc-text .msg { font: 500 calc(var(--u)*1.95)/1.35 var(--f-ui); margin-top: calc(var(--u)*.3); animation: vc-texttype .9s steps(9, end) .25s both; }
+.vc-text .msg b { color: #fff; font-weight: 700; }
+/* (typed in: the message prints down line by line as it arrives) */
+@keyframes vc-texttype { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
 @keyframes vc-textin { 0% { opacity: 0; transform: translateX(-110%); } 7% { opacity: 1; transform: none; } 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-30%); } }
 
 /* ---------------------------------------------------------------- title screen */

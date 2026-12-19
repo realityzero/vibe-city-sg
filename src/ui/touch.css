@@ -85,8 +85,13 @@
    HUD and the thumbs (one at a time, held back while a new objective is read: ui/index.js help) */
 .vc-touchmode .vc-help { left: calc(var(--u) * 3 + var(--sl)); top: calc(var(--u) * 42); max-width: min(32vw, calc(var(--u) * 44));
   padding: calc(var(--u) * 1) calc(var(--u) * 1.6) calc(var(--u) * 1.1); font-size: max(calc(var(--u) * 2.4), 11px); line-height: 1.3; }
-.vc-touchmode .vc-texts { top: calc(var(--u) * 46); left: calc(var(--u) * 3 + var(--sl)); }
-.vc-touchmode .vc-text { width: min(30vw, calc(var(--u) * 64)); } /* (wide and short: a long text stays clear of the stick) */
+/* texts drop in under the pause and radio buttons, right of the radar: the whole left column below is the stick's */
+.vc-touchmode .vc-texts { top: calc(max(calc(var(--t) * 8.5), 32px) + var(--u) * 4.6); left: calc(var(--u) * 29 + var(--sl)); }
+.vc-touchmode .vc-text { width: min(38vw, calc(var(--u) * 80)); }
+/* the small screen reads one or two things at once: a speech bubble gives way to dialogue, the views pill and a toast to
+   the clip card (which carries the views and the hashtag), and a clip card to a phone call */
+.vc-touchmode:has(.vc-sub.vc-show) .vc-barks, .vc-touchmode:has(.vc-clip.on) .vc-views, .vc-touchmode:has(.vc-clip.on) .vc-toasts,
+.vc-touchmode:has(.vc-phone.on) .vc-clip { visibility: hidden; }
 .vc-touchmode .vc-flash-zone { right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--t) * 57 + var(--sb)); }
 /* the district's name gives way to the views pill above it; the car's name is on the speedometer already */
 .vc-touchmode:has(.vc-views.on) .vc-flash-zone, .vc-touchmode .vc-flash-vehicle { visibility: hidden; }
