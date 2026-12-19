@@ -172,16 +172,24 @@ class Seating {
     const fur = game.city.furniture || {}, F = this.F = fur.pieces || new Float32Array(0), S = this.S = fur.stalls || new Float32Array(0);
     const O = this.O = fur.outlets || new Float32Array(0);
     this.nS = S.length / 5;
+    // the void decks' shop units, each by its door (x, z) and its row's outlet record and place in the row (o, k): a
+    // row's door k is k - outlet unit widths from the outlet's along the shopfront (city builder)
+    const U = [];
+    for (let o = 0; o < O.length; o += 7) {
+      const nx = Math.sin(O[o + 2]), nz = Math.cos(O[o + 2]);
+      for (let k = 0; k < O[o + 5]; k++) { const u = (k - O[o + 4]) * O[o + 6]; U.push(O[o] + nz * u, O[o + 1] - nx * u, o, k); }
+    }
+    this.U = new Float32Array(U);
     this.game = game;
     const kind = Object.fromEntries(KINDS.map((k, i) => [k, i]));
     this.kind = { [kind.kopitiam]: 'kopitiam', [kind.hawkerTable]: 'hawkerTable', [kind.stoneTable]: 'stoneTable', [kind.tent]: 'tent', [kind.playground]: 'playground', [kind.bench]: 'bench' };
-    // tables (piece index), stalls (-1 - stall index) and the void decks' shop rows by their Singapore Pools outlet (-1 -
-    // stalls - outlet index) by cell; of the benches, the void decks' (on the deck's raised floor)
+    // tables (piece index), stalls (-1 - stall index) and the void decks' shop units (-1 - stalls - unit index) by cell;
+    // of the benches, the void decks' (on the deck's raised floor)
     this.grid = new Map();
     const add = (x, z, id) => { const k = Math.floor(x / CELL) * 100003 + Math.floor(z / CELL); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(id); };
     for (let i = 0; i < F.length / 6; i++) if (this.kind[F[i * 6]] && (F[i * 6] !== kind.bench || F[i * 6 + 2] > 0.05)) add(F[i * 6 + 1], F[i * 6 + 3], i);
     for (let i = 0; i < S.length / 5; i++) add(S[i * 5], S[i * 5 + 1], -1 - i);
-    for (let i = 0; i < O.length / 7; i++) add(O[i * 7], O[i * 7 + 1], -1 - this.nS - i);
+    for (let i = 0; i < U.length / 4; i++) add(U[i * 4], U[i * 4 + 1], -1 - this.nS - i);
     this.active = new Map();   // id -> its people
     this.placed = 0;
     const phone = game.peds.maxWalkers < 100;
@@ -221,15 +229,15 @@ class Seating {
       const d = cand[k], id = cand[k + 1], x = this._x(id), z = this._z(id);
       if (!fresh && d < peds.popDist && peds.inView(x, 0, z, 1.6)) continue;
       if (this.placed >= this.budget && !this._evict(d, V, peds)) break;
-      const people = (id >= 0 ? this._table(id, t) : id >= -this.nS ? this._stall(-1 - id, t) : this._shops(-1 - this.nS - id, t)).map(o => peds.addPose(o)).filter(Boolean);
+      const people = (id >= 0 ? this._table(id, t) : id >= -this.nS ? this._stall(-1 - id, t) : this._shop(-1 - this.nS - id, t)).map(o => peds.addPose(o)).filter(Boolean);
       this.active.set(id, people); this.placed += people.length;
     }
   }
 
   // whoever's about at that hour, though few delivery riders sit down to eat (they collect and go)
   _diner(x, z, t) { const v = this.game.peds.pickVariant(x, z, t); return v === 'delivery' && Math.random() < 0.8 ? 'male' : v; }
-  _x(id) { return id >= 0 ? this.F[id * 6 + 1] : id >= -this.nS ? this.S[(-1 - id) * 5] : this.O[(-1 - this.nS - id) * 7]; }
-  _z(id) { return id >= 0 ? this.F[id * 6 + 3] : id >= -this.nS ? this.S[(-1 - id) * 5 + 1] : this.O[(-1 - this.nS - id) * 7 + 1]; }
+  _x(id) { return id >= 0 ? this.F[id * 6 + 1] : id >= -this.nS ? this.S[(-1 - id) * 5] : this.U[(-1 - this.nS - id) * 4]; }
+  _z(id) { return id >= 0 ? this.F[id * 6 + 3] : id >= -this.nS ? this.S[(-1 - id) * 5 + 1] : this.U[(-1 - this.nS - id) * 4 + 1]; }
   _release(id) {
     const people = this.active.get(id);
     for (const p of people) this.game.peds.remove(p);
@@ -308,27 +316,26 @@ class Seating {
     return out;
   }
 
-  /** a void deck's shop row, by its Singapore Pools outlet i: the outlet's queue while it is open (09:00-22:00), a
-   * few people most of the day and a line down the deck on a draw day (Wednesday, Saturday, Sunday) in the afternoon
-   * before the 18:30 draw, mostly uncles checking their numbers; at the other shops, while they trade, someone looking
-   * in at the door now and then (an auntie with her trolley at the provision shop) */
-  _shops(i, t) {
-    const O = this.O, o = i * 7, x = O[o], z = O[o + 1], yaw = O[o + 2], seed = O[o + 3], pk = O[o + 4], n = O[o + 5], bw = O[o + 6];
-    const nx = Math.sin(yaw), nz = Math.cos(yaw), out = [];
-    if (t > 9 && t < 22) {
+  /** void-deck shop unit i: at its row's Singapore Pools outlet the queue while it is open (09:00-22:00), a few people
+   * most of the day and a line down the deck on a draw day (Wednesday, Saturday, Sunday) in the afternoon before the
+   * 18:30 draw, mostly uncles checking their numbers; at another shop, while it trades, now and then someone looking in
+   * at the door (an auntie with her trolley at the provision shop) */
+  _shop(i, t) {
+    const U = this.U, O = this.O, x = U[i * 4], z = U[i * 4 + 1], o = U[i * 4 + 2], k = U[i * 4 + 3];
+    const yaw = O[o + 2], seed = O[o + 3], bw = O[o + 6], nx = Math.sin(yaw), nz = Math.cos(yaw), out = [];
+    if (k === O[o + 4]) {
+      if (t < 9 || t > 22) return out;
       const draw = [0, 1, 4].includes(this.game.scenes?.spice?.weekday ?? 0) && t > 14.5 && t < 18.5;
       const q = Math.floor((draw ? 4 + 5 * Math.random() : 3.2 * Math.random()) * (0.6 + 0.4 * seed));
       // (from the door along the shopfront, the side the seed picks; each faces the one ahead)
       const side = seed < 0.5 ? 1 : -1, wx = nz * side, wz = -nx * side;
-      for (let k = 0; k < q; k++) {
-        const px = x + wx * k * 0.62 + (Math.random() - 0.5) * 0.12, pz = z + wz * k * 0.62 + (Math.random() - 0.5) * 0.12;
+      for (let j = 0; j < q; j++) {
+        const px = x + wx * j * 0.62 + (Math.random() - 0.5) * 0.12, pz = z + wz * j * 0.62 + (Math.random() - 0.5) * 0.12;
         const r = Math.random(), variant = r < 0.6 ? 'uncle' : r < 0.85 ? 'auntie' : 'male';
-        out.push({ x: px, y: 0.12, z: pz, yaw: (k ? yawTo(-wx, -wz) : yawTo(-nx, -nz)) + (Math.random() - 0.5) * 0.4, anim: Math.random() < 0.55 ? 'idle_phone' : 'idle', variant });
+        out.push({ x: px, y: 0.12, z: pz, yaw: (j ? yawTo(-wx, -wz) : yawTo(-nx, -nz)) + (Math.random() - 0.5) * 0.4, anim: Math.random() < 0.55 ? 'idle_phone' : 'idle', variant });
       }
-    }
-    if (t > 8 && t < 21.5) for (let k = 0; k < n; k++) {
-      if (k === pk || Math.random() > 0.35) continue;
-      const u = (k - pk) * bw + (Math.random() - 0.5) * bw * 0.5, px = x + nz * u - nx * 0.25, pz = z - nx * u - nz * 0.25;
+    } else if (t > 8 && t < 21.5 && Math.random() < 0.4 && !(k - O[o + 4] === (seed < 0.5 ? 1 : -1))) {   // (not where the queue stands)
+      const u = (Math.random() - 0.5) * bw * 0.5, px = x + nz * u - nx * 0.25, pz = z - nx * u - nz * 0.25;
       const r = Math.random(), variant = r < 0.45 ? 'auntie' : r < 0.7 ? 'uncle' : r < 0.85 ? 'female' : 'student';
       out.push({ x: px, y: 0.12, z: pz, yaw: yawTo(-nx, -nz) + (Math.random() - 0.5) * 0.9, anim: Math.random() < 0.3 ? 'idle_phone' : 'idle', variant, trolley: variant === 'auntie' && t < 12.5 && Math.random() < 0.6 });
     }
