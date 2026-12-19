@@ -77,6 +77,27 @@ let phoneGeo = null, phoneMat = null;
 const geoCache = new Map();
 const _v = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion();
 
+// three writes the bone matrices into one texture every frame, and ANGLE on Apple GPUs (Safari) writes a texture
+// that a frame still on the GPU reads only after waiting for that frame: when the GPU is the limit, the CPU could no
+// longer prepare a frame while the GPU drew the last. Three textures in turn: the one written was read three frames
+// ago.
+class BoneRingSkeleton extends THREE.Skeleton {
+  computeBoneTexture() {
+    super.computeBoneTexture();
+    const t = this.boneTexture, { width, height } = t.image;
+    const copy = () => new THREE.DataTexture(new Float32Array(t.image.data), width, height, t.format, t.type);
+    this._ring = [t, copy(), copy()];
+    this._slot = 0;
+    return this;
+  }
+  update() {
+    const ring = this._ring;
+    if (ring) { this._slot = (this._slot + 1) % ring.length; this.boneTexture = ring[this._slot]; this.boneMatrices = this.boneTexture.image.data; }
+    super.update();
+  }
+  dispose() { super.dispose(); for (const t of this._ring || []) t.dispose(); this._ring = null; }
+}
+
 /**
  * Procedural humanoid. Faces -z, feet at y = 0, height ≈ spec.body.height.
  * root: add to scene and move/rotate it (root.rotation.y = yaw, forward = (-sin yaw, 0, -cos yaw)).
@@ -109,7 +130,7 @@ export class Humanoid {
     this.restPos = this.bones.map(bn => bn.position.clone());
     this.mesh = new THREE.SkinnedMesh(geo, getHeroMaterial());
     this.mesh.add(this.bones[0]);
-    this.mesh.bind(new THREE.Skeleton(this.bones));
+    this.mesh.bind(new BoneRingSkeleton(this.bones));
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.35);
