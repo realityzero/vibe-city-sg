@@ -435,6 +435,18 @@ ${SHOP_UNIT_SETUP}
 
       if (fStyle > 8.5 && fStyle < 9.5) albedo *= 0.88 + 0.12 * aaPulse(vWall.x * 3.0 + 0.5, 0.5); // corrugated cladding
 
+      // plain rendered walls up close: storey-high panels jointed at the bays and floor lines, each a shade apart, the
+      // render's mottling, and rain-splashed dirt along the foot. Faded out by 40 m, so the wall's far look is unchanged
+      float nearW = 1.0 - smoothstep(16.0, 40.0, camDist);
+      if (nearW > 0.0 && !special && !horiz && fStyle > 0.5 && fStyle < 8.5 && !(fStyle > 2.5 && fStyle < 4.5)) {
+        vec2 pn = vec2(vWall.x / (colW > 0.0 ? wallLen / max(1.0, floor(wallLen / colW + 0.5)) : 3.0), fy0 / (fh > 0.5 ? fh : 3.2));
+        float joint = max(aaPulse(pn.x, 0.025 / 3.0), aaPulse(pn.y, 0.03 / 3.2));
+        float panelTone = hash12(floor(pn) + vec2(wallId * 7.0, fSeed * 31.0)) - 0.5;
+        float mottle = vnoise(vWall * vec2(1.1, 1.6) + fSeed * 9.0) - 0.5;
+        float splash = 1.0 - smoothstep(0.06, 0.3 + 0.3 * vnoise(vec2(vWall.x * 1.7 + wallId * 5.0, fSeed * 3.0)), vWall.y);
+        albedo *= 1.0 + nearW * (0.06 * panelTone + 0.12 * mottle - 0.28 * joint - 0.14 * splash);
+      }
+
       // ---- HDB end walls: a gable painted in blocks of the estate's colours (a pastel field, the corner pinstripes, the
       // floor slabs' joints) under a band of the block's accent along the top, carrying its number in fat signwriting:
       // OSM's addr:housenumber ("119B", vF2.z: signAtlas.js blockCode) where mapped — the number residents look for
@@ -617,6 +629,10 @@ ${SHOP_UNIT_SETUP}
           // homes: a flat's 2-3 bays light together, a room or two of it dark (not window-by-window confetti)
           else lit = h2 < 0.85 && hash12(vec2(floor(cid.x / (2.0 + step(0.5, fract(fSeed * 31.0)))) * 5.3 + cid.y * 1.7, fSeed * 29.0 + wallId)) < blkLit * 1.18;
         }
+        // where the bays go sub-pixel, each bay's own draw (its glass tint and gloss, its room, blinds, shutters, grille)
+        // is speckle: the draws fade to the bays' mean as the window grid fades to its coverage. hc, h2c: the bay's choices
+        float hc = h, h2c = h2;
+        h = mix(h, 0.5, far); h2 = mix(h2, 0.5, far);
 
         // ---- non-window wall details per style
         if (fStyle < 0.5) {
@@ -715,8 +731,10 @@ ${SHOP_UNIT_SETUP}
             }
             if (cell.y > nFloors - 1.0) albedo = mix(albedo, acc, 0.85);
             // outdoor aircon condensers on the ledge under most windows (0.85 x 0.6 m, fan grille, drip stain)
-            float acH = hash12(vec2(cid.x * 7.3 + wallId, cid.y * 3.1 + fSeed * 17.0));
-            if (acH < 0.6 && core < 0.5 && far < 0.9 && cell.y < nFloors - 1.0) {
+            // (gone by the time a bay is ~3 px: at a pixel or two a unit is one random light or dark speck per bay, and
+            // its share of the bay is a few percent)
+            float acH = hash12(vec2(cid.x * 7.3 + wallId, cid.y * 3.1 + fSeed * 17.0)), acW = 1.0 - smoothstep(0.0, 0.45, far);
+            if (acH < 0.6 && core < 0.5 && acW > 0.0 && cell.y < nFloors - 1.0) {
               vec2 am = vec2((cf.x - 0.3 - 0.25 * fract(acH * 7.0)) * cw, (cf.y - 0.1) * fh);
               if (am.x > 0.0 && am.x < 0.85 && am.y > 0.0 && am.y < 0.6) {
                 float rr = length(am - vec2(0.32, 0.3));
@@ -725,31 +743,35 @@ ${SHOP_UNIT_SETUP}
                 vec3 unitC = vec3(0.8, 0.8, 0.77) * (0.92 + 0.1 * acH);
                 unitC = mix(unitC, vec3(0.22) * grille, fan * 0.85);
                 unitC *= 1.0 - 0.35 * aaBand(am.x, 0.66, 0.7);       // side vents
-                albedo = mix(albedo, unitC, 1.0 - far);
-                fRough = mix(fRough, 0.5, 1.0 - far);
+                albedo = mix(albedo, unitC, acW);
+                fRough = mix(fRough, 0.5, acW);
               } else if (am.x > 0.05 && am.x < 0.8 && am.y < 0.0 && am.y > -0.9) {
-                albedo *= 1.0 - 0.18 * (1.0 + am.y / 0.9) * (1.0 - far);   // grime streak under the unit
+                albedo *= 1.0 - 0.18 * (1.0 + am.y / 0.9) * acW;   // grime streak under the unit
               }
             }
           }
         } else if (shop) {
           // pilasters at the party walls, moulded cornice at every floor, ventilation grilles over the windows
+          // (the pilasters stand proud of the wall from the first floor up to the eaves cornice: no floor's cornice, vent
+          // or shadow line is drawn across them, and a party wall's pilaster is the terrace's plaster, not either unit's tint)
           float ex = terr ? min(unitU, unitW - unitU) : min(vWall.x, wallLen - vWall.x);
-          float pil = (1.0 - aaStep(0.38, ex)) * step(0.5, cell.y);
-          float pil2 = mod(cid.x, 2.0) < 0.5 && !shopFront && !terr ? (1.0 - aaStep(0.09, cf.x)) * step(0.5, cell.y) : 0.0;
+          float pilY = step(0.5, cell.y) * step(cell.y, nFloors - 0.18);
+          float pil = (1.0 - aaStep(0.38, ex)) * pilY;
+          float pil2 = mod(cid.x, 2.0) < 0.5 && !shopFront && !terr ? (1.0 - aaStep(0.09, cf.x)) * pilY : 0.0;
+          float solid = 1.0 - max(pil, pil2);
           vec3 trim = mix(vec3(0.9, 0.88, 0.82), wallCol * 1.15, 0.25);
-          albedo = mix(albedo, trim, max(pil, pil2 * 0.75));
-          win *= 1.0 - max(pil, pil2);   // (the pilaster is solid: no shutter of the next bay through it)
-          albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * step(0.5, cell.y);          // pilaster side shadow
+          albedo = mix(albedo, vec3(0.9, 0.88, 0.82), max(pil, pil2 * 0.75));
+          win *= solid;   // (the pilaster is solid: no shutter of the next bay through it)
+          albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * pilY;          // pilaster side shadow
           // capitals: the pilaster steps out under each floor's cornice
           float capM = (1.0 - aaStep(0.52, ex)) * step(0.5, cell.y) * (1.0 - far);
           albedo = mix(albedo, trim * 1.05, aaBand(cf.y, 0.88, 0.95) * capM);
           albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.86, 0.88) * capM;
           if (!ground) {
-            float corn = 1.0 - aaStep(0.07, cf.y);
+            float corn = (1.0 - aaStep(0.07, cf.y)) * solid;
             albedo = mix(albedo, trim, corn * 0.85);
-            albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.07, 0.11) * (1.0 - far);
-            float vent = aaBand(cf.x, lo.x + 0.04, hi.x - 0.04) * aaBand(cf.y, hi.y + 0.03, hi.y + 0.1);
+            albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.07, 0.11) * (1.0 - far) * solid;
+            float vent = aaBand(cf.x, lo.x + 0.04, hi.x - 0.04) * aaBand(cf.y, hi.y + 0.03, hi.y + 0.1) * solid;
             if (terr && unitH > 0.3 && unitH <= 0.62) {
               // glazed fanlight over the shutters: dark glass in a painted frame, three glazing bars
               float bars = max(aaPulse((cf.x - lo.x) / (hi.x - lo.x) * 4.0, 0.12), 1.0 - aaBand(cf.y, hi.y + 0.045, hi.y + 0.085));
@@ -777,7 +799,7 @@ ${SHOP_UNIT_SETUP}
             } else if (ck < 2.5) albedo = mix(albedo, wallCol * 0.72, aaBand(ym, 0.08, 0.55));
             albedo *= 1.0 - 0.25 * (1.0 - far) * aaBand(ym, 0.6, 0.64);   // (the moulding's drip line)
           }
-          if (!ground) albedo *= 1.0 - 0.25 * aaBand(cf.y, hi.y, hi.y + 0.03);
+          if (!ground) albedo *= 1.0 - 0.25 * aaBand(cf.y, hi.y, hi.y + 0.03) * solid;
         } else if (fStyle > 5.5 && fStyle < 6.5) {
           if (ground) albedo *= 0.88 + 0.12 * (1.0 - aaPulse(vWall.y * 1.6, 0.12));
           albedo *= 1.0 - 0.2 * aaBand(cf.y, 0.0, 0.04);
@@ -831,7 +853,7 @@ ${SHOP_UNIT_SETUP}
             // colour temperature: offices are mostly cool 4000-5000K LED, the odd tenant warm 3000K; HDB homes half cool
             // fluorescent. Where windows (homes) or tenancies (offices) blur together, the building's mix: no colour confetti
             float warmF = hash12(vec2(cid.y + span * 3.1, fSeed * 13.0 + 5.0)), warmS = 0.1 + 0.2 * fract(fSeed * 3.3);
-            lampCol = resi ? (hdb && h > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
+            lampCol = resi ? (hdb && hc > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
                            : (warmF < warmS ? vec3(1.0, 0.78, 0.52) : mix(vec3(0.74, 0.85, 1.0), vec3(0.88, 0.94, 1.0), warmF));
             vec3 lampAvg = resi ? mix(vec3(1.0, 0.71, 0.44), vec3(0.8, 0.9, 1.0), hdb ? 0.5 : 0.0) : mix(vec3(0.81, 0.9, 1.0), vec3(1.0, 0.78, 0.52), warmS);
             // the share lit, level by level: the window up close; its tenancy where columns go sub-pixel (homes: the
@@ -863,7 +885,7 @@ ${SHOP_UNIT_SETUP}
             vec3 V = normalize(vWPos - cameraPosition);
             vec3 d = vec3(dot(V, T), V.y, -dot(V, N));
             d.z = max(d.z, 0.03);
-            float roomW = cw, roomH = fh, roomD = cw * (0.9 + h * 0.9);
+            float roomW = cw, roomH = fh, roomD = cw * (0.9 + hc * 0.9);
             vec3 p = vec3(cf.x * roomW, cf.y * roomH, 0.0);
             // a lobby is one deep open hall behind the mullions, not a row of cells; a frontage unit one shop behind its front
             if (lobby) { roomW = 14.0; roomD = 16.0; p.x = mod(vWall.x + fSeed * 7.0, roomW); }
@@ -890,7 +912,7 @@ ${SHOP_UNIT_SETUP}
                 float li = fUse > 1.5 && fUse < 2.5 ? (hall < 0.6 ? 3.0 : 7.0) : 2.0, ly = min(bw.y * 1.25, 1.0);
                 c = interiorSoft(interiorCell(li, vec2(1.0 - bw.x, ly), bgx, bgy * 1.25), li, ly, texPx) * 0.9;
               }
-              else if (h > 0.6 && abs(bw.x - 0.5) < 0.18 && abs(bw.y - 0.55) < 0.1) c = resi ? vec3(0.2, 0.3, 0.5) : vec3(0.1);
+              else if (hc > 0.6 && abs(bw.x - 0.5) < 0.18 && abs(bw.y - 0.55) < 0.1) c = resi ? vec3(0.2, 0.3, 0.5) : vec3(0.1);
             } else if (t == ty) {
               // floors: timber in homes, grey cement tiles in shops (dark timber read as a black hole seen from above)
               if (d.y < 0.0) { c = shopG ? vec3(0.5, 0.48, 0.44) : resi ? vec3(0.32, 0.2, 0.12) : vec3(0.25, 0.25, 0.27); lm = shopG ? 1.0 : 0.8; }
@@ -909,29 +931,30 @@ ${SHOP_UNIT_SETUP}
             interior = c * (lampCol * lampI * lm * 0.45 + dayI);
           } else {
             // ceiling lighting: rooms read brighter towards the top of the glazing
-            float grad = resi ? 1.0 : mix(0.45, 1.3, smoothstep(lo.y, hi.y, cf.y));
+            float grad = resi ? 1.0 : mix(mix(0.45, 1.3, smoothstep(lo.y, hi.y, cf.y)), 0.875, farA.y);
             interior = roomBase * 0.7 * (lampCol * lampI * 0.55 * grad + dayI);
           }
           // blinds / curtains
           float wy = (cf.y - lo.y) / max(hi.y - lo.y, 0.01);
           float blind = 1.0 - hv * (resi ? 0.9 : 0.35);  // offices: roller blinds only part-way down
-          if (wy > blind && !shopG && !lobby) {
+          float blindM = mix(step(blind, wy), resi ? 0.45 : 0.175, farA.y);   // (floors sub-pixel: the mean drop)
+          if (blindM > 0.0 && !shopG && !lobby) {
             vec3 bc = resi ? mix(vec3(0.7, 0.55, 0.4), vec3(0.85, 0.82, 0.75), h2) : vec3(0.42, 0.42, 0.4);
             bc *= 0.85 + 0.15 * aaPulse(fy0 * 12.0 + 0.5, 0.5);
-            interior = bc * (lampCol * lampI * 0.35 + dayI * 1.5);
+            interior = mix(interior, bc * (lampCol * lampI * 0.35 + dayI * 1.5), blindM);
           }
           // TV flicker
-          if (resi && lit && h > 0.93 && !shopG) interior += vec3(0.15, 0.25, 0.6) * (0.6 + 0.4 * sin(uTime * 13.0 + h * 40.0)) * 0.8;
+          if (resi && lit && hc > 0.93 && !shopG) interior += vec3(0.15, 0.25, 0.6) * (0.6 + 0.4 * sin(uTime * 13.0 + hc * 40.0)) * 0.8 * (1.0 - far);
           float wx = (cf.x - lo.x) / max(hi.x - lo.x, 0.01);
-          if (shop && !ground && h < 0.75) {
+          if (shop && !ground && (hc < 0.75 || far > 0.0)) {
             // louvred timber shutters: closed, or folded back to the jambs
             vec3 sc = shutterCol(fract(fSeed * 7.0 + (terr ? unitH * 3.7 : fAccent * 0.13)));
             sc *= 0.62 + 0.38 * (1.0 - aaPulse(fy0 * 9.0, 0.42));
             sc *= 1.0 - 0.3 * aaBand(wx, 0.48, 0.52);
-            float shut = h < 0.45 ? 1.0 : (1.0 - aaBand(wx, 0.22, 0.78));
+            float shut = mix(hc < 0.45 ? 1.0 : hc < 0.75 ? 1.0 - aaBand(wx, 0.22, 0.78) : 0.0, 0.58, far);   // (far: the mean)
             albedo = mix(albedo, sc, win * shut); fRough = mix(fRough, 0.6, win * shut);
             fEmis += sc * lampCol * (lit ? 0.1 : 0.0) * win * shut;
-            if (shut < 0.5) {
+            if (shut < 1.0) {
               albedo = mix(albedo, gAlb, win * (1.0 - shut));
               fEmis += interior * win * (1.0 - shut);
             }
@@ -973,7 +996,7 @@ ${SHOP_UNIT_SETUP}
             // HDB: grey aluminium frames with a mullion, some with security grilles
             if (hdb && !ground) {
               float frame = (1.0 - aaBand(wx, 0.04, 0.96)) + aaBand(wx, 0.48, 0.52) + (1.0 - aaBand(wy, 0.05, 0.95));
-              float grille = step(0.7, h2) * aaPulse(vWall.x * 6.0 + 0.5, 0.5) * 0.8;
+              float grille = mix(step(0.7, h2c) * aaPulse(vWall.x * 6.0 + 0.5, 0.5), 0.15, far) * 0.8;
               albedo = mix(albedo, vec3(0.6, 0.62, 0.63), clamp(frame, 0.0, 1.0) * win * (1.0 - far));
               reveal = max(reveal, grille);
             }
