@@ -4,7 +4,7 @@
 // hits goes down, the people around run from the smell and the rest film it (#durianattack); a car it hits rocks on
 // its springs and honks. Assault with a durian is a crime if the police see it, and Fine City has a rule for carrying
 // one into an MRT station, onto a bus or into a taxi (the "no durians" signs). A thrown durian lies where it lands
-// for a while (another pickup). One instanced draw in the crowd props' program and a green stink cloud from the smoke
+// for a while (another pickup; one that missed is litter, 'litter' event). One instanced draw in the crowd props' program and a green stink cloud from the smoke
 // pool: nothing new to compile, nothing allocated per frame.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -179,7 +179,7 @@ export class Durians {
     if (r.dir.y > -0.5 && t.v.lengthSq() > 4) { t.v.set(-t.v.x * 0.25, Math.max(1, t.v.y * 0.2), -t.v.z * 0.25); return; } // (off a wall: drops)
     t.on = 2; t.t = LIE_T; t.p.y += 0.02;
     g.audio?.sfx?.('durian_thud', { position: t.p, volume: 0.8 });
-    if (!t.hit) this.splat(t.p, 0.5);
+    if (!t.hit) { this.splat(t.p, 0.5); g.events.emit('litter', { pos: t.p }); } // (one that missed is litter: Kena Stomp)
   }
 
   /** where the segment flown this frame (from a to t.p) passes closest to (x, z): into _c (a slow frame on a phone moves

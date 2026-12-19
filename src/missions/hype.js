@@ -48,13 +48,14 @@ export class Hype {
   }
 
   /** a clip of the player is out: its views (times `reach`, the algorithm's mood: a job can push it) go on the REC
-   *  counter and out as 'views' { views, kind, tag, pos, count, by, handle } (by: a set piece's creator who filmed it,
-   *  { pos, yaw, hs } like a crowd person; handle: their account) */
-  clip(raw, { kind = 'crash', tag = (CLIP[kind] || CLIP.crash)[1], pos = this.game.player.position, count = 1, by = null, handle = null } = {}) {
+   *  counter and out as 'views' { views, kind, tag, pos, count, by, handle, comments, feed } (by: a set piece's creator
+   *  who filmed it, { pos, yaw, hs } like a crowd person; handle: their account; comments: the clip card's pool if not
+   *  its kind's; feed: where it is posted, if not just anyone's feed: 'stomp') */
+  clip(raw, { kind = 'crash', tag = (CLIP[kind] || CLIP.crash)[1], pos = this.game.player.position, count = 1, by = null, handle = null, comments = null, feed = null } = {}) {
     const views = Math.round(raw * this.reach);
     this.game.ui.views(views, tag);
     if (kind !== 'hit') this.bump(Math.min(0.012, views / 4e6));
-    this.game.events.emit('views', { views, kind, tag, pos, count, by, handle });
+    this.game.events.emit('views', { views, kind, tag, pos, count, by, handle, comments, feed });
     return views;
   }
 

@@ -258,6 +258,21 @@ class Seating {
     return true;
   }
 
+  /** the queue at a trading stall if (x, z) is at its head, between the counter and whoever is first in line (or in
+   *  their place): its people, first in line first, or null (Kena Stomp: cutting it) */
+  queueAt(x, z) {
+    const S = this.S, gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+    for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) for (const id of this.grid.get(i * 100003 + j) || []) {
+      const people = id < 0 && id >= -this.nS && this.active.get(id); if (!people) continue;
+      const o = (-1 - id) * 5, c = Math.cos(S[o + 2]), s = Math.sin(S[o + 2]), lx = (x - S[o]) * c - (z - S[o + 1]) * s, lz = (x - S[o]) * s + (z - S[o + 1]) * c;
+      if (Math.abs(lx - 0.4) > 0.7 || lz < -0.2 || lz > 1.1) continue;
+      // (_stall's layout: its hawkers behind the counter, the queue from 0.75 m in front of it)
+      const along = p => (p.pos.x - S[o]) * s + (p.pos.z - S[o + 1]) * c, queue = people.filter(p => along(p) > 0.5).sort((a, b) => along(a) - along(b));
+      if (queue.length >= 2) return queue;
+    }
+    return null;
+  }
+
   _seen(people, V, peds) { const p = people[0]; return !!p && Math.hypot(p.pos.x - V.x, p.pos.z - V.z) < peds.popDist && peds.inView(p.pos.x, p.pos.y, p.pos.z, 1.6); }
 
   /** who sits at piece i at hour t: [{x, y, z, yaw, anim, variant}] */

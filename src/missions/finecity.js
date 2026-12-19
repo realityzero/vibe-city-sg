@@ -51,8 +51,8 @@ export class FineCity {
 
   /** a fine: cash (into debt if need be), the stats, demerit points on the licence (not in a job: there they are its
    *  own business), the ticket (flash: a camera took the picture, lit from `at`; warning: a letter, nothing to pay; by:
-   *  who issues it, if not the Traffic Police) */
-  charge(what, amount, detail, { flash = false, at = null, points = 0, warning = false, by } = {}) {
+   *  who issues it, if not the Traffic Police; stamp: across it, if not FINE CITY) */
+  charge(what, amount, detail, { flash = false, at = null, points = 0, warning = false, by, stamp } = {}) {
     const g = this.game;
     if (!warning) {
       g.money -= amount;
@@ -61,7 +61,7 @@ export class FineCity {
       if (points && !this.enforce) this.demerit(points);
       g.ui.floater(`−S$${amount.toLocaleString('en-US')}`);
     }
-    g.ui.ticket({ what, amount, detail, flash, warning, by });
+    g.ui.ticket({ what, amount, detail, flash, warning, by, stamp });
     g.audio?.sfx?.(flash ? 'camera_flash' : 'stamp', { volume: 0.9 });
     if (flash) setTimeout(() => g.audio?.sfx?.('stamp', { volume: 0.8 }), 380);
     if (flash && at) this.strobe(at);

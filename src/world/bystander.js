@@ -90,10 +90,10 @@ export class BystanderClips {
     const who = e.by || this.filmer(), eye = who && (e.by ? this.creatorEye(who) : this.eyeOf(who));
     if (!eye) return;
     this.coolT = now + COOL;
-    const kind = COMMENTS[e.kind] ? e.kind : 'crash', pool = [...COMMENTS[kind]], any = [...COMMENTS.any], comments = [];
+    const pool = [...(e.comments || COMMENTS[e.kind] || COMMENTS.crash)], any = [...COMMENTS.any], comments = [];
     for (let i = 0; i < 3; i++) { const from = i === 1 || !pool.length ? any : pool; comments.push(from.splice(Math.floor(Math.random() * from.length), 1)[0]); }
     const p = e.pos || g.player.position;
-    this.job = { eye, who, creator: !!e.by, retake: false, handle: e.handle || pick(HANDLES), tag: e.tag, where: districtAt(p.x, p.z) || 'Singapore', views: e.views, comments,
+    this.job = { eye, who, creator: !!e.by, retake: false, handle: e.handle || pick(HANDLES), tag: e.tag, feed: e.feed, where: districtAt(p.x, p.z) || 'Singapore', views: e.views, comments,
       likes: Math.round(e.views * (0.04 + Math.random() * 0.05)), roll: (Math.random() - 0.5) * 0.14 };
   }
 
