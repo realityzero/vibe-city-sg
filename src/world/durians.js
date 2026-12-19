@@ -77,7 +77,7 @@ export class Durians {
     mesh.name = 'durians'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     game.scene.add(mesh);
-    addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && !e.__cheatTyping && !e.__uiHandled) this.wantThrow = true; });
+    addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && !e.__cheatTyping && !e.__uiHandled && !game.paused) this.wantThrow = true; });
     game.events.on('enterVehicle', v => this.boarded(v));
   }
 
@@ -143,7 +143,7 @@ export class Durians {
     // whoever is most in front within AIM_R: the arc lands on their chest
     let fx = -Math.sin(P.facing), fz = -Math.cos(P.facing), best = null, bs = -1;
     for (const p of g.peds.peds) {
-      if (p.state === 'knocked') continue;
+      if (p.state === 'knocked' || p.script) continue; // (not at a mission's cast)
       const dx = p.pos.x - P.position.x, dz = p.pos.z - P.position.z, d = Math.hypot(dx, dz);
       if (d < 1 || d > AIM_R) continue;
       const c = (dx * fx + dz * fz) / d, s = c - d / AIM_R * 0.3;

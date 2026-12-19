@@ -1,7 +1,8 @@
 // The durian, end to end in free roam (world/durians.js): take one off the nearest fruit display, throw it at someone
 // (G; on a phone the THROW button, shown only while carrying), they go down, the street films it (#durianattack),
-// "Assault with a durian" puts a star on (a police witness is stubbed in: the test can't wait for a patrol), then the
-// MRT gantry confiscates the next one with a Fine City ticket. Also checks no program compiled for any of it.
+// "Assault with a durian" puts a star on (a police witness is stubbed in: the test can't wait for a patrol), one
+// dropped on a car rocks it, then the MRT gantry confiscates the next one with a Fine City ticket. Also checks no
+// program compiled for any of it (DURIANRAIN's fruit included).
 //   node tests/scratch/durian.mjs [--url http://127.0.0.1:4334/] [--set phone|desktop] [--out /tmp/vc-durian]
 import { launch } from '../mobile/lib.mjs';
 import fs from 'fs';
@@ -42,8 +43,11 @@ const near = await page.evaluate(async () => {
 });
 check(!!near, `a durian on a display near the player ${JSON.stringify(near)}`);
 if (near) {
-  await page.evaluate(() => { const g = __game, s = g.durians.show.find(s => s.i >= 0), V = g.player.position.constructor; g.player.teleport(new V(s.p.x + 2.2, s.p.y - 0.6, s.p.z + 2.2), Math.atan2(2.2, 2.2)); g.cameraRig.yaw = g.player.facing; });
-  await page.waitForTimeout(1500); await shot('1-display');
+  // (in front of the display and a step aside, looking at it: its wares line up along the shopfront, the piece's x)
+  for (const side of [1, -1]) {
+    await page.evaluate(side => { const g = __game, s = g.durians.show.find(s => s.i >= 0), V = g.player.position.constructor, dx = Math.sin(s.yaw) * 2.6 * side, dz = Math.cos(s.yaw) * 2.6 * side, ox = Math.cos(s.yaw) * 1.1, oz = -Math.sin(s.yaw) * 1.1; g.player.teleport(new V(s.p.x + dx + ox, s.p.y - 0.7, s.p.z + dz + oz), Math.atan2(dx, dz)); g.cameraRig.yaw = g.player.facing; }, side);
+    await page.waitForTimeout(1500); await shot(`1-display${side > 0 ? 'a' : 'b'}`);
+  }
   await page.evaluate(() => { const g = __game, s = g.durians.show.find(s => s.i >= 0), V = g.player.position.constructor; g.player.teleport(new V(s.p.x + 0.8, s.p.y - 0.75, s.p.z + 0.4), 0); });
   await page.waitForFunction(() => __game.durians.carried > 0, null, { timeout: 8000, polling: 100 }).catch(() => {});
 }
@@ -83,6 +87,21 @@ log('after the hit', JSON.stringify(s1));
 check(s1.hits.includes('ped'), 'a pedestrian hit');
 check(s1.stars >= 1, `a wanted star (${s1.stars})`);
 check(s1.views.some(v => v.kind === 'durian' && v.tag === '#durianattack'), 'filmed: #durianattack');
+
+// ---- a car: one dropped onto the nearest one rocks it on its springs (and it honks)
+const car = await page.evaluate(() => {
+  const g = __game, P = g.player.position, c = g.traffic.cars.filter(c => c.state !== 'wreck').sort((a, b) => a.pos.distanceTo(P) - b.pos.distanceTo(P))[0];
+  if (!c) return null;
+  const t = g.durians.thrown.find(t => !t.on); t.p.set(c.pos.x, c.pos.y + c.spec.height + 1, c.pos.z); t.v.set(0, -4, 0); t.on = 1; t.t = 3; t.hit = false;
+  window.__car = c; return { type: c.type, state: c.state };
+});
+await page.waitForTimeout(200);
+const rocked = await page.evaluate(() => __ev.hits.includes('car') && Math.abs(__car.rollV) + Math.abs(__car.pitchV) > 0.3);
+check(!!car && rocked, `a car hit and rocked ${JSON.stringify(car)}`);
+
+// ---- DURIANRAIN draws its fruit with the same mesh and program
+await page.evaluate(() => { for (let i = 0; i < 3; i++) __game.cheats.dropDurian(); });
+await page.waitForTimeout(600);
 
 // ---- the MRT gantry: the sign means it
 await page.evaluate(() => { const g = __game; g.wanted.clear(); delete g.wanted.witness; g.durians.carried = 1; window.__f0 = g.progress.stats.fines; });

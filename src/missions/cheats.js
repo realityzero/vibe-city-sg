@@ -124,15 +124,12 @@ export class Cheats {
     });
   }
 
-  // ---- durians: instanced spiky fruit with Rapier bodies
+  // ---- durians: instanced spiky fruit with Rapier bodies (the throwable durian's mesh and program, twice the size:
+  // world/durians.js)
   ensureDurianMesh() {
     if (this.durianMesh) return;
-    const g = new THREE.IcosahedronGeometry(0.28, 1);
-    const pos = g.attributes.position; // spikes: push every vertex out a bit irregularly
-    for (let i = 0; i < pos.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(pos, i); v.multiplyScalar(1 + 0.25 * Math.abs(Math.sin(i * 12.9898))); v.y *= 1.25; pos.setXYZ(i, v.x, v.y, v.z); }
-    g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ color: 0x8d8a2e, roughness: 0.8, flatShading: true });
-    this.durianMesh = new THREE.InstancedMesh(g, m, 200); this.durianMesh.count = 0; this.durianMesh.castShadow = true; this.durianMesh.frustumCulled = false;
+    const D = this.game.durians.mesh;
+    this.durianMesh = new THREE.InstancedMesh(D.geometry, D.material, 200); this.durianMesh.customDepthMaterial = D.customDepthMaterial; this.durianMesh.count = 0; this.durianMesh.castShadow = true; this.durianMesh.frustumCulled = false;
     this.game.scene.add(this.durianMesh);
   }
   dropDurian() {
@@ -147,7 +144,7 @@ export class Cheats {
   update(dt) {
     if (this.durianRain > 0) { this.durianRain -= dt; if (Math.random() < dt * 14) this.dropDurian(); }
     if (!this.durians.length || !this.durianMesh) return;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(2, 2, 2), v = new THREE.Vector3();
     const g = this.game;
     this.durians.forEach((d, i) => {
       const t = d.body.translation(), r = d.body.rotation();
