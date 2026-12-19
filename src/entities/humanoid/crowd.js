@@ -269,7 +269,8 @@ CPose crowdPose(int anim, float t, float ph0, float spd, float seed, int mask) {
   } else if (anim == 2 || anim == 3) {
     float ph = (t * spd / 0.72 + ph0) * 2. * CPI;
     crGait(P, ph, 0.66, 0.16, 1.75, 0.22, 0.62, 1.35, 0.18, 0.045, 0.16);
-    if (anim == 3) { crArm(P, -1., 0.9 + 0.5 * sin(ph * 1.3), 0.7, 0.7 + 0.3 * sin(ph), 0.); crArm(P, 1., 1.0 + 0.5 * sin(ph * 1.3 + 2.), 0.75, 0.6, 0.); P.head.y += 0.9 * max(0., sin(t * 1.7 + seed)); }
+    // fleeing: arms pumping hard, elbows tight, hands up by the chest (held out wide, still, they read as a T-pose)
+    if (anim == 3) { float a = sin(ph); crArm(P, -1., 0.35 - 0.85 * a, 0.22, 1.75 + 0.25 * max(0., -a), 0.); crArm(P, 1., 0.35 + 0.85 * a, 0.22, 1.75 + 0.25 * max(0., a), 0.); P.head.y += 0.9 * max(0., sin(t * 1.7 + seed)); }
   } else if (anim == 4) {
     float k = t - ph0; // seconds since knocked
     float f = smoothstep(0., 0.4, k);
@@ -307,6 +308,7 @@ CPose crowdPose(int anim, float t, float ph0, float spd, float seed, int mask) {
     crIdle(P, t, seed);
     crArm(P, 1., 0.45 + 0.18 * sin(t * 2.1 + seed), 0.18, 1.25 + 0.3 * sin(t * 3.3), 0.);
     crArm(P, -1., 0.25 + 0.15 * crNoise(t * 0.9, seed + 4.), 0.15, 0.9 + 0.35 * max(0., crNoise(t * 0.7, seed + 6.)), 0.);
+    P.uaR.y = 0.4; P.uaL.y = -0.4; // (the forearms in across the body, as the hero rig's talk: pointed ahead, one reads as stuck out)
     P.head += vec3(0.05 * sin(t * 2.7), 0.1 * sin(t * 0.9), 0.);
   } else if (anim == 13) { // filming / taking a photo: phone held up in front of the face in both hands
     crIdle(P, t, seed);
