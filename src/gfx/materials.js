@@ -795,10 +795,11 @@ ${SHOP_UNIT_SETUP}
           if (fStyle < 0.5) {
             // real glazing, not chrome: clear low-E (dark, the floors behind visible), tinted reflective (the CBD's
             // blue-green, bronze and grey) and silver-coated towers; specular comes from Fresnel + the coating, not from
-            // treating glass as metal
-            float gk = fract(fSeed * 13.7);
-            if (gk < 0.22) { gAlb = vec3(0.018, 0.024, 0.028) * (0.9 + 0.2 * h); gMetal = 0.05; gRough = 0.035 + 0.04 * h; transmit = 1.0; }
-            else if (gk < 0.7) { gAlb = mix(vec3(0.03), wallCol, 0.68) * (0.94 + 0.12 * h); gMetal = 0.3; gRough = 0.03 + 0.04 * h; transmit = 0.7; }
+            // treating glass as metal. gSpec: how much of the sky each mirrors (at full reflectance the dark glass was
+            // mostly mirrored sky, and the city's curtain walls read glossy blue by day, not their grey and green-grey)
+            float gk = fract(fSeed * 13.7), gSpec = 0.8;
+            if (gk < 0.22) { gAlb = vec3(0.018, 0.024, 0.028) * (0.9 + 0.2 * h); gMetal = 0.05; gRough = 0.035 + 0.04 * h; transmit = 1.0; gSpec = 0.75; }
+            else if (gk < 0.7) { gAlb = mix(vec3(0.03), wallCol, 0.68) * (0.94 + 0.12 * h); gMetal = 0.12; gRough = 0.03 + 0.04 * h; transmit = 0.7; gSpec = 0.6; }
             else { gAlb = mix(vec3(0.04), wallCol * 1.1, 0.8) * (0.95 + 0.1 * h); gMetal = 0.58; gRough = 0.025 + 0.03 * h; transmit = 0.35; }
             // panels are never perfectly coplanar: a slight tilt per panel breaks reflections up (more = crumpled foil)
             vec3 Tw = vec3(-N.z, 0.0, N.x);
@@ -806,7 +807,7 @@ ${SHOP_UNIT_SETUP}
             fNTilt = (viewMatrix * vec4(Tw * tl.x + vec3(0.0, tl.y, 0.0), 0.0)).xyz * (1.0 - far);
             // far off, the panels' tilts and the mullions' shadow lines are sub-pixel and a curtain wall is one smooth sheet
             // of glass: it mirrors the sky a little more, so it still reads as glass, not as a grey slab
-            fSpecOcc = mix(1.0, 1.0 + 0.6 * far, win);
+            fSpecOcc = mix(1.0, gSpec * (1.0 + 0.6 * far), win);
           } else if (fStyle > 9.5) {
             gAlb = vec3(0.05, 0.07, 0.08); gMetal = 0.3; gRough = 0.08; transmit = 0.8;
           } else {

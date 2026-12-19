@@ -137,8 +137,9 @@ export class City {
 
   /** facades: walls a landmark draws with the facade shader ({ geometry, records }, see _facadeRecords); placed: street
    *  furniture a landmark sets out itself ([kind, x, z, yaw, h], world/worker/streetscape.js); crowned: towers a landmark
-   *  tops with its own crown (no procedural one) */
-  build({ exclusions = [], clearings = [], paint = [], crowned = [], facades = [], placed = [], onProgress }) {
+   *  tops with its own crown (no procedural one); woods: [x, z, r] discs of a landmark's planted ground */
+  build({ exclusions = [], clearings = [], paint = [], crowned = [], facades = [], placed = [], woods = [], onProgress }) {
+    this._plantWoods(woods);
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL('./worker/cityBuilder.worker.js', import.meta.url), { type: 'module' });
       worker.onmessage = e => {
@@ -265,6 +266,21 @@ export class City {
       this.group.add(bm);
     }
     this._createGround();
+  }
+
+  /** a landmark's planting beds stand on woods, not mown lawn: the lawn texels in each [x, z, r] disc take the woods
+   *  code (G 180: the ground shader's darker understorey, the map's darker green); same class, so the edge distances
+   *  stand */
+  _plantWoods(discs) {
+    const M = this.meta, W = this.maskW, H = this.maskH, m = this.mask;
+    for (const [x, z, r] of discs) {
+      const i0 = Math.max(0, Math.floor((x - r - M.xmin) / M.res)), i1 = Math.min(W - 1, Math.ceil((x + r - M.xmin) / M.res));
+      const j0 = Math.max(0, Math.floor((z - r - M.zmin) / M.res)), j1 = Math.min(H - 1, Math.ceil((z + r - M.zmin) / M.res));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = (j * W + i) * 3 + 1;
+        if (m[k] > 200 && m[k - 1] >= 160 && Math.hypot(M.xmin + (i + 0.5) * M.res - x, M.zmin + (j + 0.5) * M.res - z) < r) m[k] = 180;
+      }
+    }
   }
 
   _createGround() {

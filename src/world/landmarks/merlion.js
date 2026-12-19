@@ -2,13 +2,13 @@
 // flame-tipped flaps to the shoulders; a scaled fish body sitting upright on a base of waves in blue mosaic, its tail
 // coiled up its flank into a fan; it spouts a jet into Marina Bay. Plus the 2 m Merlion cub behind it, the same model
 // at a lower tessellation. The sculpture is indexed geometry, one draw per material for both.
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THREE, U, Bucket, canvasTexture, rng, lerp, smooth, clamp, circlePoly, frameFromAngle, exclusionsForBuildings } from './common.js';
 import { WATER_LEVEL } from '../../core/constants.js';
 
 const V3 = THREE.Vector3;
 
-// the head, mane, fins and waves: cement-fondu skin, faintly mottled
+// the head, mane and fins: cement-fondu skin, faintly mottled
 function stoneTexture() {
   return canvasTexture(128, 128, (ctx, w, h) => {
     const R = rng(13);
@@ -48,29 +48,48 @@ const SCALES_GLSL = /* glsl */`
   diffuseColor.rgb *= 1.0 - 0.42 * groove;
 }`;
 
+// The base's mosaic, drawn by the stone's shader where a vertex's `tile` is 1 + how white its tiles are (0: plain stone):
+// TILE-sized tiles (uv in metres) in navy, cobalt and a few sky blues, white ones thickening into the wave crests,
+// set in grey grout; once a tile is down to a few pixels it gives way to the mosaic's average colour.
+const TILE = 0.12;
+const MOSAIC_GLSL = /* glsl */`
+if (vTile > 0.5) {
+  vec2 tp = vTileUv / ${TILE}, id = floor(tp), f = fract(tp);
+  float w = clamp(vTile - 1.0, 0.0, 1.0), pick = rand(id + 17.3);
+  vec3 navy = vec3(0.008, 0.018, 0.085), cobalt = vec3(0.02, 0.06, 0.24), sky = vec3(0.1, 0.22, 0.45), white = vec3(0.72, 0.74, 0.75), grout = vec3(0.18, 0.19, 0.2);
+  vec3 tileCol = (rand(id) < w ? white : pick < 0.45 ? navy : pick < 0.87 ? cobalt : sky) * (0.82 + 0.3 * rand(id + 5.1));
+  float px = max(fwidth(tp.x), fwidth(tp.y)), detail = 1.0 - smoothstep(0.2, 0.5, px);
+  vec2 e = min(f, 1.0 - f);
+  float joint = 1.0 - smoothstep(0.05 - px, 0.05 + px, min(e.x, e.y));
+  vec3 mean = mix(mix(navy * 0.45 + cobalt * 0.42 + sky * 0.13, white, w), grout, 0.19);
+  diffuseColor.rgb = mix(mean, mix(tileCol, grout, joint), detail);
+}`;
+
 /**
  * The statues' stone, floodlit at night by lamps set in the deck in front of them (lamps: Vector4s, world position and
  * strength; cols: their colours, cycled by update()): each surface lit by how squarely it faces them, falling off with
  * distance — chest, face and jaw bright, the crown of the mane and the back in shadow — rather than glowing evenly.
  */
-function floodlit(map, lamps, cols, { base = 0xffffff, rough = 0.62, scales = false } = {}) {
+function floodlit(map, lamps, cols, { base = 0xffffff, rough = 0.62, scales = false, mosaic = false } = {}) {
   const mat = new THREE.MeshStandardMaterial({ color: base, map, roughness: rough, emissive: 0xffffff, emissiveMap: map });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uNight = U.night; sh.uniforms.uLamps = { value: lamps }; sh.uniforms.uLampCol = { value: cols };
+    const mos = mosaic ? 'varying float vTile; varying vec2 vTileUv;' : '';
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFlP, vFlN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlP = (modelMatrix * vec4(transformed, 1.0)).xyz; vFlN = mat3(modelMatrix) * objectNormal;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vFlP, vFlN;${mosaic ? 'attribute float tile; ' + mos : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFlP = (modelMatrix * vec4(transformed, 1.0)).xyz; vFlN = mat3(modelMatrix) * objectNormal;${mosaic ? 'vTile = tile; vTileUv = uv;' : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uNight; uniform vec4 uLamps[${lamps.length}]; uniform vec3 uLampCol[${lamps.length}]; varying vec3 vFlP, vFlN;`)
+      .replace('#include <common>', `#include <common>\nuniform float uNight; uniform vec4 uLamps[${lamps.length}]; uniform vec3 uLampCol[${lamps.length}]; varying vec3 vFlP, vFlN;${mos}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>${mosaic ? MOSAIC_GLSL : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 flN = normalize(vFlN);${scales ? SCALES_GLSL : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   vec3 k = vec3(0.02);
-  for (int i = 0; i < ${lamps.length}; i++) { vec3 d = uLamps[i].xyz - vFlP; float r = length(d); k += uLampCol[i] * (uLamps[i].w * max(dot(flN, d / r), 0.0) / (1.0 + r * r * 0.018)); }
+  for (int i = 0; i < ${lamps.length}; i++) { vec3 d = uLamps[i].xyz - vFlP; float r = length(d); k += uLampCol[i] * (uLamps[i].w * max(dot(flN, d / r), 0.0) / (1.0 + r * r * 0.018)); }${mosaic ? '\n  if (vTile > 0.5) totalEmissiveRadiance = diffuseColor.rgb;' : ''}
   totalEmissiveRadiance *= uNight * k;
 }`);
   };
-  mat.customProgramCacheKey = () => 'lmflood2' + lamps.length + (scales ? 's' : '');
+  mat.customProgramCacheKey = () => 'lmflood2' + lamps.length + (scales ? 's' : '') + (mosaic ? 'm' : '');
   return mat;
 }
 
@@ -239,11 +258,11 @@ const FACE = new V3(0.9, 7.45, 0), FACE_S = 1.16;
 const MOUTH = new V3(1.86, 6.92, 0).sub(FACE).add(new V3(0.08, 0, 0)).multiplyScalar(FACE_S).add(FACE);
 
 /**
- * One statue in its local frame, pieces per material: { stone: [], body: [], dark: [], waves: [] } (indexed
- * geometries; the waves vertex-coloured). lod 1: the hero's tessellation; lower for the cub (2 m tall).
+ * One statue in its local frame, pieces per material: { stone: [], body: [], dark: [] } (indexed geometries; the
+ * stone's carry `tile`, the base of waves its mosaic). lod 1: the hero's tessellation; lower for the cub (2 m tall).
  */
 function merlionPieces(lod) {
-  const P = { stone: [], body: [], dark: [], waves: [waveBase(lod)] };
+  const P = { stone: [waveBase(lod)], body: [], dark: [] };
   const q = n => Math.max(3, Math.round(n * lod));
   const sph = q(22), small = q(12);
   const mirror = f => { for (const s of [-1, 1]) f(s); };
@@ -251,15 +270,7 @@ function merlionPieces(lod) {
   // ---- the fish: body, tail and fin, the pectoral fin before the chest (two lobes pressed together)
   P.body.push(bodyGeometry(q(44), q(48)), tailGeometry(q(40), q(10)));
   P.stone.push(tailFin(q(36), q(8)));
-  {
-    const fin = new THREE.Shape(), pts = [[1.3, 4.42], [1.48, 4.8], [1.56, 5.25], [1.6, 5.62], [1.5, 5.72], [1.38, 5.5], [1.22, 5.3], [0.95, 5.2]];
-    fin.moveTo(0.95, 4.35); fin.splineThru(pts.map(([x, y]) => new THREE.Vector2(x, y))); fin.lineTo(0.95, 4.35);
-    for (const z of [-0.2, 0.05]) {
-      const g = mergeVertices(new THREE.ExtrudeGeometry(fin, { depth: 0.15, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 3, curveSegments: q(6) }).deleteAttribute('uv').translate(0, 0, z));
-      g.computeVertexNormals();
-      P.stone.push(addUV(g));
-    }
-  }
+  mirror(s => P.stone.push(pectoralLobe(s, q(36), q(6))));
 
   // ---- the head: skull, brow, eyes, the long muzzle and its whisker pads, the mouth wide open on its fangs, ears
   // (modelled a little small and scaled up round FACE below)
@@ -290,32 +301,54 @@ function merlionPieces(lod) {
   for (const g of [...P.stone.slice(s0), ...P.dark.slice(d0)]) g.applyMatrix4(face);
   // ---- the mane's hood, its two tiers
   for (const t of HOOD) P.stone.push(hoodTier(t, q(56), q(16)));
+  for (const g of P.stone) if (!g.attributes.tile) g.setAttribute('tile', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1));
   return P;
 }
 
-// the base's tiles: navy and cobalt in bands round the waves, a pale blue line between
-const TILES = [0x101a3a, 0x1d3672, 0x101a3a, 0x4f6f9e].map(c => new THREE.Color(c));
-/** the base: a low mound of waves in blue mosaic, longer fore and aft than across, rolling out in ridges from under
- * the statue and rising at its front into a crest; the tiles' blues in rings (vertex colours) */
+// the pectoral fin's outline (statue x, y), from its root on the chest round its scalloped tip and back
+const FIN = [[1.3, 4.42], [1.48, 4.8], [1.56, 5.25], [1.6, 5.62], [1.5, 5.72], [1.38, 5.5], [1.22, 5.3], [0.95, 5.2]], FIN_ROOT = [0.95, 4.35];
+/** one lobe of the pectoral fin (side s: -1 / 1): a fan from its root to the outline, fluted into six rays, opening
+ * away from the other lobe and cupping outward toward its edge, given a thickness */
+function pectoralLobe(s, nu, nv) {
+  const curve = new THREE.SplineCurve([new THREE.Vector2(...FIN_ROOT), ...FIN.map(([x, y]) => new THREE.Vector2(x, y))]);
+  const pos = [], uv = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const o = curve.getPoint(0.04 + 0.92 * i / nu), t = 0.1 + 0.9 * j / nv;
+    const x = FIN_ROOT[0] + (o.x - FIN_ROOT[0]) * t, y = FIN_ROOT[1] + (o.y - FIN_ROOT[1]) * t;
+    const z = s * (0.07 + 0.1 * t + 0.14 * t * t + 0.012 * t * Math.sin(i / nu * Math.PI * 12));
+    pos.push(x - 0.06 * t * t, y, z); uv.push(x + z, y);
+  }
+  return thickShell(pos, uv, nu, nv, new V3(1.25, 5.0, -s), 0.07);
+}
+
+/** the base: a low mound of waves in blue mosaic, longer fore and aft than across, rolling out from under the statue
+ * in ridges with sharp white-tiled crests and rising at its front into a breaking crest. uv: metres across its surface
+ * (each ring a whole number of tiles round, no seam); `tile`: 1 + how white the tiles are there (see MOSAIC_GLSL). */
 function waveBase(lod) {
-  const nr = Math.max(6, Math.round(16 * lod)), na = Math.max(12, Math.round(56 * lod)), pos = [], col = [], uv = [], c = new THREE.Color();
+  const nr = Math.max(10, Math.round(30 * lod)), na = Math.max(16, Math.round(64 * lod)), pos = [], white = [];
   for (let j = 0; j <= nr; j++) for (let i = 0; i <= na; i++) {
     const r = j / nr, a = i / na * Math.PI * 2, front = Math.exp(-Math.pow(Math.atan2(Math.sin(a), Math.cos(a)) / 0.55, 2));
     const crest = 0.6 * front * ss(0.5, 0.82, r) * (1 - ss(0.86, 1, r)), plan = r * (1 + 0.07 * Math.sin(a * 3 + 0.4) + 0.04 * Math.sin(a * 5 + 1.3));
-    const y = 0.85 * Math.pow(Math.max(0, 1 - Math.pow(r, 4)), 0.35) + 0.12 * Math.sin(r * 16 - 0.8 + 0.8 * Math.sin(a * 2)) * (1 - r) * Math.sqrt(r) + crest;
+    // the ridges: steep-faced, peaked, with broad troughs between (a raised sine), rolling outward
+    const ridge = Math.pow(0.5 + 0.5 * Math.sin(r * 17 - 0.8 + 0.8 * Math.sin(a * 2)), 2.6), env = (1 - r) * Math.sqrt(r);
+    const y = 0.82 * Math.pow(Math.max(0, 1 - Math.pow(r, 4)), 0.35) + 0.75 * (ridge - 0.3) * env + crest;
     pos.push(0.3 + 3.3 * plan * Math.cos(a), y, 2.4 * plan * Math.sin(a));
-    c.copy(TILES[j % TILES.length]); col.push(c.r, c.g, c.b); uv.push(0, 0);
+    white.push(Math.max(ss(0.72, 0.97, ridge) * ss(0.05, 0.2, env), ss(0.45, 0.58, crest)));
+  }
+  // uv: distance along each ring (scaled to a whole number of tiles) and down each spoke
+  const P = (i, j) => (j * (na + 1) + i) * 3, d = (p, q) => Math.hypot(pos[p] - pos[q], pos[p + 1] - pos[q + 1], pos[p + 2] - pos[q + 2]);
+  const uv = new Float32Array((nr + 1) * (na + 1) * 2), down = new Float32Array(na + 1);
+  for (let j = 0; j <= nr; j++) {
+    let L = 0; const along = [0];
+    for (let i = 1; i <= na; i++) along.push(L += d(P(i, j), P(i - 1, j)));
+    const k = L > 0 ? Math.max(1, Math.round(L / TILE)) * TILE / L : 0;
+    for (let i = 0; i <= na; i++) {
+      if (j) down[i] += d(P(i, j), P(i, j - 1));
+      uv[(j * (na + 1) + i) * 2] = along[i] * k; uv[(j * (na + 1) + i) * 2 + 1] = down[i];
+    }
   }
   const g = grid(pos, uv, na, nr, new V3(0.3, -1, 0));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
-}
-
-/** (an extrusion's uv dropped above: a box projection, enough for the mottling) */
-function addUV(g) {
-  const p = g.attributes.position, uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) + p.getZ(i); uv[i * 2 + 1] = p.getY(i); }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('tile', new THREE.Float32BufferAttribute(white.map(w => 1 + w), 1));
   return g;
 }
 
@@ -588,10 +621,9 @@ export function buildMerlion(city, quality, renderer, env = {}) {
   }
   const tex = stoneTexture();
   const body = floodlit(tex, lamps, cols, { base: 0xe9e5dc, rough: 0.6, scales: true });
-  const stone = floodlit(tex, lamps, cols, { base: 0xe6e1d6, rough: 0.7 });
+  const stone = floodlit(tex, lamps, cols, { base: 0xe6e1d6, rough: 0.7, mosaic: true });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2c2a27, roughness: 0.9 });
   const plinth = new THREE.MeshStandardMaterial({ color: 0x8f8c86, roughness: 0.85 }); // grey granite
-  const waves = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05, vertexColors: true }); // glazed tiles
   const group = new THREE.Group(); group.name = 'Merlion';
   const pois = [], colliders = [];
   const parts = { stone: [], body: [] }, B = new Bucket(), jets = []; // both statues: one draw per material, one for their jets
@@ -599,7 +631,6 @@ export function buildMerlion(city, quality, renderer, env = {}) {
     const F = frameOf(s), P = merlionPieces(s.hero ? 1 : 0.45);
     for (const k of ['stone', 'body']) for (const g of P[k]) parts[k].push(g.applyMatrix4(F));
     for (const g of P.dark) B.add(dark, g, F);
-    for (const g of P.waves) B.add(waves, g, F);
     // platform the statue stands on (main merlion: semicircular viewing deck at the water's edge)
     if (s.hero) {
       const deck = new THREE.CylinderGeometry(4.2, 4.4, 1.8, 32); deck.translate(0, -0.9 + 0.02, 0); B.add(plinth, deck, F);

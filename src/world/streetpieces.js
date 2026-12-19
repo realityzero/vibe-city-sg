@@ -42,7 +42,7 @@ export const C = {
   grate: lin(0x3a3c3e), shelterRoof: lin(0x5f7a70),
   // garden beds: fern and shrub greens, heliconia leaves and bracts, bromeliads, palm trunks and fronds
   fern: [0x4f8f3a, 0x3c7a30, 0x6aa244].map(lin), heliLeaf: [0x2f6e2a, 0x3f8a34].map(lin), bract: [0xd8261e, 0xf07818, 0xf2c21e].map(lin),
-  bromeliad: [0xb8304a, 0x7a2e8a, 0xd85a2a].map(lin), palmTrunk: lin(0x8a7a66), frond: [0x3f7d34, 0x4d8e3a].map(lin), soil: lin(0x3e3226),
+  bromeliad: [0xb8304a, 0x7a2e8a, 0xd85a2a].map(lin), palmTrunk: lin(0x8a7a66), frond: [0x3f7d34, 0x4d8e3a].map(lin), soil: lin(0x3e3226), cover: lin(0x2f5e26),
   bin: [0x2f6a3e, 0x6f7477].map(lin), bollard: lin(0x5c6166), band: lin(0xe8c22a), granite: lin(0xa8a49c), mulch: lin(0x4a3a2c),
   // the delivery platforms' insulated boxes (green, pink, teal); the blue recycling bin and its lid
   delivery: [0x1f9e4a, 0xd6246e, 0x18b8a8].map(lin), recycle: lin(0x1f5fb0), recycleLid: lin(0x163f80),
@@ -358,22 +358,24 @@ export const PIECE = {
       K.quad(qx, y0 - 0.16, qz, px, y0 - 0.16, pz, px, y0, pz, qx, y0, qz, col); // the valance
     }
   },
-  // a ~3 m patch of a planted garden bed (Gardens by the Bay): dark mulch, rounded mounds of ferns and shrubs, two
-  // heliconia stands (broad paddle leaves, red and orange bracts) and bromeliad rosettes; patches overlap into beds
+  // a ~4 m patch of a planted garden bed (Gardens by the Bay): an irregular spread of dark mulch mostly under low ground
+  // cover, rounded mounds of ferns and shrubs, two heliconia stands (broad paddle leaves, red and orange bracts) and
+  // bromeliad rosettes; patches overlap into beds
   bed(K, h) {
-    const R = k => hash(h * 13.1 + k * 3.7, k * 1.3 + 0.5);
-    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, b = a + Math.PI / 3; K.tri(0, 0.04, 0, Math.cos(b) * 1.6, 0.04, Math.sin(b) * 1.6, Math.cos(a) * 1.6, 0.04, Math.sin(a) * 1.6, C.soil); }
+    const R = k => hash(h * 13.1 + k * 3.7, k * 1.3 + 0.5), rim = k => 2.1 * (0.82 + 0.18 * R(k % 9 + 50));
+    for (let k = 0; k < 9; k++) { const a = k * Math.PI * 2 / 9, b = a + Math.PI * 2 / 9; K.tri(0, 0.04, 0, Math.cos(b) * rim(k + 1), 0.04, Math.sin(b) * rim(k + 1), Math.cos(a) * rim(k), 0.04, Math.sin(a) * rim(k), C.soil); }
+    for (let k = 0; k < 2; k++) { const a = h * 7 + k * Math.PI; K.prism(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.04, 0.2, 1.3, 1.05, 7, C.cover, true); }
     for (let k = 0; k < 3; k++) {
-      const a = k * 2.1 + h * 6, d = 0.35 + 0.55 * R(k), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 0.55 + 0.35 * R(k + 4), t = 0.4 + 0.5 * R(k + 9), col = pick(C.fern, R(k + 2));
+      const a = k * 2.1 + h * 6, d = 0.45 + 0.8 * R(k), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 0.55 + 0.35 * R(k + 4), t = 0.4 + 0.5 * R(k + 9), col = pick(C.fern, R(k + 2));
       K.prism(x, z, 0, t * 0.45, r, r * 0.9, 6, col, false);
       K.prism(x, z, t * 0.45, t, r * 0.9, r * 0.4, 6, col.map(v => v * 1.12));
     }
     for (let k = 0; k < 2; k++) {
-      const a = k * Math.PI + h * 4, x = Math.cos(a) * 0.95, z = Math.sin(a) * 0.95, ht = 1.1 + 0.5 * R(k + 20);
+      const a = k * Math.PI + h * 4, x = Math.cos(a) * 1.15, z = Math.sin(a) * 1.15, ht = 1.1 + 0.5 * R(k + 20);
       for (let j = 0; j < 3; j++) leaf(K, x, z, a + j * 2.1, 0.2, ht * (0.85 + 0.12 * j), 0.4, pick(C.heliLeaf, R(k + j)));
       for (let j = 0; j < 2; j++) leaf(K, x + (j ? 0.07 : -0.07), z, a + j * 1.6, 0.07, ht * 0.75 + j * 0.15, 0.12, pick(C.bract, R(k + 30)), ht * 0.55 + j * 0.15);
     }
-    for (let k = 0; k < 2; k++) { const a = k * 3.3 + h * 9 + 1, x = Math.cos(a) * 1.25, z = Math.sin(a) * 1.25; K.prism(x, z, 0, 0.3, 0.05, 0.24, 6, pick(C.bromeliad, R(k + 40)), false); }
+    for (let k = 0; k < 2; k++) { const a = k * 3.3 + h * 9 + 1, x = Math.cos(a) * 1.6, z = Math.sin(a) * 1.6; K.prism(x, z, 0, 0.3, 0.05, 0.24, 6, pick(C.bromeliad, R(k + 40)), false); }
   },
   // a small garden palm (3-5 m): a slim ringed trunk and a crown of arching fronds, tapering to their tips
   gardenPalm(K, h) {

@@ -64,17 +64,18 @@ const BUILDERS = [
 ];
 
 /**
- * @returns {Promise<{group, exclusions, colliders, reflective, update, pois, stats, clearings, paint, crowned, facades, fronts, furniture}>}
+ * @returns {Promise<{group, exclusions, colliders, reflective, update, pois, stats, clearings, paint, crowned, facades, fronts, furniture, woods}>}
  * (clearings: plazas kept free of trees; paint: [OSM building id, wall colour] for buildings the city builder renders;
  * crowned: ids of towers the city builder renders that a landmark tops with its own crown;
  * facades: walls drawn with the city's facade shader, { geometry, records } for City.build; fronts: shopfronts a
- * landmark rebuilt, for the night neon (world/nightglow.js); furniture: street furniture it sets out, [kind, x, z, yaw, h])
+ * landmark rebuilt, for the night neon (world/nightglow.js); furniture: street furniture it sets out, [kind, x, z, yaw, h];
+ * woods: [x, z, r] discs of planted ground, woods in the ground mask rather than lawn)
  * A builder may also return aviation: points on its towers' roofs, [x, y, z, ...], for the red lights drawn here.
  */
 export async function createLandmarks({ THREE = THREE_NS, city, renderer, quality = 'high', isWater = () => false, facade = null } = {}) {
   const group = new THREE.Group(); group.name = 'landmarks';
   const exclusions = [], colliders = [], reflective = [], pois = [], updaters = [], perLandmark = {}, clearings = [], paint = [], crowned = [];
-  const facades = [], fronts = [], furniture = [], aviation = [];
+  const facades = [], fronts = [], furniture = [], aviation = [], woods = [];
   const env = { isWater, facade }; // what builders may ask about the site (the ground mask) and the city's facade material
   for (const [name, build] of BUILDERS) {
     // a task boundary between landmarks (awaiting a synchronous builder only queues a microtask, which lets no tap
@@ -93,6 +94,7 @@ export async function createLandmarks({ THREE = THREE_NS, city, renderer, qualit
     fronts.push(...(r.fronts || []));
     furniture.push(...(r.furniture || []));
     aviation.push(...(r.aviation || []));
+    woods.push(...(r.woods || []));
     if (r.update) updaters.push(r.update);
     let calls = 0; r.group.traverse(o => { if (o.isMesh || o.isPoints) calls++; });
     perLandmark[name] = { tris: triCount(r.group), calls };
@@ -104,7 +106,7 @@ export async function createLandmarks({ THREE = THREE_NS, city, renderer, qualit
   const stats = { tris: Object.values(perLandmark).reduce((a, b) => a + b.tris, 0), calls: Object.values(perLandmark).reduce((a, b) => a + b.calls, 0), perLandmark };
   console.log('[landmarks]', JSON.stringify(stats));
   return {
-    group, exclusions, colliders, reflective, pois, stats, clearings, paint, crowned, facades, fronts, furniture,
+    group, exclusions, colliders, reflective, pois, stats, clearings, paint, crowned, facades, fronts, furniture, woods,
     update(dt, env = {}) { for (const u of updaters) u(dt, env); },
   };
 }

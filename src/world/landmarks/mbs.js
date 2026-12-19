@@ -393,6 +393,14 @@ export function buildMBS(city, quality) {
   }
   { const c = toWorld(-25, (TOP + DECK) / 2, 0); colliders.push({ type: 'box', center: [c.x, c.y, c.z], half: [171, (DECK - TOP) / 2 + 0.5, 19], yaw }); }
 
+  // red aviation lights on the SkyPark's parapet: its four corners (the stern's, and where the deck narrows into the
+  // cantilever) and the cantilever's tip
+  const aviation = [];
+  for (const [u, a] of [[-191, -1], [-191, 1], [84, -1], [84, 1], [143, 0]]) {
+    const p = toWorld(u, DECK + 1.7, a * (skyParkHalfWidth(u) - 0.6));
+    aviation.push(p.x, p.y, p.z);
+  }
+
   const ex = exclusionsForBuildings(city.buildings.filter(b => [153, 154, 830, 831, SHOPPES, ...PODIUM].includes(b.id) || waveIds.includes(b.id) || /^Marina Bay Sands Tower|^SkyPark$/.test(b.n || '')));
   const sky = toWorld(110, DECK + 1, 0), lobby = toWorld(-50, 0, -30), base = toWorld(-50, 0, 0);
   const pois = [
@@ -421,5 +429,5 @@ export function buildMBS(city, quality) {
   }
 
   // (the beams mirror in the bay too)
-  return { group, exclusions: ex, colliders, pois, reflective: [...meshes, beams], update };
+  return { group, exclusions: ex, colliders, pois, reflective: [...meshes, beams], update, aviation };
 }
