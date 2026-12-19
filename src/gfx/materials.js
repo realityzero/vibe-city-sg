@@ -1,7 +1,7 @@
 // Procedural PBR materials for the city: facades (with interior mapping), roofs, roads, footways, ground.
 import * as THREE from 'three';
 import { U } from './globals.js';
-import { NOISE, AA } from './shaderlib.js';
+import { NOISE, AA, TENANCY } from './shaderlib.js';
 import { getSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL, SIGN_TRADE } from './signAtlas.js';
 import { makeInteriorAtlas, INTERIOR } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
@@ -170,7 +170,8 @@ ${SHOP_UNIT_SETUP}
           bool resi = fStyle > 1.5 && fStyle < 4.5;
           float litFrac = resi ? uResiLit : uOfficeLit;
           litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.3, 1.75, fract(fSeed * 41.3))), 0.0, 1.0);
-          float lit = step(hash13(vec3(cid.yx + 17.0, fSeed * 31.0)), litFrac);
+          float lit = resi ? mix(step(hash13(vec3(cid.yx + 17.0, fSeed * 31.0)), litFrac), litFrac, smoothstep(0.3, 1.0, max(fw.x, fw.y)))
+                           : tenantLit(cell.y, fw.y, fSeed, normalize(vWN.xz + 1e-4), litFrac);
           vec3 lampCol = resi ? vec3(1.0, 0.7, 0.42) : vec3(0.85, 0.9, 1.0);
           vec3 gAlb = fStyle < 0.5 ? mix(vec3(0.03), wallCol * 1.1, 0.75) : vec3(0.02, 0.025, 0.03);
           albedo = mix(albedo, gAlb, win);
@@ -200,7 +201,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
     uniforms: { ...COMMON_U(), uRec: FACADE_REC },
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
-    fragHead: COMMON_HEAD + `varying vec2 vWall; varying vec4 vF1; varying vec4 vF2;` + SHOP_UNITS,
+    fragHead: COMMON_HEAD + TENANCY + `varying vec2 vWall; varying vec4 vF1; varying vec4 vF2;` + SHOP_UNITS,
     fragAfterMetal: FACADE_REFLECTION_FRAG,
     fragAfterEmissive: `totalEmissiveRadiance += fEmis;`,
   });
@@ -211,7 +212,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
     // (window grids, signboards and block numbers filtered for the displayed pixel: shaderlib.js AA)
-    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + SHOP_UNITS + /* glsl */`
+    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + TENANCY + SHOP_UNITS + /* glsl */`
       varying vec2 vWall; varying vec4 vF1; varying vec4 vF2;
       uniform sampler2D uSigns; uniform sampler2D uInterior; uniform vec3 uSunDirF;
       uniform sampler2D uLamp; uniform vec2 uLampOrigin; uniform vec2 uLampSize; uniform float uStreetGlow;
@@ -605,29 +606,25 @@ ${SHOP_UNIT_SETUP}
         // occupancy differs per building: one tower still glowing at 23:00, its neighbour nearly dark
         litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.3, 1.75, fract(fSeed * 41.3))), 0.0, 1.0);
         if (ground) litFrac = max(litFrac, 0.6 * uNight);
-        // Lit windows come in levels of detail, each the mean of the one below, so a far skyline reads as some floors lit
-        // and never as confetti: the window; its floor's tenancy; a block of 6 floors; the building. A block's share
-        // varies about the building's (homes' less: they don't light by the floor)
-        float blkLit = 0.0, span = 0.0;
-        bool spanOn = false, lit = false;
+        // Lit windows come in levels of detail, each the mean of the one below, so a far skyline reads as floors lit and
+        // never as confetti. Offices light by the tenant (shaderlib.js TENANCY): whole floors, all round or one side of the
+        // core, box-filtered to their block's share, then the building's, far off. Homes light by the flat: its 2-3 bays; a block of 6 floors
+        // (its share about the building's); the building
+        float blkLit = 0.0, tenant = 0.0, offShare = 0.0;
+        bool lit = false;
         if (litFrac > 0.0) {   // (nothing lit by day: skipped)
-          float blkF = mod(cid.y, 6.0), blkY = cid.y - blkF;
-          vec2 hB = hash22(vec2(blkY * 0.37, fSeed * 59.0));   // (the block's share; the order of its floors)
-          blkLit = clamp(litFrac * mix(homes ? 0.75 : 0.35, homes ? 1.25 : 1.65, hB.x), 0.0, 1.0);
-          // offices light a tenant's whole floor or its span of 6-12 bays, in cool white; a block's lit floors run together
-          // (a firm on consecutive floors, lit all round the tower): each floor's rank in the block is a rotation of
-          // 0..5, and a span is lit with a chance that ramps down over two ranks from the block's share (mean = that share)
-          if (!homes) {
-            vec2 hS = hash22(vec2(cid.y * 1.37, fSeed * 61.0 + wallId));   // (the floor's span width and offset)
-            float spanW = 6.0 + floor(hS.x * 7.0);
-            span = floor((cid.x + spanW * hS.y) / spanW);
-            float rank = mod(blkF * (hB.y < 0.5 ? 1.0 : 5.0) + floor(fract(hB.y * 7.0) * 6.0), 6.0);
-            spanOn = rank + 2.0 * hash12(vec2(span * 7.7 + cid.y * 1.31, fSeed * 17.0 + wallId)) < blkLit * 6.0 + 0.5 * min(blkLit * 6.0, 1.0);
+          if (homes) {
+            float blkY = cid.y - mod(cid.y, 6.0);
+            blkLit = clamp(litFrac * mix(0.75, 1.25, hash22(vec2(blkY * 0.37, fSeed * 59.0)).x), 0.0, 1.0);
+            // a flat's 2-3 bays light together, a room or two of it dark (not window-by-window confetti)
+            lit = h2 < 0.85 && hash12(vec2(floor(cid.x / (2.0 + step(0.5, fract(fSeed * 31.0)))) * 5.3 + cid.y * 1.7, fSeed * 29.0 + wallId)) < blkLit * 1.18;
+          } else {
+            vec2 side = normalize(N.xz + 1e-4);
+            tenant = tenantRun(cid.y, fSeed);
+            offShare = tenantLit(cell.y, fw.y, fSeed, side, litFrac);
+            // (stray desks on dark floors only after dusk: lit against a sunlit tower they read as specks of noise)
+            lit = tenantFloor(cid.y, fSeed, side, litFrac) > 0.5 ? h2 < 0.96 : h2 < 0.04 * uNight;
           }
-          // (stray desks on dark floors only after dusk: lit against a sunlit tower they read as specks of noise)
-          if (!homes) lit = spanOn ? h2 < 0.96 : h2 < 0.04 * uNight;
-          // homes: a flat's 2-3 bays light together, a room or two of it dark (not window-by-window confetti)
-          else lit = h2 < 0.85 && hash12(vec2(floor(cid.x / (2.0 + step(0.5, fract(fSeed * 31.0)))) * 5.3 + cid.y * 1.7, fSeed * 29.0 + wallId)) < blkLit * 1.18;
         }
         // where the bays go sub-pixel, each bay's own draw (its glass tint and gloss, its room, blinds, shutters, grille)
         // is speckle: the draws fade to the bays' mean as the window grid fades to its coverage. hc, h2c: the bay's choices
@@ -852,18 +849,17 @@ ${SHOP_UNIT_SETUP}
           if (litFrac > 0.0) {   // (no room lamps by day)
             // colour temperature: offices are mostly cool 4000-5000K LED, the odd tenant warm 3000K; HDB homes half cool
             // fluorescent. Where windows (homes) or tenancies (offices) blur together, the building's mix: no colour confetti
-            float warmF = hash12(vec2(cid.y + span * 3.1, fSeed * 13.0 + 5.0)), warmS = 0.1 + 0.2 * fract(fSeed * 3.3);
+            float warmF = hash12(vec2(tenant * 3.1, fSeed * 13.0 + 5.0)), warmS = 0.1 + 0.2 * fract(fSeed * 3.3);
             lampCol = resi ? (hdb && hc > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
                            : (warmF < warmS ? vec3(1.0, 0.78, 0.52) : mix(vec3(0.74, 0.85, 1.0), vec3(0.88, 0.94, 1.0), warmF));
             vec3 lampAvg = resi ? mix(vec3(1.0, 0.71, 0.44), vec3(0.8, 0.9, 1.0), hdb ? 0.5 : 0.0) : mix(vec3(0.81, 0.9, 1.0), vec3(1.0, 0.78, 0.52), warmS);
-            // the share lit, level by level: the window up close; its tenancy where columns go sub-pixel (homes: the
-            // block's, once a flat's storey is under ~1.5 px); the block where floors go under ~1.5 px; the building
-            // where blocks do
-            vec2 lod = vec2(smoothstep(0.5, 0.85, max(fw.y, fw.x / 6.0)), smoothstep(3.0, 5.0, fw.y));
+            // the share lit, level by level. Homes: the window up close; the block's once a flat's storey is under ~1.5 px;
+            // the building's where blocks are. Offices: the window; its floor's tenancy where bays go sub-pixel (each
+            // tenant's lamp colour until its floors do)
             float homeLod = smoothstep(0.25, 0.75, max(fw.y, fw.x / 2.5));
-            float share = mix(mix(homes ? blkLit : (spanOn ? 1.0 : 0.0), blkLit, lod.x), litFrac, lod.y);
+            float share = homes ? mix(blkLit, litFrac, smoothstep(3.0, 5.0, fw.y)) : offShare;
             float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit);
-            lampCol = mix(lampCol, lampAvg, homes ? homeLod : lod.x);
+            lampCol = mix(lampCol, lampAvg, homes ? homeLod : smoothstep(0.6, 2.0, fw.y));
             lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * hv, 0.55, farLit);
           }
           float dayI = 0.07 * (1.0 - uNight);
