@@ -2,8 +2,8 @@
 // a row of OVERLAYS: the screen slots it holds while up, its rank, how long it may wait for them, and whether it also
 // waits for a calm moment. A slot holds one overlay at a time. One of a higher rank takes it (the one up yields: a
 // landing ticket or a note steps aside to come back after, a stub goes); an equal or lower one waits its turn, and once
-// its wait runs out it expires (a ticket lands straight as its stub, a clip or a tip is dropped). The same overlay asked
-// for again replaces itself. It runs on the overlays' own events, plus a 4 Hz check while something
+// its wait runs out it expires (a ticket goes straight to its stub; a clip, a stub or a tip is dropped). The same
+// overlay asked for again replaces itself. It runs on the overlays' own events, plus a 4 Hz check while something
 // waits or a calm-only overlay is up: nothing per frame.
 
 export const OVERLAYS = {
