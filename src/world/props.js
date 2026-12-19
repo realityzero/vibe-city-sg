@@ -1,10 +1,11 @@
 // Street furniture: LED street lamps (and the baked street-light map the road/ground shaders light themselves with),
-// working traffic lights.
+// working traffic lights, their pedestrian heads counting down the green man.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../gfx/globals.js';
 import { STREET } from '../gfx/materials.js';
 import { REFLECT_LAYER } from './water.js';
+import { atlasMaterial } from './streetdetail.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _d = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -46,6 +47,18 @@ class LightMap {
     STREET.lamp.value = tex; STREET.lampOrigin.value.set(this.x0, this.z0); STREET.lampSize.value.set(W * this.res, H * this.res);
   }
 }
+
+// the countdown's numbers: 0..23 in amber seven-segment-ish digits on black, and a blank, in 8 x 4 cells of 64 x 32
+const CD_COLS = 8, CD_ROWS = 4, CD_BLANK = 31;
+function countdownAtlas() {
+  const c = document.createElement('canvas'); c.width = 64 * CD_COLS; c.height = 32 * CD_ROWS; const g = c.getContext('2d');
+  g.fillStyle = '#050505'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#ffb21a'; g.font = 'bold 28px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let n = 0; n < 24; n++) g.fillText(String(n).padStart(2, '0'), (n % CD_COLS) * 64 + 32, Math.floor(n / CD_COLS) * 32 + 17);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/** aUV (offset, scale) of the countdown cell showing n seconds (n < 0: dark) */
+const cdCell = n => { const k = n >= 0 && n < 24 ? n : CD_BLANK; return [(k % CD_COLS) / CD_COLS, 1 - (Math.floor(k / CD_COLS) + 1) / CD_ROWS, 1 / CD_COLS, 1 / CD_ROWS]; };
 
 export class Props {
   constructor(game) {
@@ -166,7 +179,8 @@ export class Props {
     const headMat = new THREE.MeshStandardMaterial({ color: black, roughness: 0.5, metalness: 0.2 });
     const tPoleG = new THREE.CylinderGeometry(0.085, 0.1, 1, 8, 1, true).translate(0, 0.5, 0);
     const tArmG = new THREE.CylinderGeometry(0.06, 0.07, 1, 6, 1, true).rotateZ(Math.PI / 2).translate(0.5, 0, 0);
-    const pedGeo = mergeGeometries([tbox(0.3, 0.62, 0.2, 0, 0, 0), tbox(0.28, 0.02, 0.14, 0, 0.16, 0.16), tbox(0.28, 0.02, 0.14, 0, -0.14, 0.16)]);
+    // (the pedestrian head: red and green man over the countdown's box)
+    const pedGeo = mergeGeometries([tbox(0.3, 0.62, 0.2, 0, 0, 0), tbox(0.28, 0.02, 0.14, 0, 0.16, 0.16), tbox(0.28, 0.02, 0.14, 0, -0.14, 0.16), tbox(0.3, 0.24, 0.2, 0, -0.44, 0)]);
     const mk = (geo, mat, cap) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, cap)); m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); game.scene.add(m); return m; };
     const nMast = tl.filter(t => t.mast).length;
     this.tlPole = mk(tPoleG, steel, tl.length); this.tlArm = mk(tArmG, steel, nMast);
@@ -195,6 +209,13 @@ export class Props {
     const pedMat = new THREE.MeshBasicMaterial({ map: pTex, alphaTest: 0.4, toneMapped: true });
     this.tlPedLamps = [{ m: mk(panel(0, 0.15), pedMat, tl.length), col: new THREE.Color(0xff3020) }, { m: mk(panel(0.5, -0.15), pedMat, tl.length), col: new THREE.Color(0x30ff80) }];
     for (const L of this.tlPedLamps) L.m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, tl.length) * 3), 3);
+    // the countdown under the green man: the walk's seconds left in amber digits, one atlas cell a number (the street
+    // signs' atlas material: no program of its own)
+    const cdTex = countdownAtlas(), cdGeo = new THREE.PlaneGeometry(0.22, 0.15).translate(0, -0.44, 0.102);
+    this.cdUV = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, tl.length) * 4), 4); this.cdUV.setUsage(THREE.DynamicDrawUsage);
+    cdGeo.setAttribute('aUV', this.cdUV);
+    this.cdMat = atlasMaterial(cdTex, { roughness: 0.45, metalness: 0.1, emissive: 0xffffff, emissiveIntensity: 1.6 }); this.cdMat.emissiveMap = cdTex;
+    this.tlCount = mk(cdGeo, this.cdMat, tl.length);
     // per-installation matrices (face oncoming traffic: local +z towards the approaching cars, local +x over the lanes)
     const comp = (x, y, z, yaw, sx = 1, sy = 1, sz = 1) => { _q.setFromAxisAngle(UP, yaw); return _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)).toArray(new Float32Array(16)); };
     for (const t of tl) {
@@ -231,12 +252,12 @@ export class Props {
     for (const t of this.tl) {
       if ((t.x - cam.x) ** 2 + (t.z - cam.z) ** 2 > 450 * 450) continue;
       const i = near.length; near.push(t);
-      this.tlPole.instanceMatrix.array.set(t.pole, i * 16); this.tlPed.instanceMatrix.array.set(t.ped, i * 16);
+      this.tlPole.instanceMatrix.array.set(t.pole, i * 16); this.tlPed.instanceMatrix.array.set(t.ped, i * 16); this.tlCount.instanceMatrix.array.set(t.ped, i * 16);
       for (const L of this.tlPedLamps) L.m.instanceMatrix.array.set(t.ped, i * 16);
       if (t.arm) this.tlArm.instanceMatrix.array.set(t.arm, 16 * na++);
       for (const h of t.heads) { const j = heads.length; heads.push(t); this.tlHead.instanceMatrix.array.set(h, j * 16); for (const L of this.tlLamps) L.m.instanceMatrix.array.set(h, j * 16); }
     }
-    const sets = [[this.lampMesh, np], [this.headMesh, nh], [this.tlPole, near.length], [this.tlPed, near.length], [this.tlArm, na], [this.tlHead, heads.length],
+    const sets = [[this.lampMesh, np], [this.headMesh, nh], [this.tlPole, near.length], [this.tlPed, near.length], [this.tlCount, near.length], [this.tlArm, na], [this.tlHead, heads.length],
       ...this.tlLamps.map(L => [L.m, heads.length]), ...this.tlPedLamps.map(L => [L.m, near.length])];
     for (const [m, n] of sets) { m.count = n; const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(16, n * 16)); a.needsUpdate = true; }
     this.corona.count = night ? nh : 0; this.corona.visible = night;
@@ -269,7 +290,9 @@ export class Props {
         const [R, G] = this.tlPedLamps, blink = walk && local >= 39 && (U.time.value % 0.8) < 0.4;
         R.m.instanceColor.setXYZ(i, ...(walk ? [R.col.r * dim, R.col.g * dim, R.col.b * dim] : [R.col.r * 3, R.col.g * 3, R.col.b * 3]));
         G.m.instanceColor.setXYZ(i, ...(walk && !blink ? [G.col.r * 3, G.col.g * 3, G.col.b * 3] : [G.col.r * dim, G.col.g * dim, G.col.b * dim]));
+        const c = cdCell(walk ? Math.ceil(45 - local) : -1); this.cdUV.setXYZW(i, c[0], c[1], c[2], c[3]);
       });
+      this.cdUV.clearUpdateRanges(); this.cdUV.addUpdateRange(0, Math.max(4, this.tlNear.length * 4)); this.cdUV.needsUpdate = true;
       for (const L of this.tlLamps) { const a = L.m.instanceColor; a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(3, this.tlHeads.length * 3)); a.needsUpdate = true; }
       for (const L of this.tlPedLamps) { const a = L.m.instanceColor; a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(3, this.tlNear.length * 3)); a.needsUpdate = true; }
     }

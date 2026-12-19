@@ -423,6 +423,12 @@ for a while, so allocation *churn* during the load matters as well as what stays
   trees and landmark clearings. The pieces (`world/streetpieces.js`) are one `BatchedMesh` with the city's structure
   material, instanced within 150 m of the camera (420 m for playgrounds, tents and hawker stalls): one draw call plus
   its shadow. Linkways are chunk `structNear` geometry.
+- LTA kit (`world/streetdetail.js`, `world/props.js`, `world/streetprops.js`): yellow boxes on most signalised
+  crossroads of four-lane roads and wider (the road shader's lookup texture), open U-drains down the unpaved verges of
+  the estates' roads (one instanced 9 m length with a grating, its depth painted into its walls' colours), a countdown
+  of the green man's seconds under every pedestrian head (the street signs' atlas material), bus shelters with a lit
+  service guide beside the ad (one texture, one draw) and the stop plate on the pole; ERP and expressway gantries,
+  blue street-name and direction signs, lamps and signals as before.
 - `TreeColliders.trunkNear` also answers for furniture (people walk round it); sturdy pieces get low colliders.
 - Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls (columns round the outline,
   a ceiling of tube lights, a tiled floor: facade flag 6) under deep eaves, a hipped lower roof and a raised middle

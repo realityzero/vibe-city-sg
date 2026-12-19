@@ -1,7 +1,7 @@
-// Street-level Singapore: raised kerbs (dropped at crossings), blue street-name signs with the real road names,
-// zebra crossings with zig-zags, LOOK RIGHT/LEFT and amber Belisha beacons, tactile strips, bollards, litter bins,
-// hydrants, speed signs, tree grates, "BUS STOP" boxes, overhead pedestrian bridges with bougainvillea planters and
-// covered linkways at MRT exits, bougainvillea troughs hung along the flyover parapets. Small props live in "near pools" (one InstancedMesh per prop type, refilled with the
+// Street-level Singapore: raised kerbs (dropped at crossings), blue street-name signs with the real road names, open
+// U-drains down the estates' verges, zebra crossings with zig-zags, LOOK RIGHT/LEFT and amber Belisha beacons, tactile
+// strips, bollards, litter bins, hydrants, speed signs, tree grates, "BUS STOP" boxes, overhead pedestrian bridges with
+// bougainvillea planters and covered linkways at MRT exits, bougainvillea troughs hung along the flyover parapets. Small props live in "near pools" (one InstancedMesh per prop type, refilled with the
 // instances around the camera when it moves) so the whole city costs a handful of draw calls. Also fills the road
 // shader's lookup texture (STREET.sig: R = traffic-signal area, B = yellow-box junction).
 import * as THREE from 'three';
@@ -80,7 +80,7 @@ class NearPool {
 }
 
 // MeshStandardMaterial whose map (and emissive map) read one cell of an atlas, chosen per instance (aUV = offset.xy, scale.zw)
-function atlasMaterial(tex, opts = {}) {
+export function atlasMaterial(tex, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ map: tex, ...opts });
   m.onBeforeCompile = sh => {
     sh.vertexShader = 'attribute vec4 aUV;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -97,6 +97,29 @@ function atlasMaterial(tex, opts = {}) {
 
 function canvasTex(c, { srgb = true, aniso = 8 } = {}) {
   const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
+}
+
+// a length of open U-drain along local +z (0..DRAIN_L), its centreline on x = 0: concrete lips, the channel's walls
+// darkening down to the wet floor (its depth is in the colours: the ground can't open), a grating over the last metre
+const DRAIN_L = 9;
+function drainGeometry() {
+  const L = DRAIN_L, w = 0.3, lip = 0.14, top = 0.07, floor = 0.012, parts = [];
+  const quad = (pts, cols) => {
+    const g = new THREE.BufferGeometry(), pos = [], col = [], c = cols.map(h => new THREE.Color(h));
+    for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...pts[k]); col.push(c[k].r, c[k].g, c[k].b); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals(); return g;
+  };
+  for (const s of [-1, 1]) {
+    parts.push(box(lip, top, L, s * (w + lip / 2), top / 2, L / 2, 0x9c9a92));
+    // the wall: from the lip's inner edge down and in to the floor (wound to face into the channel)
+    const a = [s * w, top, 0], b = [s * w, top, L], c = [s * (w - 0.07), floor, L], d = [s * (w - 0.07), floor, 0];
+    parts.push(quad(s > 0 ? [a, d, c, b] : [a, b, c, d], s > 0 ? [0x6a6862, 0x232420, 0x232420, 0x6a6862] : [0x6a6862, 0x6a6862, 0x232420, 0x232420]));
+  }
+  parts.push(box((w - 0.07) * 2, 0.004, L, 0, floor, L / 2, 0x161815));
+  for (let k = 0; k < 9; k++) parts.push(box(w * 2 + 0.06, 0.02, 0.035, 0, top + 0.002, L - 1.0 + k * 0.115, 0x3a3d40));
+  for (const s of [-1, 1]) parts.push(box(0.035, 0.024, 1.0, s * (w + 0.01), top, L - 0.5, 0x3a3d40));
+  return mergeGeometries(parts);
 }
 
 // ---------------------------------------------------------------- atlases
@@ -278,6 +301,8 @@ export class StreetDetail {
     await brk();
     this.buildFurniture();
     await brk();
+    this.buildDrains();
+    await brk();
     this.buildBridges();
     await brk();
     this.buildViaductPlanters();
@@ -314,8 +339,8 @@ export class StreetDetail {
     for (const n of net.nodes) {
       if (!n.signal) continue;
       stamp(n.x, n.z, n.maxHalfW + 22, 0);
-      // yellow-box junctions: some of the big signalised crossroads
-      if (n.degree >= 4 && n.maxHalfW >= 7 && hash(n.x, n.z) < 0.5) stamp(n.x, n.z, n.r + 1.5, 2);
+      // yellow-box junctions: most signalised crossroads of four-lane roads and wider
+      if (n.degree >= 4 && n.maxHalfW >= 6 && hash(n.x, n.z) < 0.75) stamp(n.x, n.z, n.r + 1.5, 2);
     }
     for (const p of data.pois) if (p.k === 'traffic_signals') stamp(p.x, p.z, 26, 0);
     // bus lanes (G = bus lane, A = full-day, i.e. red line): the kerb lane of 3+ lane trunk/primary/secondary
@@ -764,6 +789,61 @@ export class StreetDetail {
       l.path.sample(s, bv, bd); this.decals.add(bv.x, 0.095, bv.z, yawOf(bd.x, bd.z), 2.7, 1, 2.6, decUV(full ? DEC.busLaneRed : DEC.busLane)); nbl++;
     }
     this.counts = { bins: nb, hydrants: nh, speedSigns: ns, grates: ng, busLanes: this.busLanes?.length || 0, busLaneText: nbl };
+  }
+
+  // ---------------------------------------------------------------- open U-drains along the estates' roads
+  // A concrete monsoon drain down the verge of each residential and service road in the HDB estates, just past the
+  // street lamps: two lips, the channel's walls going dark towards its wet floor, a steel grating over its last metre. One
+  // 9 m length (DRAIN_L) is instanced end to end, the last one shortened; the channel is shallow geometry, its depth
+  // painted in by the falling colour of its walls. Only where the verge is unpaved from end to end, clear of junctions,
+  // paving and street trees.
+  buildDrains() {
+    const city = this.game.city, data = city.data, L = DRAIN_L, OFF = 1.3, CELL = 40;
+    const blocks = new Set(), key = (i, j) => i * 100003 + j;
+    for (const b of data.buildings) {
+      if (b.s !== 3) continue;
+      let x = 0, z = 0; const n = b.p.length / 2; for (let i = 0; i < b.p.length; i += 2) { x += b.p[i] / n; z += b.p[i + 1] / n; }
+      blocks.add(key(Math.floor(x / 100), Math.floor(z / 100)));
+    }
+    const estate = (x, z) => { const i = Math.floor(x / 100), j = Math.floor(z / 100); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (blocks.has(key(i + a, j + b))) return true; return false; };
+    // every ground-level way by segment, to keep the drains off other carriageways, junctions and the paths across
+    const ways = data.roads.filter(r => !r.b && !r.y), grid = new Map();
+    ways.forEach((r, k) => { for (let i = 0; i + 3 < r.p.length; i += 2) { const c = key(Math.floor((r.p[i] + r.p[i + 2]) / 2 / CELL), Math.floor((r.p[i + 1] + r.p[i + 3]) / 2 / CELL)); let l = grid.get(c); if (!l) grid.set(c, l = []); l.push(k, i); } });
+    const onWay = (x, z, self) => {
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const l = grid.get(key(Math.floor(x / CELL) + a, Math.floor(z / CELL) + b)); if (!l) continue;
+        for (let n = 0; n < l.length; n += 2) {
+          const r = ways[l[n]]; if (r === self) continue;
+          const i = l[n + 1], ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(ax + dx * t - x, az + dz * t - z) < r.w / 2 + 1.0) return true;
+        }
+      }
+      return false;
+    };
+    // (the verge: land, not paved: the estates' lawns are building apron in the ground mask)
+    const verge = (x, z) => city.maskAt(x, z) >= 200 && city.maskAt(x, z, 2) <= 150;
+    this.drains = this.pool(drainGeometry(), this.propMat, { cap: 420, radius: 130, name: 'drain' });
+    let nd = 0;
+    for (const r of ways) {
+      if (r.c < 4 || r.c > 7 || r.c === 6 || r.x) continue;
+      const p = r.p, hw = r.w / 2;
+      if (!estate(p[0], p[1]) && !estate(p[p.length - 2], p[p.length - 1])) continue;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, len = Math.hypot(dx, dz); if (len < 4) continue;
+        const ux = dx / len, uz = dz / len;
+        for (const side of [-1, 1]) {
+          const nx = -uz * side, nz = ux * side, o = hw + OFF;
+          for (let t = 0; t < len - 2; t += L) {
+            const l = Math.min(L, len - t), x0 = ax + ux * t + nx * o, z0 = az + uz * t + nz * o;
+            const at = f => [x0 + ux * l * f, z0 + uz * l * f];
+            if (![0, 0.25, 0.5, 0.75, 1].every(f => { const [x, z] = at(f); return verge(x, z) && verge(x + nx * 0.5, z + nz * 0.5) && !onWay(x, z, r); })) continue;
+            if (this.treeAt(...at(0.5), l / 2 + 0.6)) continue;
+            this.drains.add(x0, 0, z0, Math.atan2(ux, uz), 1, 1, l / L); nd++;
+          }
+        }
+      }
+    }
+    this.counts.drains = nd;
   }
 
   // ---------------------------------------------------------------- overhead pedestrian bridges
