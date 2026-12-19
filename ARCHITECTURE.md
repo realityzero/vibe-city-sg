@@ -546,7 +546,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   centre or an MRT exit at meal times, 1.8x within 160 m of an estate's playground at the commutes (07-09, 17-21)
   (`RUSH`, `ESTATE_RUSH`, `_boost`). The street crowd takes at most 2x of it
   (its people cost CPU), the far crowd all of it; paths take more walkers in a rush.
-- **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, 1.2x as many people again,
+- **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, the same people per m² on
+  every preset (180 on High, ~200 on Low, whose ring starts nearer),
   walking the vetted walkways with no AI (one instanced draw of a ~300-triangle body with the crowd's material and
   clock: no program of its own, no shadow, marked moving for TAA), placed where the camera sees them (a sight ray each)
   and let go once out of the picture or hidden (one re-test a frame). A walker coming in past the view radius becomes
