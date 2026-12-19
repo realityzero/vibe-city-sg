@@ -17,7 +17,7 @@ const _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const ONE = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const _c = new THREE.Color();
 const lightArr = [0, 0, 0, 0];
-const MOTION_MAX = 384; // cars whose motion vectors one frame draws (the rest reproject like the static world)
+const MOTION_MAX = 768; // cars and wheels whose motion vectors one frame draws (the rest reproject like the static world)
 
 // Far stand-ins, 1 m long / wide / tall (front at -z, origin on the ground), scaled per instance to the type's size:
 // a car (body, glasshouse, roof, lamps; bikes and vans too: a few pixels at that range) and a double-decker. Each
@@ -145,15 +145,25 @@ export class TrafficRenderer {
     this.pools.count = 0; this.pools.frustumCulled = false; this.pools.renderOrder = 3; this.pools.name = 'trafficHeadPools';
     scene.add(this.pools);
     this.frame = 0; this._lit = [];
-    // temporal AA's motion vectors (gfx/taa.js): every car that moved this frame, each in its type's box (its wheels
-    // ride in it), in one draw; a car keeps its own last matrix. (The wheels' pool is never culled: it is drawn in
-    // every frame the traffic is.)
+    // temporal AA's motion vectors (gfx/taa.js): every car that moved this frame, each in its type's box, then every
+    // wheel in a box of its own around its rim, so the spokes reproject through their spin (in the car's box they
+    // would take the car's motion alone, and a spinning rim smears); the wheels are drawn last and win where the boxes
+    // overlap. The box stays inside the tyre's circle: the arch and the road around it keep the car's motion. Each
+    // car and wheel keeps its own last matrix. (The wheels' pool is never culled: it is drawn in every frame the
+    // traffic is.)
     const far = { car: motionBounds(this.farPools.car.geometry.boundingBox), bus: motionBounds(this.farPools.bus.geometry.boundingBox) };
-    const each = f => { for (const car of this.cars.values()) f(car, car.pool.mesh.instanceMatrix.array, car.slot * 16); };
-    const keep = () => each((car, a, o) => { (car.last ??= new Float32Array(16)).set(a.subarray(o, o + 16)); });
+    const rim = new THREE.Box3(new THREE.Vector3(-0.6, -0.72, -0.72), new THREE.Vector3(0.6, 0.72, 0.72));
+    const each = (f, g) => {
+      for (const car of this.cars.values()) f(car, car.pool.mesh.instanceMatrix.array, car.slot * 16);
+      for (const car of this.cars.values()) for (const w of car.wheels) g(w, w.pool.mesh.instanceMatrix.array, w.slot * 16);
+    };
+    const last = (o, a, i) => (o.last ??= a.slice(i, i + 16));
+    const keep = () => { const k = (o, a, i) => (o.last ??= new Float32Array(16)).set(a.subarray(i, i + 16)); each(k, k); };
     trackBodies(this.wheelPools.alloy.mesh, MOTION_MAX, {
       commit: keep, restart: keep,
-      fill: add => each((car, a, o) => add(a, o, car.last ??= a.slice(o, o + 16), 0, car.far ? far[car.type === 'bus' ? 'bus' : 'car'] : car.T.motionBox)),
+      fill: add => each(
+        (car, a, o) => add(a, o, last(car, a, o), 0, car.far ? far[car.type === 'bus' ? 'bus' : 'car'] : car.T.motionBox),
+        (w, a, o) => add(a, o, last(w, a, o), 0, rim)),
     });
   }
 
