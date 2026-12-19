@@ -596,6 +596,9 @@ export class Game {
 
   wireEvents() {
     const ev = this.events;
+    // controls tips wait for a calm moment (ui/attention.js): no chase, race or side job, and not driving fast (with a
+    // margin either side of 30 km/h, so one doesn't flicker at a cruise)
+    this.ui.attention.calm = () => { this._fast = this.player.speed * 3.6 > (this._fast ? 24 : 32); return !this.busy && !this._fast; };
     ev.on('playerDied', r => this.playerDown(r || 'died'));
     ev.on('playerBusted', () => this.playerArrested());
     ev.on('enterVehicle', v => {
@@ -965,7 +968,7 @@ export class Game {
       if (v.health <= 0) {
         v.burnT = (v.burnT || 0) + dt;
         // fair warning, GTA-style: the engine burns for six seconds before it goes up
-        if (!v.fireWarned && v === this.player.vehicle) { v.fireWarned = true; this.ui.hint('<b>She\'s on fire!</b> Get out — press <b>F</b> — and run.', '<b>She\'s on fire!</b> Tap <b>EXIT</b> and run.', 4000); this.audio?.sfx?.('wanted_up'); }
+        if (!v.fireWarned && v === this.player.vehicle) { v.fireWarned = true; this.ui.hint('<b>She\'s on fire!</b> Get out — press <b>F</b> — and run.', '<b>She\'s on fire!</b> Tap <b>EXIT</b> and run.', 4000, { urgent: true }); this.audio?.sfx?.('wanted_up'); }
         if (v.burnT > 6) this.explodeVehicle(v);
       }
     }
