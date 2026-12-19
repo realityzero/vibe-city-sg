@@ -14,6 +14,7 @@ import { mergeStatic } from '../gfx/mergeStatic.js';
 import { KINDS } from './streetpieces.js';
 import { CROWD_ANIM as A, CROWD_ACC } from '../entities/humanoid/index.js';
 import { U } from '../gfx/globals.js';
+import { trackInstances } from '../gfx/taa.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -341,6 +342,14 @@ export class LocalSpice {
     for (let k = 0; k < 7; k++) { const a = (k - 3) * 0.16; cells.push(painted(at(new THREE.BoxGeometry(0.42, 0.22, 1.25), Math.sin(a) * 2.6, Math.cos(a) * 2.6 - 2.6 + 3.9, 0, 0, 0, -a), k % 2 ? 0xf2f2f2 : 0xd71c24)); }
     for (const s of [-1, 1]) cells.push(painted(at(new THREE.CylinderGeometry(0.006, 0.006, 2.3, 3), s * 0.55, 2.7, 0, 0, 0, s * 0.42), 0x999999));
     this.canopies = single(mergeGeometries(cells), vc, 'redLionCanopies', 6);
+    // temporal AA's motion vectors (gfx/taa.js): the Chinook in a box that takes in the flag streaming below it (the
+    // flag moves with the helicopter's yaw and place, its wave is slow beside 32 m/s), each rotor in a box of its own,
+    // spinning, drawn after the helicopter's so a blade takes its own motion where the boxes overlap
+    const flagBox = new THREE.Box3(new THREE.Vector3(-1, -9.5 - FLAG_H, 0.4), new THREE.Vector3(1, -8.9, 0.4 + FLAG_W)).applyMatrix4(_m.makeRotationX(-0.05));
+    body.computeBoundingBox(); blades.computeBoundingBox();
+    trackInstances(this.heli, body.boundingBox.clone().union(flagBox).expandByScalar(0.3));
+    this.rotors.renderOrder = 1;
+    trackInstances(this.rotors, blades.boundingBox.clone().expandByScalar(0.08));
     this.ndp = new THREE.Group(); this.ndp.add(this.heli, this.rotors, this.discs, this.flag, this.canopies); this.ndp.visible = false; this.ndp.name = 'ndp';
     g.scene.add(this.ndp);
     this.jumpers = []; this.fwT = 0; this.rot = 0;
