@@ -1579,11 +1579,11 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       for (const side of [-1, 1]) {
         const [aox, aoz] = A(hw * side), [box, boz] = B(hw * side), [aix, aiz] = A((hw - 0.3) * side), [bix, biz] = B((hw - 0.3) * side);
         // the side in ~3 m pieces where it may run onto another deck (deckoverlap.js): walls only along the closed runs
-        const n = isDrive ? Math.max(1, Math.ceil(l / 3)) : 1, open = t => isDrive && onDeck(aox + (box - aox) * t, aoz + (boz - aoz) * t, ya + (yb - ya) * t, r);
-        for (let k0 = 0; k0 < n;) {
-          if (open((k0 + 0.5) / n)) { k0++; continue; }
-          let k1 = k0 + 1; while (k1 < n && !open((k1 + 0.5) / n)) k1++;
-          const t0 = k0 / n, t1 = k1 / n, at = (p, q, t) => p + (q - p) * t; k0 = k1;
+        const pieces = isDrive ? Math.max(1, Math.ceil(l / 3)) : 1, open = t => isDrive && onDeck(aox + (box - aox) * t, aoz + (boz - aoz) * t, ya + (yb - ya) * t, r);
+        for (let k0 = 0; k0 < pieces;) {
+          if (open((k0 + 0.5) / pieces)) { k0++; continue; }
+          let k1 = k0 + 1; while (k1 < pieces && !open((k1 + 0.5) / pieces)) k1++;
+          const t0 = k0 / pieces, t1 = k1 / pieces, at = (p, q, t) => p + (q - p) * t; k0 = k1;
           const o0 = [at(aox, box, t0), at(aoz, boz, t0)], o1 = [at(aox, box, t1), at(aoz, boz, t1)], i0 = [at(aix, bix, t0), at(aiz, biz, t0)], i1 = [at(aix, bix, t1), at(aiz, biz, t1)];
           const y0 = at(ya, yb, t0), y1 = at(ya, yb, t1), u0 = at(bottomA, bottomB, t0), u1 = at(bottomA, bottomB, t1);
           // outer side face
