@@ -131,6 +131,9 @@ export class Player {
     else if (en && input.hit('Attack') && this.grounded && !(this.punchT > 0)) { this.punchT = 0.5; this.punchHit = false; this.setAnim('punch', { restart: true, blend: 0.08 }); }
   }
 
+  /** the jab's swing without its hit: a durian leaving the hand (world/durians.js) */
+  throwSwing() { this.punchT = 0.5; this.punchHit = true; this.setAnim('punch', { restart: true, blend: 0.08 }); }
+
   // fists (the weapon on the HUD): a jab that knocks over whoever is right in front. Police only care if they saw it.
   updatePunch(dt) {
     this.punchT -= dt;

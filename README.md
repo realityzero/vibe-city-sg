@@ -124,6 +124,10 @@ treads water. **WASD** front crawl, **Shift** faster, swim into a low edge (or *
   and demerit points (the licence meter under your cash). 24 points suspend your licence: every enforcement camera
   that sees you driving then calls the police. AXS kiosks by the MRT exits reinstate it (composition fee and a
   Basic Theory Test retest) or work off a debt with a Corrective Work Order.
+- **Durians:** take one off a shop's fruit display (or a night-market stall) by walking up to it, up to three, and
+  **G** (THROW on a phone) lobs it at whoever is in front: they go down, a green stink cloud clears the street and
+  the phones come out (#durianattack). Assault with a durian is a crime if the police see it, and the MRT gantry, the
+  bus captain and the taxi uncle all have a fine for carrying one.
 - **Toughness:** Tommy has 150 health; a burning car gives you six seconds to bail before it blows, and the blast
   hurts less the further away you are. Cars differ in durability — bikes and sports cars give out first, SUVs,
   police cars, lorries and buses take a beating.
@@ -157,12 +161,12 @@ treads water. **WASD** front crawl, **Shift** faster, swim into a low edge (or *
 | F | enter / jack vehicle | H | horn / siren | F | exit |
 
 M map (right-click: waypoint) · Esc pause · ` photo mode · / prompt Claudia · Y autopilot · T taxi duty ·
-Enter skip dialogue · V / mouse wheel camera distance · C look back · left click (mouse captured) punch.
+Enter skip dialogue · V / mouse wheel camera distance · C look back · left click (mouse captured) punch · G throw a durian.
 Mouse look captures the mouse on click; where the browser won't allow that, click-and-drag looks around.
 
 **Phones and tablets** (landscape) get on-screen controls: a floating move stick under the left thumb (it also
-steers), drag anywhere else to look, pinch to zoom, and context buttons on the right — JUMP / RUN / PUNCH / ENTER on
-foot, GAS / BRAKE / DRIFT / EXIT / HORN / RADIO / KOPI in a car, UP / DOWN in the air, CLIMB / BOARD in the water.
+steers), drag anywhere else to look, pinch to zoom, and context buttons on the right — JUMP / RUN / PUNCH / ENTER (and THROW with a durian
+in hand) on foot, GAS / BRAKE / DRIFT / EXIT / HORN / RADIO / KOPI in a car, UP / DOWN in the air, CLIMB / BOARD in the water.
 Tap the radar for the map (long-press sets a waypoint); the top bar has pause (and skip while someone talks), and the
 pause menu has camera view, Claudia and fullscreen.
 The radar moves to the top-left so nothing the thumbs use covers it. Touch-first devices start on the Low preset.

@@ -449,7 +449,7 @@ export class Pedestrians {
     const filmers = near.slice(0, 16);
     for (const [, p] of filmers) { p.film = { x: pos.x, z: pos.z, follow: followPlayer, delay: rnd(0.3, 2), back: p.state, yaw: p.yaw }; p.state = 'film'; p.t = rnd(6, 12); }
     this.game.events.emit('filmed', { count: filmers.length, pos: pos.clone(), kind });
-    if (kind !== 'hit') this.game.bark?.(kind === 'stunt' ? 'hit' : 'nearmiss', filmers[0][1].pos, 3, { text: kind === 'stunt' ? 'You think this one Vice City is it?' : 'Wah, so fast for what?' });
+    if (kind !== 'hit' && kind !== 'durian') this.game.bark?.(kind === 'stunt' ? 'hit' : 'nearmiss', filmers[0][1].pos, 3, { text: kind === 'stunt' ? 'You think this one Vice City is it?' : 'Wah, so fast for what?' });
   }
 
   flee(p, from, t = 4) { p.state = 'flee'; p.t = t; p.fleeFrom = (p.fleeFrom || new THREE.Vector3()).copy(from); }

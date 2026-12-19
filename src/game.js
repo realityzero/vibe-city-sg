@@ -36,6 +36,7 @@ import { Spawns } from './world/spawns.js';
 import { Boats } from './world/boats.js';
 import { FX } from './world/fx.js';
 import { Juice } from './world/juice.js';
+import { Durians } from './world/durians.js';
 import { Cheats, CHEATS } from './missions/cheats.js';
 import { Stunts } from './missions/stunts.js';
 import { Taxi } from './missions/taxi.js';
@@ -462,6 +463,7 @@ export class Game {
     this.dragRace = new DragRace(this);
     this.cityTalk = new CityTalk(this);
     this.clips = new BystanderClips(this);
+    this.durians = new Durians(this);
     this.simScale = 1;
     this.wireEvents();
     await this.mark('missions & systems');
@@ -863,6 +865,7 @@ export class Game {
       this.updateVehicleFx(simDt);
       this.cleanupVehicles(simDt);
       this.juice.update(simDt, dt);
+      this.durians.update(simDt);
       this.fx.update(simDt);
       // distance stat
       if (this._lastPos) this.progress.stats.distance += Math.min(50, this._lastPos.distanceTo(this.player.position)); else this._lastPos = new THREE.Vector3();
@@ -1010,7 +1013,7 @@ export class Game {
     const p = this.player;
     const air = p.vehicle?.isAircraft;
     this.ui.hud.update({ time: this.sky.time, money: Math.round(this.money), health: p.health, armor: p.armor, wanted: this.wanted.stars, wantedFlash: this.wanted.searching, inVehicle: !!p.vehicle, speedKmh: p.vehicle ? Math.round((air ? p.vehicle.speed : Math.abs(p.vehicle.forwardSpeed)) * 3.6) : 0, vehicleName: p.vehicle?.spec.name, valuation: this.missions.valuation || undefined, users: this.missions.users || undefined,
-      weaponIcon: p.vehicle ? 'phone' : (this.progress.missionsDone.includes('vibe_coding') ? 'laptop' : 'fist'), demerit: this.fines.licence.points, suspended: this.fines.licence.suspended,
+      weaponIcon: p.vehicle ? 'phone' : this.durians.carried ? 'durian' : (this.progress.missionsDone.includes('vibe_coding') ? 'laptop' : 'fist'), weaponCount: p.vehicle ? 0 : this.durians.carried, demerit: this.fines.licence.points, suspended: this.fines.licence.suspended,
       altitude: air ? Math.round(p.vehicle.position.y) : null, vspeed: air ? p.vehicle.body.linvel().y : 0, heading: air ? p.vehicle.yaw() : 0 });
     // zone names
     this._zoneT = (this._zoneT || 0) - dt;

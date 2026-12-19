@@ -106,7 +106,7 @@ export class Ambient {
     if (!this.mrtBusy && !g.missions.active && !g.player.vehicle && g.player.state === 'foot') {
       for (const s of this.stations) {
         s.cool -= dt;
-        if (s.cool <= 0 && g.player.position.distanceTo(s.pos) < 1.6) { s.cool = 6; this.ride(s); break; }
+        if (s.cool <= 0 && g.player.position.distanceTo(s.pos) < 1.6) { s.cool = 6; if (!g.durians?.mrt(s.name)) this.ride(s); break; } // (stopped at the gantry with a durian: Fine City)
       }
     }
     // nightly fireworks over Marina Bay, 21:00-21:04 game time

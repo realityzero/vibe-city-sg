@@ -19,12 +19,12 @@ const BTN = {
   climb: ['CLIMB', 'Space'], fast: ['FAST', 'ShiftLeft', true], board: ['BOARD', 'KeyF'],
   gas: ['GAS', 'KeyW', true], brake: ['BRAKE', 'KeyS', true], hbrake: ['DRIFT', 'Space', true], exit: ['EXIT', 'KeyF'],
   horn: ['HORN', 'KeyH'], nitro: ['KOPI', 'KeyB', true], flash: ['FLASH', 'KeyL'],
-  up: ['UP', 'Space', true], down: ['DOWN', 'ShiftLeft', true],
+  durian: ['THROW', 'KeyG'], up: ['UP', 'Space', true], down: ['DOWN', 'ShiftLeft', true],
 };
 // per mode: [button, slot]. Slots fan out from the bottom-right corner: a big thumb button, b left of it, c above it,
 // d up-left between them (enter / exit), e f g small ones further out
 const MODES = {
-  foot: [['jump', 'a'], ['run', 'b'], ['punch', 'c'], ['enter', 'd']],
+  foot: [['jump', 'a'], ['run', 'b'], ['punch', 'c'], ['enter', 'd'], ['durian', 'e']],
   swim: [['climb', 'a'], ['fast', 'b'], ['board', 'd']],
   car: [['gas', 'a'], ['brake', 'b'], ['hbrake', 'c'], ['exit', 'd'], ['flash', 'e'], ['nitro', 'g']],
   boat: [['gas', 'a'], ['brake', 'b'], ['exit', 'd'], ['horn', 'e']],
@@ -181,7 +181,7 @@ export class TouchControls {
   }
 
   buildCluster(mode) {
-    this.cluster.textContent = '';
+    this.cluster.textContent = ''; this.durianN = -1;
     for (const [id, slot] of MODES[mode]) {
       const [label, code, hold] = BTN[id];
       const b = el('button', `btn s-${slot} b-${id}`, label);
@@ -199,7 +199,7 @@ export class TouchControls {
     const mode = v ? (v.isAircraft || v.spec.kind === 'drone' ? 'air' : v.isBoat ? 'boat' : 'car') : p?.swimming ? 'swim' : 'foot';
     if (mode !== this.mode) { this.releaseAll(); this.mode = mode; this.buildCluster(mode); this.root.dataset.mode = mode; }
     const auto = mode === 'car' && !!g.settings.autoGas;
-    const flags = `${play ? 'play ' : ''}${ctl ? 'ctl ' : ''}${g._nearVehicle ? 'near ' : ''}${g.hype?.kopiEl?.style.display === 'block' ? 'kopi ' : ''}${g.dragRace?.asking ? 'race ' : ''}${auto ? 'auto ' : ''}${g.ui._sub || g.ui.skippable ? 'sub' : ''}`;
+    const flags = `${play ? 'play ' : ''}${ctl ? 'ctl ' : ''}${g._nearVehicle ? 'near ' : ''}${g.hype?.kopiEl?.style.display === 'block' ? 'kopi ' : ''}${g.dragRace?.asking ? 'race ' : ''}${mode === 'foot' && g.durians?.carried ? 'durian ' : ''}${auto ? 'auto ' : ''}${g.ui._sub || g.ui.skippable ? 'sub' : ''}`;
     if (flags !== this.flags) {
       if (this.flags.includes('ctl') && !ctl) this.releaseAll();
       this.flags = flags;
@@ -208,6 +208,9 @@ export class TouchControls {
     // auto-gas: the throttle is down while the thumb is on the stick (pulled back or BRAKE held: off, so S reverses)
     const st = this.input.stick, w = auto && ctl && st.active && st.y > -0.3 && !this.held.has('KeyS');
     if (w !== this.autoW) { this.autoW = w; this.key('KeyW', w); }
+    // THROW counts the durians in hand
+    const dn = mode === 'foot' ? g.durians?.carried || 0 : 0;
+    if (dn !== this.durianN) { this.durianN = dn; const b = this.cluster.querySelector('.b-durian'); if (b) b.innerHTML = dn > 1 ? `THROW<small>×${dn}</small>` : 'THROW'; }
     // the radio button names the station (it only shows in a car)
     const radio = g.audio?.radio, cur = mode === 'car' && radio ? radio.current : null;
     if (cur !== this.station) {
