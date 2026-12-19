@@ -30,6 +30,19 @@ function painted(geo, hex) {
 const at = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => geo.applyMatrix4(_m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(1, 1, 1)));
 const box = (w, h, d, x, y, z, hex, ry = 0) => painted(at(new THREE.BoxGeometry(w, h, d), x, y, z, 0, ry), hex);
 const cyl = (r, h, x, y, z, hex, seg = 10) => painted(at(new THREE.CylinderGeometry(r, r, h, seg), x, y, z), hex);
+const ellipsoid = (rx, ry, rz, x, y, z, hex) => painted(at(new THREE.SphereGeometry(1, 14, 8).scale(rx, ry, rz), x, y, z), hex);
+/** a length `len` from z0 aft of rounded-rectangle section w x h (corner radius r), centred on (x, y) */
+function tube(w, h, r, len, x, y, z0, hex) {
+  const S = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r;
+  S.moveTo(-a, -h / 2); S.lineTo(a, -h / 2); S.quadraticCurveTo(w / 2, -h / 2, w / 2, -b); S.lineTo(w / 2, b); S.quadraticCurveTo(w / 2, h / 2, a, h / 2);
+  S.lineTo(-a, h / 2); S.quadraticCurveTo(-w / 2, h / 2, -w / 2, b); S.lineTo(-w / 2, -b); S.quadraticCurveTo(-w / 2, -h / 2, -a, -h / 2);
+  return painted(at(new THREE.ExtrudeGeometry(S, { depth: len, bevelEnabled: false, curveSegments: 3 }), x, y, z0), hex);
+}
+/** the Chinook's tall rear pylon: its side profile (z, y), 2 m wide */
+function pylon(hex) {
+  const S = new THREE.Shape([[1.8, 3.9], [6.7, 3.9], [6.95, 4.6], [6.9, 6.3], [4.7, 6.4], [3.5, 5.2]].map(([z, y]) => new THREE.Vector2(z, y)));
+  return painted(new THREE.ExtrudeGeometry(S, { depth: 2.0, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(1.0, 0, 0), hex);
+}
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 /** a mesh drawn with the crowd props' instanced program (count 1, or n copies) */
 const single = (geo, mat, name, n = 1) => { const m = new THREE.InstancedMesh(geo, mat, n); m.name = name; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; for (let i = 0; i < n; i++) m.setMatrixAt(i, _m.identity()); return m; };
@@ -92,8 +105,16 @@ function flagTexture() {
     }
   });
 }
+/** a spinning rotor seen as a disc: clear at the hub, faint across the blades' sweep, a darker band at the tips */
+function rotorDiscTexture() {
+  return canvasTex(128, 128, (g, W) => {
+    const r = W / 2, gr = g.createRadialGradient(r, r, 0, r, r, r);
+    for (const [t, a] of [[0, 0], [0.06, 0], [0.12, 0.2], [0.8, 0.16], [0.9, 0.3], [0.96, 0.34], [0.985, 0.1], [1, 0]]) gr.addColorStop(t, `rgba(24,26,24,${a})`);
+    g.fillStyle = gr; g.fillRect(0, 0, W, W);
+  });
+}
 const FLAG_W = 16, FLAG_H = 10.7, FLAG_NX = 12, FLAG_NY = 8;
-const ROTORS = [[0, -6.2, 5.7, 1], [1, 5.8, 6.4, -1]]; // the Chinook's hubs: [instance, z, y, spin]
+const ROTORS = [[0, -6.3, 5.5, 1], [1, 5.9, 6.85, -1]]; // the Chinook's hubs: [instance, z, y, spin]
 const NDP_AT = 18.75;                                                     // hour the rehearsal starts (Saturdays)
 const SHOW = { jump: 22, fireworks: 92, end: 125 };                        // s into it: the Red Lions jump, fireworks, done
 const BAY = new THREE.Vector3(1120, 0, -260);                             // the Float @ Marina Bay (fireworks over the water)
@@ -271,19 +292,37 @@ export class LocalSpice {
 
   // ------------------------------------------------------------------------------------------ NDP rehearsal
   buildNdp() {
-    const g = this.game, vc = this.vc, olive = 0x5d6450, dark = 0x3a3e36;
-    // the Chinook: a long box fuselage, the tall rear pylon, sponsons, the ramp; forward -z
-    const body = mergeGeometries([
-      box(3.4, 3.6, 13.5, 0, 2.2, 0, olive), box(3.1, 2.6, 1.6, 0, 1.9, -7.5, olive), box(2.4, 1.4, 0.9, 0, 2.6, -8.4, 0x7f9aa0), // cab and glazing
-      box(2.2, 2.2, 3.4, 0, 4.6, 5.3, olive), box(1.6, 1.2, 2.2, 0, 4.4, -6.2, olive), // pylons
-      box(4.6, 1.2, 4.8, 0, 0.9, 0.6, dark), box(2.8, 0.25, 2.2, 0, 1.3, 7.4, dark, 0), // sponsons, ramp
-      cyl(0.25, 1.1, 0, 5.8, 5.8, dark, 8), cyl(0.25, 0.9, 0, 5.2, -6.2, dark, 8), // rotor masts
-      cyl(0.18, 0.7, -1.2, 0.3, -5.5, 0x222222), cyl(0.18, 0.7, 1.2, 0.3, -5.5, 0x222222), cyl(0.2, 0.7, -1.3, 0.3, 4.5, 0x222222), cyl(0.2, 0.7, 1.3, 0.3, 4.5, 0x222222), // wheels
-      box(0.12, 22, 0.12, 0, -10.6, 0.4, 0x2a2a2a), // the flag's cable
-      box(0.5, 0.5, 0.5, 0, -21.6, 0.4, 0x2a2a2a), // its weight
-    ]);
-    const blades = mergeGeometries([0, 1, 2].map(k => painted(at(new THREE.BoxGeometry(0.55, 0.06, 9.2), Math.sin(k * 2.094) * 4.6, 0, Math.cos(k * 2.094) * 4.6, 0, k * 2.094, 0), 0x2a2c2a)));
+    const g = this.game, vc = this.vc, olive = 0x4b5443, dark = 0x363b31, glass = 0x1f2a30, tyre = 0x1c1c1c;
+    // the RSAF CH-47 Chinook (forward -z): a long fuselage of rounded section with a bulbous cockpit, the low front pylon
+    // over the cockpit and the tall rear one with an engine either side of it, sponsons along the lower sides, four
+    // fixed wheels, the cabin's row of windows; the flag's cable from the cargo hook
+    const nacelle = x => painted(at(new THREE.CylinderGeometry(0.5, 0.42, 3.0, 10), x, 5.0, 5.0, Math.PI / 2), dark);
+    const wheel = (x, y, z) => painted(at(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 12), x, y, z, 0, 0, Math.PI / 2), tyre);
+    const parts = [
+      tube(3.6, 3.3, 0.8, 13.0, 0, 2.35, -6.3, olive),
+      ellipsoid(1.8, 1.65, 2.0, 0, 2.35, -6.3, olive),                                              // the cockpit
+      painted(at(new THREE.BoxGeometry(2.3, 0.72, 0.1), 0, 3.08, -7.82, 0.8), glass),                // windscreen
+      tube(1.5, 1.0, 0.4, 2.2, 0, 4.4, -7.0, olive), ellipsoid(0.75, 0.5, 0.9, 0, 4.4, -7.0, olive), // front pylon
+      pylon(olive), nacelle(1.45), nacelle(-1.45),                                                  // rear pylon, engines
+      cyl(0.22, 0.7, 0, 5.15, -6.3, dark, 8), cyl(0.24, 0.6, 0, 6.5, 5.9, dark, 8),                 // rotor masts
+      tube(0.9, 1.1, 0.4, 7.4, 2.2, 1.3, -2.4, dark), tube(0.9, 1.1, 0.4, 7.4, -2.2, 1.3, -2.4, dark), // sponsons
+      painted(at(new THREE.BoxGeometry(3.0, 0.2, 2.0), 0, 0.85, 6.0, -0.3), dark),                  // the ramp
+      box(0.15, 0.7, 0.15, 1.1, 0.4, -4.2, dark), box(0.15, 0.7, 0.15, -1.1, 0.4, -4.2, dark), wheel(1.1, 0.1, -4.2), wheel(-1.1, 0.1, -4.2),
+      box(0.15, 0.6, 0.15, 2.2, 0.5, 3.6, dark), box(0.15, 0.6, 0.15, -2.2, 0.5, 3.6, dark), wheel(2.2, 0.2, 3.6), wheel(-2.2, 0.2, 3.6),
+      box(0.12, 22.3, 0.12, 0, -10.45, 0.4, 0x2a2a2a), // the flag's cable
+      box(0.5, 0.5, 0.5, 0, -21.6, 0.4, 0x2a2a2a),     // its weight
+    ];
+    for (const x of [-1.66, 1.66]) parts.push(box(0.08, 0.6, 1.0, x, 3.0, -6.6, glass));
+    for (let k = 0; k < 6; k++) for (const x of [-1.81, 1.81]) parts.push(box(0.06, 0.4, 0.4, x, 2.9, -4.0 + k * 1.6, glass));
+    const body = mergeGeometries(parts);
+    const blades = mergeGeometries([cyl(0.35, 0.3, 0, 0, 0, dark, 8), ...[0, 1, 2].map(k => painted(at(new THREE.BoxGeometry(0.6, 0.06, 9.0), Math.sin(k * 2.094) * 4.7, 0, Math.cos(k * 2.094) * 4.7, 0, k * 2.094, 0), 0x1d1f1d))]);
     this.heli = single(body, vc, 'chinook'); this.rotors = single(blades, vc, 'chinookRotors', 2);
+    // each rotor's blur: a faint disc, darker at the tips (the traffic's headlight pools' program: an instanced, coloured,
+    // textured basic material)
+    const disc = new THREE.CircleGeometry(9.2, 40).rotateX(-Math.PI / 2);
+    this.discs = new THREE.InstancedMesh(mergeGeometries([disc, disc.clone().rotateX(Math.PI)]), new THREE.MeshBasicMaterial({ map: rotorDiscTexture(), transparent: true, depthWrite: false }), 2);
+    for (let i = 0; i < 2; i++) this.discs.setColorAt(i, new THREE.Color(1, 1, 1));
+    this.discs.name = 'chinookDiscs'; this.discs.frustumCulled = false;
     // the state flag on the cable: front and back faces, waving as it streams behind
     const tex = flagTexture();
     this.flagMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.12, roughness: 0.8 });
@@ -302,7 +341,7 @@ export class LocalSpice {
     for (let k = 0; k < 7; k++) { const a = (k - 3) * 0.16; cells.push(painted(at(new THREE.BoxGeometry(0.42, 0.22, 1.25), Math.sin(a) * 2.6, Math.cos(a) * 2.6 - 2.6 + 3.9, 0, 0, 0, -a), k % 2 ? 0xf2f2f2 : 0xd71c24)); }
     for (const s of [-1, 1]) cells.push(painted(at(new THREE.CylinderGeometry(0.006, 0.006, 2.3, 3), s * 0.55, 2.7, 0, 0, 0, s * 0.42), 0x999999));
     this.canopies = single(mergeGeometries(cells), vc, 'redLionCanopies', 6);
-    this.ndp = new THREE.Group(); this.ndp.add(this.heli, this.rotors, this.flag, this.canopies); this.ndp.visible = false; this.ndp.name = 'ndp';
+    this.ndp = new THREE.Group(); this.ndp.add(this.heli, this.rotors, this.discs, this.flag, this.canopies); this.ndp.visible = false; this.ndp.name = 'ndp';
     g.scene.add(this.ndp);
     this.jumpers = []; this.fwT = 0; this.rot = 0;
     // the flypast's line: east to west across the bay, over the Float, on past the Padang
@@ -321,13 +360,13 @@ export class LocalSpice {
     if (run > SHOW.end || g.missions?.active) { this.endNdp(); return; }
     // the Chinook along its line at 32 m/s, the flag streaming behind it
     const k = this.at(run * 32);
-    this.heli.visible = this.rotors.visible = this.flag.visible = !!k;
+    this.heli.visible = this.rotors.visible = this.discs.visible = this.flag.visible = !!k;
     if (k) {
       const { p, yaw } = k;
       this.heli.setMatrixAt(0, _m.compose(p, _q.setFromEuler(_e.set(0.05, yaw, 0, 'YXZ')), _s.set(1, 1, 1))); this.heli.instanceMatrix.needsUpdate = true;
       this.rot += dt * 22;
-      for (const [i, z, y, dir] of ROTORS) { _v.set(0, y, z).applyEuler(_e.set(0.05, yaw, 0, 'YXZ')).add(p); this.rotors.setMatrixAt(i, _m.compose(_v, _q.setFromEuler(_e.set(0.05, yaw + this.rot * dir, 0, 'YXZ')), _s)); }
-      this.rotors.instanceMatrix.needsUpdate = true;
+      for (const [i, z, y, dir] of ROTORS) { _v.set(0, y, z).applyEuler(_e.set(0.05, yaw, 0, 'YXZ')).add(p); _m.compose(_v, _q.setFromEuler(_e.set(0.05, yaw + this.rot * dir, 0, 'YXZ')), _s); this.rotors.setMatrixAt(i, _m); this.discs.setMatrixAt(i, _m); }
+      this.rotors.instanceMatrix.needsUpdate = this.discs.instanceMatrix.needsUpdate = true;
       this.waveFlag(p, yaw);
       // its twin rotors thudding overhead (the helicopter engine sound, placed on it)
       const snd = this._snd ||= { rpm: 1, throttle: 0.75, speed: 32, position: null }; snd.position = p;
