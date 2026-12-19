@@ -35,7 +35,9 @@ export const C = {
   // the roast and drinks stalls, the cleaners' trolleys
   roast: [0x9a4a1c, 0xb8662a].map(lin), charSiu: lin(0x8a1c14), fridge: lin(0xdcdcd8), fridgeGlow: lin(0xd8ecf0),
   can: [0xd8261e, 0x1f56b8, 0x2b8f3e, 0xf2c230, 0xe86a1c, 0xe8e4dc].map(lin), urn: [0xf2ecd8, 0x8a5a22, 0xc8d860].map(lin), cooler: lin(0x2f6fb0),
-  trayStack: [0x2a5aa8, 0x2b8f3e].map(lin), bowl: lin(0xe8e4da), binBag: lin(0x1e1f22),
+  trayStack: [0x2a5aa8, 0x2b8f3e].map(lin), bowl: lin(0xe8e4da), binBag: lin(0x1e1f22), soup: lin(0xd8c48a), bamboo: lin(0xc8a060),
+  // Maxwell's stall fronts: the old market's green paint and cream trim
+  mxGreen: lin(0x2f6a48), mxCream: lin(0xe8dcbc),
   bicycle: [0x222426, 0x2f6fd6, 0xc23a2a, 0xe8e8e0, 0x3a7a3a].map(lin),
   chessBoard: lin(0xd8b27a), chessLine: lin(0x5a3a1a), chessRed: lin(0xb82a22), chessBlack: lin(0x1e1e1e),
   tent: [[0x2f5fa8, 0xf2f2ee], [0xd84a7a, 0xf8f0e0]].map(p => p.map(lin)), cloth: lin(0xf4f2ec), tentChair: [0x1f56b8, 0xc8202a].map(lin),
@@ -48,8 +50,15 @@ export const C = {
   delivery: [0x1f9e4a, 0xd6246e, 0x18b8a8].map(lin), recycle: lin(0x1f5fb0), recycleLid: lin(0x163f80),
   // night market canopies: red, blue, yellow and green, striped with white; warm white bulbs
   pasar: [[0xc8202a, 0xf2f0ea], [0x1f56b8, 0xf2f0ea], [0xf2c230, 0xc8202a], [0x2b8f3e, 0xf2f0ea]].map(p => p.map(lin)),
-  tee: [0x2f4f7a, 0xc8c2b4, 0x8a2a2a, 0x3a6a4a, 0x1e1f22, 0xe8e4dc, 0xd8a23a, 0x6a4a8a].map(lin), peg: lin(0xc9c4b8),
-  bulb: lin(0xffd9a0), hotplate: lin(0x5a2a14), foam: lin(0xf4f2ec), gas: [0xd8481e, 0x2f6fb0].map(lin),
+  tee: [0x2f4f7a, 0xc8c2b4, 0x8a2a2a, 0x3a6a4a, 0x1e1f22, 0xe8e4dc, 0xd8a23a, 0x6a4a8a].map(lin),
+  bulb: lin(0xffd9a0), hotplate: lin(0x5a2a14), foam: lin(0xf4f2ec), gas: [0xd8481e, 0x2f6fb0].map(lin), paper: lin(0xb8925a),
+  // its wares: burger patties in their egg wraps and the buns, apam balik in its pans, takoyaki, Turkish ice cream and
+  // its cones, the lok lok pot and skewers, the mala stall's baskets, the drinks in their dispensers, sugarcane
+  iron: lin(0x2a2a2c), patty: lin(0x5a3218), bun: lin(0xd8a050), eggWrap: lin(0xf2d878), sauce: [0xc8201a, 0xe8c020].map(lin),
+  apam: lin(0xe0b050), peanut: lin(0x9a6a32), tako: lin(0xb8742a), takoSauce: lin(0x3a1e0e),
+  iceCream: [0xf2a8c0, 0xf4f0e6, 0x6a3a1e, 0xa8c878].map(lin), cone: lin(0xd8a050), broth: lin(0xc8481a), stick: lin(0xc9a46a),
+  skewerFood: [0xf4f0e6, 0xc8281e, 0xe87a2a, 0xf2d24a, 0x5aa02c, 0x8a5a2a].map(lin), basket: [0xc8202a, 0x2b8f3e, 0x1f56b8].map(lin),
+  drink: [0xe8689a, 0xf08a1c, 0x9ac848].map(lin), cane: lin(0x7a8a3a),
 };
 
 // ---------------------------------------------------------------- geometry writer
@@ -441,17 +450,14 @@ export const PIECE = {
     K.quad(-e, y - 0.06, e, e, y - 0.06, e, e, y - 0.06, -e, -e, y - 0.06, -e, C.mulch);
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + h * 3, r = e * 0.62; K.prism(Math.cos(a) * r, Math.sin(a) * r, y - 0.06, y + 0.3, 0.32, 0.12, 5, pick(C.shrub, h * 3 + k)); }
   },
-  // a night-market stall: a 3 x 3 m canopy on four poles over a trestle of wares, a stool behind it. Bare bulbs hang
-  // from the front valance; at night they light the canopy's underside, the cloth and the wares (and a warm pool on the
-  // paving: world/nightglow.js)
   // a night-market stall, 3 x 3 m (local +z its front, onto the aisle): a striped canopy on four poles, its valance and
-  // the header board's backing (the banner itself is a sign-atlas card: streetfurniture.js), bulbs under the valance,
-  // half a string of bulbs out over the aisle to meet the stall opposite's (PASAR.AISLE). Variants (PASAR.FOOD of them
-  // food, the rest goods; four canopy colours): a food stall's counter has its hotplate and steamer, the styrofoam
-  // boxes, a gas cylinder behind; a goods stall's, piles of T-shirts and a pegboard of phone cases
+  // the header board's backing (the banner itself is a sign-atlas card: streetfurniture.js), bulbs under the valance and
+  // half a string of them out over the aisle to meet the stall opposite's (PASAR.AISLE); at night they light the
+  // canopy's underside and the wares (and a warm pool on the paving: world/nightglow.js). A trestle counter skirted in
+  // the canopy's colour under a steel top, on its left a crate the stall's durian can sit on (world/durians.js), and on
+  // it what the stall sells, read from the aisle: PASAR_WARES[v]
   pasar(K, h) {
-    const v = Math.floor(h * PASAR.VARIANTS), food = v < PASAR.FOOD, [a, b] = C.pasar[v % 4], s = 1.5, y0 = PASAR.Y0, y1 = y0 + 0.55;
-    const P = k => C.produce[(v * 3 + k * 2) % C.produce.length];
+    const v = Math.floor(h * PASAR.VARIANTS), [a, b] = C.pasar[v % 4], s = 1.5, y0 = PASAR.Y0, y1 = y0 + 0.55;
     for (const [x, z] of [[s, s], [-s, s], [-s, -s], [s, -s]]) K.box(x * 0.97, 0, z * 0.97, 0.03, y0, 0.03, C.steel);
     const corners = [[s, s], [-s, s], [-s, -s], [s, -s]];
     for (let k = 0; k < 4; k++) {
@@ -474,25 +480,10 @@ export const PIECE = {
       K.quad(0.75, ya, za, 0.75, ya + 0.012, za, 0.75, yb + 0.012, zb, 0.75, yb, zb, C.dark); K.quad(0.75, yb, zb, 0.75, yb + 0.012, zb, 0.75, ya + 0.012, za, 0.75, ya, za, C.dark);
     }
     for (const t of [0.4, 0.88]) { const z = s + half * t, y = wy - sag * t * (2 - t) - 0.06; K.prism(0.75, z, y, y + 0.06, 0.03, 0.045, 5, lit(C.bulb, 7)); K.discDown(0.75, z, y, 0.03, 5, lit(C.bulb, 7)); }
-    // the counter (clothed, lit on top) and, on its left, a crate the stall's durian can sit on (world/durians.js)
-    K.box(0, 0, 0.75, 1.3, 0.76, 0.45, C.cloth);
-    K.quad(-1.3, 0.765, 1.2, 1.3, 0.765, 1.2, 1.3, 0.765, 0.3, -1.3, 0.765, 0.3, lit(C.cloth, 1));
-    K.box(-0.32, 0.76, 0.75, 0.24, 0.12, 0.3, pick(C.crate, h)); K.box(-0.32, 0.88, 0.75, 0.2, 0.05, 0.26, lit(P(0), 1));
-    if (food) {
-      K.box(0.55, 0.76, 0.62, 0.42, 0.08, 0.28, C.wok); K.box(0.55, 0.84, 0.62, 0.38, 0.012, 0.24, lit(C.hotplate, 1));   // the hotplate
-      K.prism(-0.95, 0.75, 0.76, 1.02, 0.17, 0.17, 8, C.stainless); K.prism(-0.95, 0.75, 1.02, 1.08, 0.17, 0.05, 8, C.stainless); // the steamer
-      for (let k = 0; k < 3; k++) K.box(0.05, 0.76 + k * 0.07, 0.95, 0.16, 0.065, 0.12, C.foam);
-      K.prism(-0.9, -0.9, 0, 0.62, 0.15, 0.15, 10, C.gas[v % 2]); K.prism(-0.9, -0.9, 0.62, 0.7, 0.15, 0.06, 10, C.gas[v % 2]);
-      K.box(0.8, 0, -0.85, 0.35, 0.42, 0.25, C.cooler);
-    } else {
-      const T = k => C.tee[(v * 5 + k * 3) % C.tee.length];
-      for (let k = 0; k < 3; k++) for (let n = 0; n < 5; n++) K.box(0.25 + k * 0.38, 0.765 + n * 0.035, 0.72 + (n % 2) * 0.02, 0.16, 0.032, 0.2, T(k * 5 + n));
-      K.box(0, 0.2, -1.42, 1.3, 1.6, 0.02, C.peg);                                                            // the pegboard
-      for (let r = 0; r < 5; r++) for (let k = 0; k < 9; k++) {
-        const x = -1.08 + k * 0.27, y = 0.42 + r * 0.29;
-        K.quad(x - 0.045, y, -1.385, x + 0.045, y, -1.385, x + 0.045, y + 0.17, -1.385, x - 0.045, y + 0.17, -1.385, T(r * 9 + k + 1));
-      }
-    }
+    K.box(0, 0, 0.75, 1.3, 0.74, 0.45, a);
+    K.box(0, 0.74, 0.75, 1.32, 0.025, 0.47, lit(C.steel, 1));
+    K.box(-0.32, PASAR.TOP, 0.75, 0.24, 0.115, 0.3, pick(C.crate, h)); K.box(-0.32, PASAR.TOP + 0.115, 0.75, 0.21, 0.05, 0.27, C.paper);
+    PASAR_WARES[v](K, v);
     K.prism(0.4, -0.7, 0, 0.44, 0.16, 0.13, 6, pick(C.stool, h * 5));
   },
   // 7 x 4 m: pull-up bars, parallel bars, a sit-up bench and a waist-twister
@@ -510,11 +501,113 @@ export const PIECE = {
 };
 
 // a night-market stall: canopy height, the aisle between the rows (stall fronts 1.5 m out from their centres), the
-// header banner (centre height over the valance, size) and its dish cards, and of PASAR.VARIANTS, how many sell food
-export const PASAR = { Y0: 2.4, AISLE: 3.0, PITCH: 3.0, BOARD_Y: 2.6, BOARD_W: 2.7, BOARD_H: 0.42, VARIANTS: 8, FOOD: 6 };
+// header banner (centre height over the valance, size) and its dish cards, the counter's top; its variants: the first
+// FOOD of them cook what the banners of the same index sell (gfx/signAtlas.js PASAR_FOOD; GRILLS of them over a flame),
+// then the drinks stall, then the goods stall
+export const PASAR = { Y0: 2.4, AISLE: 3.0, PITCH: 3.0, BOARD_Y: 2.6, BOARD_W: 2.7, BOARD_H: 0.42, TOP: 0.765, VARIANTS: 8, FOOD: 6, DRINKS: 6, GRILLS: [0, 1, 2, 4, 5] };
+// What each variant has on its counter (right of the crate, x 0..1.25, and on the left, x < -0.6), lit by its bulbs
+// (n 2) so it reads from the aisle at night
+const T0 = PASAR.TOP;
+const cooking = (K, v) => {
+  K.prism(-0.9, -0.9, 0, 0.62, 0.15, 0.15, 10, C.gas[v % 2]); K.prism(-0.9, -0.9, 0.62, 0.7, 0.15, 0.06, 10, C.gas[v % 2]);
+  K.box(0.8, 0, -0.85, 0.35, 0.42, 0.25, C.cooler);
+};
+/** a skewer lying across the counter toward the aisle at (x, z0..z0 + 0.3), y up: the stick and three pieces on it */
+const skewer = (K, x, y, z0, k) => {
+  K.box(x, y, z0 + 0.15, 0.005, 0.01, 0.15, C.stick);
+  for (let m = 0; m < 3; m++) K.box(x, y, z0 + 0.09 + m * 0.07, 0.022, 0.035, 0.028, lit(C.skewerFood[(k * 2 + m * 3) % C.skewerFood.length], 2));
+};
+export const PASAR_WARES = [
+  // Ramly burger: the griddle, patties frying and three already wrapped in egg, the opened buns, the sauce bottles
+  (K, v) => {
+    K.box(0.62, T0, 0.72, 0.5, 0.05, 0.3, C.iron); K.box(0.62, T0 + 0.05, 0.72, 0.47, 0.004, 0.27, lit(C.hotplate, 1));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+      const x = 0.32 + i * 0.3, z = 0.6 + j * 0.25;
+      if (j) K.box(x, T0 + 0.054, z, 0.11, 0.03, 0.08, lit(C.eggWrap, 2)); else K.prism(x, z, T0 + 0.054, T0 + 0.075, 0.075, 0.075, 8, lit(C.patty, 2));
+    }
+    K.box(-0.95, T0, 0.6, 0.26, 0.015, 0.2, C.stainless);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) K.prism(-1.11 + i * 0.16, 0.5 + j * 0.2, T0 + 0.015, T0 + 0.045, 0.06, 0.05, 8, lit(C.bun, 2));
+    for (let k = 0; k < 2; k++) K.prism(-0.72 + k * 0.08, 0.42, T0, T0 + 0.17, 0.028, 0.022, 6, C.sauce[k]);
+    cooking(K, v);
+  },
+  // apam balik: two round pans on the boil, a pancake in each under its peanuts, folded wedges stacked on a plate
+  (K, v) => {
+    for (const x of [0.38, 0.92]) {
+      K.prism(x, 0.72, T0, T0 + 0.06, 0.2, 0.22, 10, C.iron); K.prism(x, 0.72, T0 + 0.06, T0 + 0.064, 0.185, 0.185, 10, lit(C.apam, 2));
+      for (let k = 0; k < 7; k++) { const a = k * 2.4 + x, r = 0.04 + (k % 3) * 0.045; K.box(x + Math.cos(a) * r, T0 + 0.064, 0.72 + Math.sin(a) * r, 0.012, 0.006, 0.012, C.peanut); }
+    }
+    K.prism(-0.95, 0.62, T0, T0 + 0.012, 0.22, 0.22, 10, C.foam);
+    for (let k = 0; k < 4; k++) K.box(-1.02 + (k % 2) * 0.14, T0 + 0.012 + Math.floor(k / 2) * 0.05, 0.56 + (k % 2) * 0.1, 0.1, 0.05, 0.06, lit(k % 2 ? C.apam : C.bun, 2));
+    cooking(K, v);
+  },
+  // takoyaki: the cast-iron pan of balls turning in their wells, boats of six on the left with their sauce
+  (K, v) => {
+    K.box(0.62, T0, 0.72, 0.44, 0.06, 0.27, C.iron);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) K.prism(0.27 + i * 0.14, 0.56 + j * 0.16, T0 + 0.06, T0 + 0.1, 0.05, 0.035, 6, lit(C.tako, 2));
+    for (let k = 0; k < 3; k++) {
+      const x = -1.08 + k * 0.17, z = 0.5 + (k % 2) * 0.12;
+      K.box(x, T0, z, 0.065, 0.03, 0.1, C.foam);
+      for (let m = 0; m < 3; m++) K.prism(x, z - 0.06 + m * 0.06, T0 + 0.03, T0 + 0.07, 0.03, 0.022, 6, lit(C.tako, 2));
+      K.box(x, T0 + 0.068, z, 0.012, 0.004, 0.09, C.takoSauce);
+    }
+    cooking(K, v);
+  },
+  // Turkish ice cream: the freezer's four wells heaped in pink, vanilla, chocolate and pistachio, a stack of cones, the
+  // long steel paddle stood up behind
+  (K, v) => {
+    K.box(0.65, T0, 0.7, 0.6, 0.16, 0.34, C.stainless);
+    for (let k = 0; k < 4; k++) { const x = 0.25 + k * 0.27; K.prism(x, 0.7, T0 + 0.16, T0 + 0.22, 0.12, 0.08, 8, lit(C.iceCream[k], 2)); K.prism(x, 0.7, T0 + 0.22, T0 + 0.25, 0.08, 0.03, 8, lit(C.iceCream[k], 2)); }
+    for (const [x, z] of [[-1.0, 0.5], [-0.86, 0.6], [-1.02, 0.66]]) for (let m = 0; m < 5; m++) K.prism(x, z, T0 + m * 0.05, T0 + m * 0.05 + 0.11, 0.008, 0.042, 6, lit(C.cone, 2), false);
+    K.box(1.1, T0 + 0.16, 0.42, 0.012, 1.05, 0.012, C.steel);
+    K.box(0.8, 0, -0.85, 0.35, 0.42, 0.25, C.cooler);
+  },
+  // lok lok: the pot of red broth on its ring, trays of skewers laid out for the picking (fishballs, sausages, crab
+  // sticks, tofu, greens), more of them in a second tier behind
+  (K, v) => {
+    K.prism(0.98, 0.68, T0, T0 + 0.28, 0.22, 0.22, 10, C.stainless); K.prism(0.98, 0.68, T0 + 0.268, T0 + 0.272, 0.205, 0.205, 10, lit(C.broth, 2));
+    K.box(0.38, T0, 0.78, 0.34, 0.015, 0.34, C.stainless); K.box(0.38, T0, 0.42, 0.34, 0.12, 0.08, C.stainless);
+    for (let k = 0; k < 9; k++) { skewer(K, 0.08 + k * 0.075, T0 + 0.015, 0.5 + (k % 2) * 0.04, k); skewer(K, 0.08 + k * 0.075, T0 + 0.12, 0.28, k + 5); }
+    K.box(-0.95, T0, 0.62, 0.26, 0.015, 0.3, C.stainless);
+    for (let k = 0; k < 6; k++) skewer(K, -1.15 + k * 0.08, T0 + 0.015, 0.4, k + 2);
+    cooking(K, v);
+  },
+  // mala xiang guo: baskets of the day's vegetables, mushrooms, tofu, meats and fish balls to pick from, the wok of red
+  // chilli oil
+  (K, v) => {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
+      const x = 0.13 + i * 0.29, z = 0.45 + j * 0.27, k = i * 3 + j;
+      K.box(x, T0, z, 0.13, 0.08, 0.12, C.basket[k % 3]); K.box(x, T0 + 0.08, z, 0.115, 0.025, 0.105, lit(C.skewerFood[(k * 5 + 1) % C.skewerFood.length], 2));
+    }
+    K.prism(-0.95, 0.58, T0, T0 + 0.13, 0.1, 0.27, 10, C.wok, false); K.prism(-0.95, 0.58, T0 + 0.1, T0 + 0.104, 0.23, 0.23, 10, lit(C.broth, 2));
+    cooking(K, v);
+  },
+  // drinks: dispensers of bandung, orange and lime on the counter, a tub of cans on ice, sugarcane stood up behind
+  (K, v) => {
+    for (let k = 0; k < 3; k++) {
+      const x = 0.28 + k * 0.36;
+      K.prism(x, 0.6, T0, T0 + 0.42, 0.14, 0.14, 10, lit(C.drink[k], 2)); K.prism(x, 0.6, T0 + 0.42, T0 + 0.47, 0.145, 0.12, 10, C.steel);
+      K.box(x, T0 + 0.06, 0.76, 0.02, 0.04, 0.02, C.steel);
+    }
+    K.box(-0.95, T0, 0.62, 0.27, 0.2, 0.24, C.cooler); K.box(-0.95, T0 + 0.2, 0.62, 0.25, 0.004, 0.22, lit(C.foam, 2));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) K.prism(-1.1 + i * 0.15, 0.48 + j * 0.14, T0 + 0.14, T0 + 0.24, 0.034, 0.034, 6, lit(C.can[(i * 3 + j) % C.can.length], 2));
+    for (let k = 0; k < 7; k++) K.box(-0.9 + k * 0.06, 0, -0.5 - (k % 2) * 0.05, 0.018, 1.7 + (k % 3) * 0.1, 0.018, C.cane);
+    K.box(0.8, 0, -0.85, 0.35, 0.42, 0.25, C.cooler);
+  },
+  // goods: piles of folded T-shirts on the counter, a rail of them hung up behind
+  (K, v) => {
+    const T = k => C.tee[(v * 5 + k * 3) % C.tee.length];
+    for (let k = 0; k < 3; k++) for (let n = 0; n < 5; n++) K.box(0.25 + k * 0.38, T0 + n * 0.035, 0.72 + (n % 2) * 0.02, 0.16, 0.032, 0.2, T(k * 5 + n));
+    for (const x of [-1.25, 1.25]) K.box(x, 0, -1.2, 0.015, 1.8, 0.015, C.steel);
+    K.box(0, 1.78, -1.2, 1.25, 0.02, 0.015, C.steel);
+    for (let k = 0; k < 7; k++) {
+      const x = -1.02 + k * 0.34, col = lit(T(k + 1), 1);
+      K.box(x, 1.12, -1.2, 0.15, 0.56, 0.008, col); K.box(x, 1.52, -1.2, 0.17, 0.16, 0.01, col);
+    }
+  },
+];
 // colour variants per kind (h = (v + 0.5) / n); the order is the kind's index in the placement records
 export const VARIANTS = { kopitiam: 10, umbrella: 4, planter: 6, bench: 1, bikes: 3, cart: 3, pot: 6, stoneTable: 2, condenser: 1, playground: 4, fitness: 3, goods: 6,
-  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 6, fan: 3, trays: 2, bed: 6, gardenPalm: 3,
+  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 12, fan: 3, trays: 2, bed: 6, gardenPalm: 3,
   bin: 2, bollard: 1, treeBed: 3, pasar: 8, delivery: 3, recycle: 1, cleanCart: 1 };
 export const KINDS = Object.keys(VARIANTS);
 
@@ -552,23 +645,40 @@ export function linkway(K, L, roof) {
 
 // ---------------------------------------------------------------- hawker centre fittings
 // a stall seen from its aisle (local +z), its front on z = 0, its back at -D: tiled side walls, a stainless counter, its
-// own low ceiling; the lightbox and photo menus over the front (PANEL: y range, width) and the NEA sticker on the counter
-// (STICKER: x, y, size) are facade quads the city builder writes (they light up). What it sells picks the fittings
-// (STALL_TYPE: variant by the food on its board): a cook's wok range and shelves of jars behind a glass display of the
-// day's food, the roast stall's chickens and ducks hung in a glass case over the chopping block, the drinks stall's
-// glass-door fridges and its urns of soya bean milk, barley and sugarcane
+// own low ceiling with a tube light under it; the lightbox and photo menus over the front (PANEL: y range, width) and
+// the NEA sticker on the counter (STICKER: x, y, size) are facade quads the city builder writes (they light up). The
+// tube lights the back wall's tiles and the posters on the side walls. What it sells picks the fittings (STALL_TYPES,
+// by the food on its board): a cook's glass display of the day's dishes on the counter beside the pot, wok or steamer
+// they're cooked in (STALL_COOKS: steam rises off it, world/streetfurniture.js), a wok range and shelves of jars behind;
+// the roast stall's chickens and ducks hung in a glass case over the chopping block; the drinks stall's glass-door
+// fridges and its urns of soya bean milk, barley and sugarcane. Maxwell's stalls (the second STALL_TYPES variants) have
+// the old market's green-and-cream fronts.
 export const STALL = { W: 3.0, D: 2.6, PANEL: [1.72, 2.85], PANEL_W: 2.6, STICKER: [0.95, 0.6, 0.2] };
-export const STALL_ROAST = 4, STALL_DRINKS = 5;
-/** stall variant for the food on its board (signAtlas.js FOOD order) and a 0..1 seed: chicken and duck rice roast, the
+export const STALL_TYPES = 6, STALL_ROAST = 4, STALL_DRINKS = 5;
+/** stall type for the food on its board (signAtlas.js FOOD order) and a 0..1 seed: chicken and duck rice roast, the
  * drinks and sugarcane stalls pour, the rest cook */
 export const stallVariant = (food, seed) => food === 0 || food === 15 ? STALL_ROAST : food === 9 || food === 10 ? STALL_DRINKS : Math.floor(seed * 4);
+/** the stall piece's h for its type, in Maxwell's market or any other centre */
+export const stallPiece = (type, maxwell) => (type + (maxwell ? STALL_TYPES : 0) + 0.5) / (2 * STALL_TYPES);
+/** where each cook's pot steams (stall-local x, y, z), by type: the stockpot, the wok, the rice pot, the steamers */
+export const STALL_COOKS = [[0.78, 1.45, -0.32], [0.86, 1.2, -0.32], [0.86, 1.4, -0.34], [0.8, 1.32, -0.32]];
 export function hawkerStall(K, h) {
-  const { W, D } = STALL, hw = W / 2, [p0, p1] = STALL.PANEL, v = Math.floor(h * 6), J = k => C.jar[(v * 3 + k) % C.jar.length];
+  const { W, D } = STALL, hw = W / 2, [p0, p1] = STALL.PANEL, t = Math.floor(h * 2 * STALL_TYPES), mx = t >= STALL_TYPES, v = t % STALL_TYPES;
+  const J = k => C.jar[(v * 3 + k) % C.jar.length], front = mx ? C.mxGreen : C.stainless, trim = mx ? C.mxCream : C.tileDark;
   for (const x of [-hw + 0.03, hw - 0.03]) K.box(x, 0, -D / 2, 0.03, 2.55, D / 2, C.tile);
   K.box(0, 0, -D + 0.03, hw, 2.55, 0.03, C.tile);
+  K.quad(-hw + 0.06, 0, -D + 0.065, hw - 0.06, 0, -D + 0.065, hw - 0.06, 2.5, -D + 0.065, -hw + 0.06, 2.5, -D + 0.065, lit(C.tile, 1));
   K.box(0, 2.5, -D / 2, hw, 0.05, D / 2, C.tileDark);                                // the stall's own ceiling
-  K.box(0, p0 - 0.05, -0.07, hw, p1 - p0 + 0.08, 0.07, C.tileDark);                  // lightbox housing over the front
-  K.box(0, 0, -0.32, hw - 0.08, 0.95, 0.32, C.stainless);                            // counter and its kick plate
+  K.box(0, 2.43, -0.55, 0.62, 0.035, 0.03, lit(C.fridgeGlow, 3));                    // its tube light
+  K.box(0, p0 - 0.05, -0.07, hw, p1 - p0 + 0.08, 0.07, trim);                       // lightbox housing over the front
+  if (mx) for (const x of [-hw + 0.03, hw - 0.03]) K.box(x, 0, -0.04, 0.045, p0 - 0.05, 0.045, C.mxCream);
+  // posters on the side walls by the front: the menu, a newspaper cutting, the price list
+  for (const sx of [-1, 1]) for (let k = 0; k < 2; k++) {
+    const x = sx * (hw - 0.065), z0 = -0.18 - k * 0.42, z1 = z0 - 0.32, y0 = 1.15 + k * 0.12, y1 = y0 + 0.42, col = lit(J(k + (sx > 0 ? 2 : 0)).map(c => 0.35 + 0.65 * c), 1);
+    if (sx < 0) K.quad(x, y0, z1, x, y0, z0, x, y1, z0, x, y1, z1, col); else K.quad(x, y0, z0, x, y0, z1, x, y1, z1, x, y1, z0, col);
+  }
+  K.box(0, 0, -0.32, hw - 0.08, 0.95, 0.32, front);                                 // counter and its kick plate
+  if (mx) K.box(0, 0.93, -0.32, hw - 0.06, 0.03, 0.33, C.stainless);
   K.box(0, 0, -0.01, hw - 0.1, 0.12, 0.012, C.wok);
   if (v === STALL_DRINKS) {
     // two glass-door fridges at the back, lit inside: shelves of cans and bottles in front of the glowing back panel
@@ -590,23 +700,54 @@ export function hawkerStall(K, h) {
     return;
   }
   if (v === STALL_ROAST) {
-    // the glass case on the counter, a rail across its top: whole chickens and ducks, glazed brown, a strip of char siu
+    // the glass case on the counter, lit inside, a rail across its top: whole chickens and roast ducks hung glazed and
+    // shining, strips of char siu, the chopping block and cleaver
     K.box(-0.2, 0.95, -0.3, 1.1, 0.04, 0.24, C.wood);
-    K.box(-0.2, 0.99, -0.53, 1.1, 0.78, 0.01, C.tileDark);
+    K.box(-0.2, 0.99, -0.53, 1.1, 0.78, 0.01, C.tileDark); K.quad(-1.28, 0.99, -0.515, 0.88, 0.99, -0.515, 0.88, 1.77, -0.515, -1.28, 1.77, -0.515, lit(C.tile, 1));
     for (const x of [-1.28, 0.88]) K.box(x, 0.99, -0.3, 0.02, 0.78, 0.22, C.steel);
     K.box(-0.2, 1.75, -0.3, 1.1, 0.02, 0.24, C.glass);
-    for (let k = 0; k < 5; k++) {
-      const x = -1.05 + k * 0.42, col = C.roast[k % 2];
-      K.prism(x, -0.3, 1.18, 1.52, 0.04, 0.11, 7, col); K.prism(x, -0.3, 1.52, 1.66, 0.11, 0.05, 7, col);
+    K.box(-0.2, 1.7, -0.36, 1.06, 0.012, 0.012, C.steel);
+    for (let k = 0; k < 6; k++) {
+      const x = -1.12 + k * 0.36, col = lit(C.roast[k % 2], 1);
+      K.box(x, 1.58, -0.36, 0.005, 0.12, 0.005, C.steel);
+      K.prism(x, -0.36, 1.2, 1.5, 0.05, 0.13, 7, col); K.prism(x, -0.36, 1.5, 1.6, 0.13, 0.05, 7, col);
     }
-    K.box(-0.3, 1.04, -0.3, 0.55, 0.05, 0.08, C.charSiu);
+    for (let k = 0; k < 3; k++) K.box(-0.75 + k * 0.32, 1.04, -0.2, 0.12, 0.04, 0.05, lit(C.charSiu, 1));
     K.prism(1.0, -0.3, 0.95, 1.07, 0.22, 0.22, 10, C.wood);                           // the chopping block
     K.box(1.02, 1.07, -0.28, 0.12, 0.012, 0.05, C.steel);
   } else {
-    // a glass display of the day's food on top, a chopping board
-    K.box(-0.35, 0.95, -0.3, 0.95, 0.42, 0.2, C.glass);
-    for (let k = 0; k < 4; k++) K.box(-1.05 + k * 0.47, 0.96, -0.3, 0.2, 0.06, 0.15, C.foodTray[(v * 2 + k) % C.foodTray.length]);
-    K.box(1.0, 0.95, -0.3, 0.3, 0.05, 0.22, C.wood);
+    // the glass display on the counter: the day's dishes in steel trays under a glass shelf on steel posts, each heaped
+    // in pieces (a bed of it, lumps on top, a sprig of garnish)
+    for (const x of [-1.32, 0.36]) for (const z of [-0.58, -0.06]) K.box(x, 0.95, z, 0.012, 0.45, 0.012, C.steel);
+    K.box(-0.48, 1.38, -0.32, 0.86, 0.018, 0.27, C.glass);
+    const rows = v === 2 ? 2 : 1;
+    for (let k = 0; k < 4; k++) for (let r = 0; r < rows; r++) {
+      const x = -1.1 + k * 0.415, z = rows > 1 ? -0.45 + r * 0.26 : -0.32, hz = rows > 1 ? 0.11 : 0.19, f = C.foodTray[(v * 3 + k * 2 + r) % C.foodTray.length];
+      K.box(x, 0.95, z, 0.19, 0.035, hz, C.stainless);
+      K.quad(x - 0.165, 1.005, z + hz - 0.025, x + 0.165, 1.005, z + hz - 0.025, x + 0.165, 1.005, z - hz + 0.025, x - 0.165, 1.005, z - hz + 0.025, lit(f.map(c => c * 0.7), 1));
+      for (let m = 0; m < 3; m++) K.prism(x - 0.1 + m * 0.1, z + (m % 2 ? 0.3 : -0.3) * (hz - 0.04), 1.01, 1.045 + 0.012 * (m % 2), 0.055, 0.03, 5, lit(f, 1));
+      K.quad(x + 0.1, 1.047, z - 0.02, x + 0.14, 1.047, z - 0.02, x + 0.14, 1.047, z - 0.06, x + 0.1, 1.047, z - 0.06, lit(C.foodTray[2], 1));
+    }
+    // a basket of spoons and chopsticks, sauce bottles, a stack of bowls
+    K.box(0.48, 0.95, -0.12, 0.07, 0.09, 0.08, C.basket[2]);
+    for (let k = 0; k < 3; k++) K.box(0.45 + k * 0.03, 1.04, -0.12 + (k % 2) * 0.03, 0.004, 0.09, 0.004, k % 2 ? C.wood : C.steel);
+    for (let k = 0; k < 2; k++) K.prism(0.47 + k * 0.07, -0.42, 0.95, 1.12, 0.025, 0.02, 6, C.sauce[k]);
+    for (let k = 0; k < 3; k++) K.prism(1.22, -0.13, 0.95 + k * 0.045, 0.99 + k * 0.045, 0.055, 0.08, 6, C.bowl, k === 2);
+    // what it's cooked in, by the counter where the queue can see
+    if (v === 0) {
+      K.prism(0.78, -0.32, 0.95, 1.38, 0.21, 0.21, 8, C.steel); K.prism(0.78, -0.32, 1.37, 1.375, 0.195, 0.195, 8, lit(C.soup, 1));
+      K.prism(1.16, -0.45, 0.95, 1.18, 0.12, 0.12, 8, C.steel); K.box(1.16, 1.18, -0.45, 0.008, 0.2, 0.008, C.steel);
+    } else if (v === 1) {
+      K.box(0.86, 0.95, -0.32, 0.24, 0.07, 0.24, C.wok);
+      K.prism(0.86, -0.32, 1.02, 1.15, 0.08, 0.27, 8, C.wok, false); K.prism(0.86, -0.32, 1.09, 1.095, 0.2, 0.2, 8, lit(C.foodTray[4], 1));
+      K.box(1.08, 1.14, -0.2, 0.012, 0.012, 0.2, C.steel); K.prism(1.08, -0.02, 1.1, 1.15, 0.05, 0.05, 6, C.steel);
+    } else if (v === 2) {
+      K.prism(0.86, -0.34, 0.95, 1.3, 0.2, 0.2, 8, C.stainless); K.prism(0.86, -0.34, 1.3, 1.36, 0.2, 0.07, 8, C.stainless);
+    } else {
+      K.prism(0.8, -0.32, 0.95, 1.05, 0.2, 0.2, 8, C.steel);
+      for (let k = 0; k < 3; k++) K.prism(0.8, -0.32, 1.05 + k * 0.08, 1.12 + k * 0.08, 0.19, 0.19, 8, C.bamboo, false);
+      K.prism(0.8, -0.32, 1.29, 1.33, 0.19, 0.1, 8, C.bamboo);
+    }
   }
   // the back: wok range and its hood, shelves of jars and sauce bottles, a stockpot
   K.box(-0.55, 0, -D + 0.4, 0.8, 0.85, 0.32, C.stainless);

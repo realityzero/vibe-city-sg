@@ -3,7 +3,7 @@
 // Output buffers are transferred back to the main thread.
 import earcut from 'earcut';
 import { buildStreetscape } from './streetscape.js';
-import { Kit, lin, STALL, TRAY, stallVariant } from '../streetpieces.js';
+import { Kit, lin, STALL, TRAY, stallVariant, stallPiece } from '../streetpieces.js';
 import { hallLayout } from './hawkerhall.js';
 import { FOOD_FIRST, FOOD_COUNT, TIAN_TIAN, SIGN_POOLS, DISTRICT_POOL, signCode, blockCode } from '../../gfx/signAtlas.js';
 import { districtAt } from '../../ui/districts.js';
@@ -793,7 +793,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           // the famous stall has the long queue (Maxwell's is Tian Tian's chicken rice), one or two more a short one
           const food = (first + k * 7) % FOOD_COUNT, star = i === famous, cell = star && maxwell ? TIAN_TIAN : FOOD_FIRST + food;
           const queue = star ? 2 : hash1(b.id * 3.9 + k * 1.7) < 2.5 / nS ? 1 : 0;
-          colonnade.push([x, z, yaw, 'stall', (stallVariant(star && maxwell ? 0 : food, sd) + 0.5) / 6, FLOOR_Y]);
+          colonnade.push([x, z, yaw, 'stall', stallPiece(stallVariant(star && maxwell ? 0 : food, sd), maxwell), FLOOR_Y]);
           board(x, z, yaw, -STALL.PANEL_W / 2, STALL.PANEL_W / 2, p0, p1, 0.005, 0, cell, sd);
           board(x, z, yaw, sx - ss / 2, sx + ss / 2, sy, sy + ss, 0.006, 1, FOOD_FIRST + FOOD_COUNT + 1, sd);
           hawkerStalls.push(x, z, yaw, queue, sd);

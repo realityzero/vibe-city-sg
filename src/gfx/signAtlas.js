@@ -105,6 +105,8 @@ const FOOD = [
   ['酿豆腐', 'YONG TAU FOO', '#e9f4e4', '#16632f', '#c4161c', 'ytf', '#01-36', 0],
   ['蚝煎', 'FRIED OYSTER', '#163a73', '#ffffff', '#ffd84a', 'oyster', '#01-12', 0],
 ];
+/** the sugarcane stall's board (FOOD_FIRST + it), which the night markets' drinks stalls hang too */
+export const FOOD_SUGARCANE = FOOD.findIndex(f => f[5] === 'sugarcane');
 
 // night-market stall banners: [name, subtitle, board, text, accent, dish]
 export const PASAR_FOOD = [
