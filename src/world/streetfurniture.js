@@ -20,7 +20,7 @@ const BIG = new Set(['playground', 'fitness', 'tent', 'stall', 'pasar'].map(k =>
 const PASAR = KINDS.indexOf('pasar');
 export const marketOpen = t => t >= 18.5 && t < 23.5;
 // the hawker cooks' pots steam while the centres trade, the nearest few to the camera
-const HAWKER = KINDS.indexOf('stall'), cooking = t => t >= 6 && t < 21.5, STEAM_N = 10, STEAM_R = 50;
+const HAWKER = KINDS.indexOf('stall'), cooking = t => t >= 6 && t < 21.5, STEAM_N = 4, STEAM_R = 50;
 /** what a market stall sells (its variant: PASAR_FOOD index, or STALL.DRINKS), -1 for a goods stall */
 export const stallFood = (x, z, h) => { const v = Math.floor(h * STALL.VARIANTS); return v <= STALL.DRINKS ? v : -1; };
 
@@ -182,7 +182,7 @@ export class StreetFurniture {
     if (!fx) return;
     // a wisp off one of the nearest cooks' pots in turn
     if (cooking(this.game.sky.time) && this.steamNear.length && now >= this.steamT) {
-      this.steamT = now + 0.05;
+      this.steamT = now + 0.03;
       const k = this.steamNear[Math.floor(Math.random() * this.steamNear.length)], S = this.steam;
       if (Math.hypot(S[k] - c.x, S[k + 2] - c.z) < STEAM_R) fx.steam(this._steamP.set(S[k], S[k + 1], S[k + 2]));
     }

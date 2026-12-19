@@ -146,10 +146,11 @@ export class FX {
     _v.set((Math.random() - 0.5) * 0.4, 0.9 + Math.random() * 0.5, (Math.random() - 0.5) * 0.4);
     this.smoke.emit(p, _v, [0.7, 0.68, 0.64], 2.4 + Math.random(), 0.7, 1.3, 0.22);
   }
-  // steam off a hawker's pot or wok: a pale wisp, rising and spreading as it thins
+  // steam off a hawker's pot or wok: a pale wisp, rising and spreading as it thins (in the tyre smoke's pool: it rises
+  // like smoke but fades nearer the lens, so the queue at the counter still sees it)
   steam(p) {
     _v.set((Math.random() - 0.5) * 0.15, 0.4 + Math.random() * 0.3, (Math.random() - 0.5) * 0.15);
-    this.smoke.emit(p, _v, [0.93, 0.93, 0.92], 1.4 + Math.random() * 0.6, 0.45, 2.2, 0.4);
+    this.tyre.emit(p, _v, [0.93, 0.93, 0.92], 1.4 + Math.random() * 0.6, 0.4, 2.2, 0.55);
   }
   spray(p, dir, amount) {
     for (let i = 0; i < amount; i++) {
