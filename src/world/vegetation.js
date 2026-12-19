@@ -966,7 +966,19 @@ function impostorMaterial(albedo, normalTex, sp, shared) {
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', V.main + `
       vHFSun = 1.0;
-      if (uHFOn > 0.5 && vFadeI > 0.001 && keep > 0.001) vHFSun = hfSunVis(ctr + vec3(0.0, ctr.y * 0.3, 0.0), vec3(0.0, 1.0, 0.0), uHFSun);`);
+      if (uHFOn > 0.5 && vFadeI > 0.001 && keep > 0.001) vHFSun = hfSunVis(ctr + vec3(0.0, ctr.y * 0.3, 0.0), vec3(0.0, 1.0, 0.0), uHFSun);`)
+      // the sun's shadow map is read on the cards the tree casts with (impostorDepthMaterial: an upright card turned to
+      // the sun, the top card under a high sun): down the upright card's centre line, no lower than the top card. Read
+      // where the camera-facing card stands, half of every far crown lay behind its own caster and took its shadow,
+      // split from the lit half by a hard seam
+      .replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP
+      vec4 cardPos = worldPosition;
+      worldPosition.xyz = position.z < 0.5 ? ctr + vec3(0.0, max(position.y, 0.0) * sp.x * sc * sy, 0.0) : vec3(transformed.x, ctr.y, transformed.z);
+      #endif
+      #include <shadowmap_vertex>
+      #ifdef USE_SHADOWMAP
+      worldPosition = cardPos;
+      #endif`);
     sh.fragmentShader = `uniform sampler2D uImp; uniform sampler2D uImpN; uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight;
       varying vec2 vUvA; varying vec2 vUvB; varying float vBlend; varying vec3 vR; varying vec3 vU; varying vec3 vF; varying float vIH; varying float vFadeI; varying vec3 vTW; varying float vCut; varying float vHFSun;\n` + sh.fragmentShader
       .replace('#include <lights_fragment_begin>', litBegin(' directLight.color *= vHFSun;'))
