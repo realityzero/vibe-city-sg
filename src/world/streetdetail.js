@@ -101,10 +101,11 @@ function canvasTex(c, { srgb = true, aniso = 8 } = {}) {
 }
 
 // a length of open U-drain along local +z (0..DRAIN_L), its centreline on x = 0: concrete lips, the channel's walls
-// darkening down to the wet floor (its depth is in the colours: the ground can't open), a grating over the last metre
+// darkening down to the wet floor (its depth is in the colours: the ground can't open), a grating over the last metre.
+// The lips stand just proud of the grass (at 7 cm the drain read as a trough set down on the lawn, not dug into it).
 const DRAIN_L = 9;
 function drainGeometry() {
-  const L = DRAIN_L, w = 0.3, lip = 0.14, top = 0.07, floor = 0.012, parts = [];
+  const L = DRAIN_L, w = 0.3, lip = 0.14, top = 0.025, floor = 0.012, parts = [];
   const quad = (pts, cols) => {
     const g = new THREE.BufferGeometry(), pos = [], col = [], c = cols.map(h => new THREE.Color(h));
     for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...pts[k]); col.push(c[k].r, c[k].g, c[k].b); }
