@@ -790,7 +790,7 @@ async function bakeImpostors(geos, leafTex, avg) {
 // shared foliage lighting terms (near cards and impostors): transmitted sun through backlit leaves and light scattered
 // inside the crown — both scaled by how much sun the leaf actually gets (fSunVis, captured from the shadow test in the
 // light loop, x the height-field visibility for far impostors), so shaded leaves don't glow. Night street light comes
-// from the baked lamp map (withLampField) like everything else.
+// from the baked lamp map (withLampField) like everything else, through LEAF_LAMP.
 const foliageLight = sunExtra => `{
   vec3 V = normalize(cameraPosition - vTW), L = normalize(uSunDir);
   vec3 nW = inverseTransformDirection(normal, viewMatrix);
@@ -808,6 +808,11 @@ const litBegin = (extra = '') => 'float fSunVis = 1.0;\n' + THREE.ShaderChunk.li
   .replace('vDirectionalShadowCoord[ i ] ) : 1.0;', 'vDirectionalShadowCoord[ i ] ) : 1.0; directLight.color *= fSunVis;');
 const IBL_TWEAK = '#include <lights_fragment_maps>\niblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.3333))), iblIrradiance, 0.35) * uIblDiffuse * mix(0.45, 1.0, fAO);\nradiance *= 0.25 * fAO;';
 const HUE_VAR = 'diffuseColor.rgb *= mix(vec3(0.88, 1.0, 1.06), vec3(1.08, 1.03, 0.8), vIH) * (0.88 + 0.24 * fract(vIH * 7.31));';
+// night: a crown takes a street lamp's light only near it, its outer leaves shading the rest, and under that light its
+// green goes olive (LED and sodium light are poor in the green daylight brings out of a leaf). Without this, the crowns
+// over a lit junction stood in it bright daytime green. (fLampGain: the lamp field's LAMP_GAIN, see lampfield.js)
+const LEAF_LAMP_HEAD = '#define LAMP_GAIN fLampGain\nvec3 fLampGain = vec3(1.0);\n';
+const LEAF_LAMP = 'fLampGain = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) / max(diffuseColor.rgb, vec3(1e-3)), vec3(1.0), 0.45) * 0.4 * mix(0.3, 1.0, fAO);';
 
 // near LOD: leaf cards + bark. Hands over to the impostor across uFade by alpha erosion: the leaves' alpha-test
 // threshold rises to 1 while the impostor's falls from 1 to its normal cut, so the thin outer foliage goes first and
@@ -837,7 +842,7 @@ function treeMaterial(atlas, uFade) {
       vTW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`)
       // fully faded out (inside the impostor range): collapse so nothing is rasterised
       .replace('#include <project_vertex>', '#include <project_vertex>\nif (vFadeN > 0.999) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
-    sh.fragmentShader = `uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight; uniform float uTime;
+    sh.fragmentShader = LEAF_LAMP_HEAD + `uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight; uniform float uTime;
       varying float vAO; varying float vKind; varying float vIH; varying float vLY; varying vec3 vTP; varying vec3 vTW; varying vec3 vLP; varying float vFadeN;\n${NOISE}\n` + sh.fragmentShader
       // leaf cards within ~2.5 m of the camera erode away the same way: a chase or photo camera pushed into a crown
       // sees out through it, not a wall of leaves a hand's width from the lens
@@ -852,6 +857,7 @@ function treeMaterial(atlas, uFade) {
         // per-tree hue/brightness variation (yellow-green ↔ blue-green) and baked crown occlusion
         ${HUE_VAR}
         diffuseColor.rgb *= mix(0.55, 1.05, vAO);
+        ${LEAF_LAMP}
         roughnessFactor = mix(0.68, 0.45, uWet);
       } else {
         // bark: fissures and grey-green lichen; ringed (coconut) or smooth (royal palm) trunks
@@ -877,7 +883,7 @@ function treeMaterial(atlas, uFade) {
       .replace('#include <lights_fragment_begin>', litBegin())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (vKind > 0.5 && vKind < 1.5) ${foliageLight('1.0')}`);
   };
-  m.customProgramCacheKey = () => 'tree-near-v7';
+  m.customProgramCacheKey = () => 'tree-near-v8';
   return withLampField(m);
 }
 // near trees in the sun's shadow map. A leaf card maps a whole atlas tile onto ~2.5 m, so at the mip a 10-13 cm
@@ -992,7 +998,7 @@ function impostorMaterial(albedo, normalTex, sp, shared) {
       #ifdef USE_SHADOWMAP
       worldPosition = cardPos;
       #endif`);
-    sh.fragmentShader = `uniform sampler2D uImp; uniform sampler2D uImpN; uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight;
+    sh.fragmentShader = LEAF_LAMP_HEAD + `uniform sampler2D uImp; uniform sampler2D uImpN; uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight;
       varying vec2 vUvA; varying vec2 vUvB; varying float vBlend; varying vec3 vR; varying vec3 vU; varying vec3 vF; varying float vIH; varying float vFadeI; varying vec3 vTW; varying float vCut; varying float vHFSun; varying vec2 vShell;\n` + sh.fragmentShader
       .replace('#include <lights_fragment_begin>', litBegin(' directLight.color *= vHFSun * (1.0 - vShell.x);'))
       .replace('#include <map_fragment>', `
@@ -1004,10 +1010,10 @@ function impostorMaterial(albedo, normalTex, sp, shared) {
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       { vec3 nb = inr.xyz * 2.0 - 1.0; normal = normalize((viewMatrix * vec4(normalize(vR * nb.x + vU * nb.y + vF * nb.z), 0.0)).xyz); }`)
       .replace('#include <lights_fragment_maps>', IBL_TWEAK)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${HUE_VAR}\nroughnessFactor = mix(0.7, 0.45, uWet);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${HUE_VAR}\n${LEAF_LAMP}\nroughnessFactor = mix(0.7, 0.45, uWet);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${foliageLight('vHFSun')}`);
   };
-  m.customProgramCacheKey = () => 'tree-imp-v5';
+  m.customProgramCacheKey = () => 'tree-imp-v6';
   return withLampField(m);
 }
 function impostorDepthMaterial(albedo, sp, shared) {

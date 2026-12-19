@@ -4,7 +4,11 @@
 import { STREET } from './materials.js';
 import { U } from './globals.js';
 
+// (a material can scale or tint the lamp light it takes, per pixel: #define LAMP_GAIN as a float or vec3 expression)
 export const LAMP_PARS = /* glsl */`
+#ifndef LAMP_GAIN
+#define LAMP_GAIN 1.0
+#endif
 uniform sampler2D uLamp; uniform vec2 uLampOrigin; uniform vec2 uLampSize; uniform float uStreetGlow; uniform float uLampNight;
 // irradiance-like lamp light at a world point (matches the ground's brightness under the same pool for an upward face)
 vec3 lampIrr(vec3 wp, vec3 nW) {
@@ -24,7 +28,7 @@ export const LAMP_APPLY = /* glsl */`
 if (uLampNight > 0.02) {
   vec3 lwp = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
   vec3 lnW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-  irradiance += PI * 0.75 * lampIrr(lwp, lnW);
+  irradiance += PI * 0.75 * lampIrr(lwp, lnW) * LAMP_GAIN;
 }
 `;
 
