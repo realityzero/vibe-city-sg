@@ -514,7 +514,7 @@ ${SHOP_UNIT_SETUP}
         if (fFlag > 5.5) { float famH = hash12(vec2(cid.x * 3.7 + wallId * 1.9, fSeed * 53.0)); shopFam = famH < 0.65 ? 1.0 : famH < 0.85 ? 5.0 : 0.0; }   // hawker stalls: food and drinks
         // street frontage: a long wall facing a street with nothing else at its foot (no lobby, no shops) gets a shop unit
         // in the middle of every ~12 m of it (its board over the door, its trade behind the glass, open by the shop clock,
-        // the board dealt from the district's pool) and a backlit ad panel where two meet. frX: m from the module's middle
+        // the boards a run through the district's pool) and a backlit ad panel where two meet. frX: m from the module's middle
         bool front = ground && fFront && !lobby && !shopWall && !hdb && !shop;
         float frW = wallLen / max(1.0, floor(wallLen / 12.0 + 0.5)), frU = (wallLen - vWall.x) / frW, frX = (fract(frU) - 0.5) * frW;
         float frTop = min(3.1, fh - 0.8);

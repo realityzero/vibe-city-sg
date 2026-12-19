@@ -449,7 +449,7 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Street frontage: a run of wall 25 m or more facing a street within 12 m (towers, condos, low-rise and civic blocks
   of unknown, retail, health, resi, office or hotel use) is marked in its record (aF2.w + 4096); where its ground floor
   has nothing else (no lobby, no shops) the facade shader gives it a shop unit in every ~12 m (board, interior and hours
-  as a shop wall's, boards dealt from the district's pool) and a backlit ad panel where two meet. A shop wall that
+  as a shop wall's, the boards a run through the district's pool) and a backlit ad panel where two meet. A shop wall that
   isn't a shophouse's (low-rise blocks, the foot of offices under 60 m) is shop units in the same way, each its trade
   behind one shopfront under its board; open shops are half as bright again by day (seen from the sunlit street they
   read as black shutters).

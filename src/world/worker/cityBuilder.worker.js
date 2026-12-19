@@ -390,6 +390,12 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   const SG = 40, signGrid = new Map(), SIGN_STRIDES = [1, 5, 7, 11], MAXB = 64;
   const clash = new Float32Array(MAXB * SIGN_POOLS[0].length), bxz = new Float64Array(MAXB * 4);
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  // a street frontage's boards, 12 m apart, need no clash search: a run through the district's pool from the building's
+  // hash
+  const frontSigns = (pool, id) => {
+    const n = SIGN_POOLS[pool].length, st = SIGN_STRIDES.find(s => s > 1 && gcd(s, n) === 1) || 1;
+    return signCode(pool, Math.floor(hash1(id * 5.7) * n), st);
+  };
   const dealSigns = (ring, flags, pool, id) => {
     const P = SIGN_POOLS[pool], n = P.length, nE = ring.length, codes = new Array(nE).fill(0), NS = SIGN_POOLS[0].length;
     const run = wallRuns(ring, flags), u0 = Array.from(run.u0.subarray(0, nE)), rl = Array.from(run.len.subarray(0, nE));
@@ -656,7 +662,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     const shopUse = (b.u || 0) < 1.5 || (style === STYLE.shophouse && b.u > 5.5 && b.u < 8.5);
     // street frontage (aF2.w + 4096): a run of wall 25 m or more facing a street within 12 m. Where it has nothing else
     // at its foot (no lobby, no shops) the facade shader gives it a shop unit every ~12 m with ad panels between, its
-    // boards dealt from the district's pool like a shop wall's
+    // boards a run through the district's pool (frontSigns)
     const front = new Array(nE).fill(0);
     if (!b.noPhys && !hawker && gBase < 1 && FRONT_STYLES.has(style) && FRONT_USES.has(b.u || 0)) {
       const run = wallRuns(outer, eFlag);
@@ -666,9 +672,9 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         if (roadScore((p[0] + q[0]) / 2 + nx * 1.5, (p[1] + q[1]) / 2 + nz * 1.5) < 12) front[i] = 1;
       }
     }
-    const shopFronted = shopUse && (style === STYLE.shophouse || style === STYLE.lowrise || (style === STYLE.office && top < 60));
-    const signCodes = !b.noPhys && !hawker && gBase < 1 && (shopFronted || (!blockNo && front.includes(1)))
-      ? dealSigns(outer, eFlag, DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id) : null;
+    const shopFronted = !b.noPhys && !hawker && gBase < 1 && shopUse && (style === STYLE.shophouse || style === STYLE.lowrise || (style === STYLE.office && top < 60));
+    const signCodes = shopFronted ? dealSigns(outer, eFlag, DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id)
+      : !blockNo && front.includes(1) ? new Array(nE).fill(frontSigns(DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id)) : null;
     if (recess) H1 = gBase + floorH;
     if (hawker) H1 = gBase + hallH;
 
