@@ -52,6 +52,7 @@ import { FineCity, SUSPEND_AT } from './missions/finecity.js';
 import { AxsKiosks } from './missions/axs.js';
 import { DragRace } from './missions/dragrace.js';
 import { CityTalk } from './missions/citytalk.js';
+import { KenaStomp } from './missions/stomp.js';
 import { BystanderClips } from './world/bystander.js';
 import { TouchControls, isTouchFirst } from './ui/touch.js';
 import { WATER_LEVEL } from './core/constants.js';
@@ -465,6 +466,7 @@ export class Game {
     this.cityTalk = new CityTalk(this);
     this.clips = new BystanderClips(this);
     this.durians = new Durians(this);
+    this.stomp = new KenaStomp(this);
     this.simScale = 1;
     this.wireEvents();
     await this.mark('missions & systems');
@@ -712,7 +714,7 @@ export class Game {
     });
   }
   resume() { this.ui.pause.close(); this.paused = false; this.input.lock(); }
-  allBlips() { return this.missions.blips().concat(this.spawns.blips(), this.taxi.blips(), this.activities.blips(), this.services.blips(), this.ambient.blips(), this.missions.active ? [] : this.stunts.blips(), this.cityTalk.whatsOn.blips()); }
+  allBlips() { return this.missions.blips().concat(this.spawns.blips(), this.taxi.blips(), this.activities.blips(), this.services.blips(), this.ambient.blips(), this.missions.active ? [] : this.stunts.blips(), this.cityTalk.whatsOn.blips(), this.stomp.blips()); }
   openMap() {
     this.input.unlock();
     this.paused = true;
@@ -876,6 +878,7 @@ export class Game {
       this.cleanupVehicles(simDt);
       this.juice.update(simDt, dt);
       this.durians.update(simDt);
+      this.stomp.update(simDt);
       this.fx.update(simDt);
       // distance stat
       if (this._lastPos) this.progress.stats.distance += Math.min(50, this._lastPos.distanceTo(this.player.position)); else this._lastPos = new THREE.Vector3();
@@ -1022,7 +1025,7 @@ export class Game {
     const p = this.player;
     const air = p.vehicle?.isAircraft;
     this.ui.hud.update({ time: this.sky.time, money: Math.round(this.money), health: p.health, armor: p.armor, wanted: this.wanted.stars, wantedFlash: this.wanted.searching, inVehicle: !!p.vehicle, speedKmh: p.vehicle ? Math.round((air ? p.vehicle.speed : Math.abs(p.vehicle.forwardSpeed)) * 3.6) : 0, vehicleName: p.vehicle?.spec.name, valuation: this.missions.valuation || undefined, users: this.missions.users || undefined,
-      weaponIcon: p.vehicle ? 'phone' : this.durians.carried ? 'durian' : (this.progress.missionsDone.includes('vibe_coding') ? 'laptop' : 'fist'), weaponCount: p.vehicle ? 0 : this.durians.carried, demerit: this.fines.licence.points, suspended: this.fines.licence.suspended,
+      weaponIcon: p.vehicle ? 'phone' : this.durians.carried ? 'durian' : (this.progress.missionsDone.includes('vibe_coding') ? 'laptop' : 'fist'), weaponCount: p.vehicle ? 0 : this.durians.carried, demerit: this.fines.licence.points, suspended: this.fines.licence.suspended, kaypoh: this.stomp.heat, kaypohBy: this.stomp.coming,
       altitude: air ? Math.round(p.vehicle.position.y) : null, vspeed: air ? p.vehicle.body.linvel().y : 0, heading: air ? p.vehicle.yaw() : 0 });
     // zone names
     this._zoneT = (this._zoneT || 0) - dt;

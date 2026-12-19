@@ -6,11 +6,12 @@
 import './spice.css';
 import { el, fmtMoney, fmtCount, restartClass } from './util.js';
 
-/** Notice of offence, stamped FINE CITY: { what, amount, detail, flash, warning, by } (flash: a camera saw it; warning: a
- *  warning letter, the amount struck through and stamped WARNING instead; by: who issues it, the Traffic Police unless
- *  said). The camera's flash goes off at once; the slip lands in the column under the cash once the moment and the
- *  column are free (ui/attention.js: a CLOSE SHAVE or a clip card first, and one that comes up as it lands sends it
- *  back to land after), and after LAND_MS settles into a one-line stub that a clip card takes the place of. */
+/** Notice of offence, stamped FINE CITY: { what, amount, detail, flash, warning, by, stamp } (flash: a camera saw it;
+ *  warning: a warning letter, the amount struck through and stamped WARNING instead; by: who issues it, the Traffic
+ *  Police unless said; stamp: another stamp, STOMPED). The camera's flash goes off at once; the slip lands in the
+ *  column under the cash once the moment and the column are free (ui/attention.js: a CLOSE SHAVE or a clip card first,
+ *  and one that comes up as it lands sends it back to land after), and after LAND_MS settles into a one-line stub that
+ *  a clip card takes the place of. */
 const LAND_MS = 1500, STUB_MS = 3200, OUT_MS = 400;
 export function makeTicket(ui) {
   const t = el('div', 'vc-ticket', `<div class="slip"><div class="hd">Traffic Police · Notice of Offence</div><div class="what"></div>
@@ -21,9 +22,9 @@ export function makeTicket(ui) {
   const q = s => t.querySelector(s), hd = q('.hd'), what = q('.what'), amt = q('.amt'), det = q('.det'), stamp = q('.stamp'), sWhat = q('.stub b'), sAmt = q('.stub span');
   let timer = 0;
   flash.addEventListener('animationend', () => flash.classList.remove('go'));
-  const fill = ({ what: w, amount, detail = '', warning = false, by = 'Traffic Police' }) => {
+  const fill = ({ what: w, amount, detail = '', warning = false, by = 'Traffic Police', stamp: st }) => {
     hd.textContent = `${by} · Notice of Offence`; what.textContent = w; amt.textContent = fmtMoney(amount); det.innerHTML = detail;
-    t.classList.toggle('warn', warning); stamp.textContent = warning ? 'Warning' : 'Fine City';
+    t.classList.toggle('warn', warning); stamp.textContent = warning ? 'Warning' : st || 'Fine City';
     sWhat.textContent = w; sAmt.textContent = warning ? 'Warning' : `−${fmtMoney(amount)}`;
   };
   const out = () => { clearTimeout(timer); if (t.classList.contains('go') || t.classList.contains('stub')) t.classList.add('out'); };
@@ -41,7 +42,8 @@ export function makeTicket(ui) {
       fill(o); t.classList.remove('go', 'out'); t.classList.add('stub');
       clearTimeout(timer); timer = setTimeout(() => { out(); timer = setTimeout(() => ui.attention.done('stub'), OUT_MS); }, STUB_MS);
     },
-    yield: out,
+    // (gone at once: what takes the column comes in now, not after it has slid away)
+    yield: () => { clearTimeout(timer); t.classList.remove('stub', 'out'); },
   });
   return o => {
     if (o.flash) restartClass(flash, 'go');
@@ -99,19 +101,29 @@ export function makeViews(parent) {
 
 /** A bystander's clip of the player as a vertical phone video: the still they caught (world/bystander.js paints
  *  `canvas`), REC and a running time, the poster's handle, the hashtag and place, Singlish comments rising and a like
- *  burst, the views pill docked on top as its header. One node, re-armed per clip (restartClass restarts every CSS
- *  animation in it); CARD_MS on screen once the column is its (ui/attention.js: after a ticket landing, within 3 s or
- *  not at all). show({ handle, tag, where, views, likes, comments: [3 strings] }) */
+ *  burst, the views pill docked on top as its header; a Kena Stomp post (feed 'stomp') under Stomp's banner. One node,
+ *  re-armed per clip (restartClass restarts every CSS animation in it); CARD_MS on screen once the column is its
+ *  (ui/attention.js: after a ticket landing, within 3 s or not at all). Its Share button (a tap, or J) saves the still
+ *  with its caption and comments as a PNG (the phone's share sheet where there is one). show({ handle, tag, where,
+ *  views, likes, comments: [3 strings], feed }); show.tap(x, y): a tap on the screen, true if it was Share's */
 const CARD_MS = 5500, CARD_OUT_MS = 450;
 export function makeClipCard(ui, w, h) {
-  const c = el('div', 'vc-clip', `<div class="hd"></div><div class="scr"><canvas width="${w}" height="${h}"></canvas><div class="top"><i class="rec"></i><span class="t">0:00</span></div>
-    <div class="side"><span class="like"><i>♥</i><b></b></span><span class="share"><i>➦</i><b>Share</b></span><i class="h">♥</i><i class="h">♥</i><i class="h">♥</i></div>
+  const c = el('div', 'vc-clip', `<div class="hd"></div><div class="scr"><canvas width="${w}" height="${h}"></canvas><div class="top"><i class="rec"></i><span class="t">0:00</span></div><b class="feed">Stomp</b>
+    <div class="side"><span class="like"><i>♥</i><b></b></span><span class="share"><i>➦</i><b>Share</b><u>J</u></span><i class="h">♥</i><i class="h">♥</i><i class="h">♥</i></div>
     <ul class="cm"><li></li><li></li><li></li></ul><div class="cap"><b class="who"></b><span class="tag"></span></div></div>`);
   ui._fx.appendChild(c);
-  const q = s => c.querySelector(s), hd = q('.hd'), t = q('.t'), likes = q('.like b'), who = q('.who'), tag = q('.tag'), cms = [...c.querySelectorAll('.cm li')];
+  const q = s => c.querySelector(s), hd = q('.hd'), t = q('.t'), likes = q('.like b'), who = q('.who'), tag = q('.tag'), cms = [...c.querySelectorAll('.cm li')], shareEl = q('.share');
   const views = ui.views;
-  let hideT = 0, offT = 0, tick = 0;
+  let hideT = 0, offT = 0, tick = 0, cur = null;
+  const share = () => {
+    if (!cur || shareEl.classList.contains('done')) return;
+    shareEl.classList.add('done'); shareEl.querySelector('b').textContent = 'Saved';
+    shareStill(q('canvas'), cur, getComputedStyle(c));
+  };
+  addEventListener('keydown', e => { if (e.code === 'KeyJ' && !e.repeat && !e.__cheatTyping && !e.__uiHandled && cur) share(); });
   ui.attention.add('clip', { show: o => {
+    cur = o; shareEl.classList.remove('done'); shareEl.querySelector('b').textContent = 'Share';
+    c.classList.toggle('stomp', o.feed === 'stomp');
     who.textContent = o.handle; tag.textContent = `${o.tag} · ${o.where}`;
     likes.textContent = fmtCount(o.likes); o.comments.forEach((s, i) => { cms[i].textContent = s; });
     let s = 0; t.textContent = '0:00';
@@ -120,11 +132,53 @@ export function makeClipCard(ui, w, h) {
     c.classList.remove('out'); restartClass(c, 'on');
     clearTimeout(hideT); clearTimeout(offT);
     hideT = setTimeout(() => { clearInterval(tick); c.classList.add('out'); }, CARD_MS);
-    offT = setTimeout(() => { c.classList.remove('on', 'out'); views.dock(null); ui.attention.done('clip'); }, CARD_MS + CARD_OUT_MS);
+    offT = setTimeout(() => { cur = null; c.classList.remove('on', 'out'); views.dock(null); ui.attention.done('clip'); }, CARD_MS + CARD_OUT_MS);
   } });
   const show = o => ui.attention.request('clip', o);
   show.canvas = q('canvas');
+  show.tap = (x, y) => {
+    if (!cur) return false;
+    const r = shareEl.getBoundingClientRect(), m = r.width * 0.4; // (a thumb-sized target round the small icon)
+    if (x < r.left - m || x > r.right + m || y < r.top - m || y > r.bottom + m) return false;
+    share(); return true;
+  };
   return show;
+}
+
+/** the clip as a shareable PNG at twice the still's size: the still, the feed's banner or REC, the handle and hashtag,
+ *  the comments, the game's name; through the share sheet if the browser has one for files, else downloaded. All
+ *  synchronous, inside the tap (Safari shares only from within the gesture). */
+function shareStill(src, o, css) {
+  const k = 2, W = src.width * k, H = src.height * k, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'), hud = css.getPropertyValue('--f-hud') || 'sans-serif', ui = css.getPropertyValue('--f-ui') || 'sans-serif', disp = css.getPropertyValue('--f-display') || 'sans-serif';
+  x.drawImage(src, 0, 0, W, H);
+  const shade = x.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0, 'rgba(0,0,0,.45)'); shade.addColorStop(0.18, 'rgba(0,0,0,0)'); shade.addColorStop(0.5, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.78)');
+  x.fillStyle = shade; x.fillRect(0, 0, W, H);
+  x.textBaseline = 'alphabetic'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 4;
+  if (o.feed === 'stomp') {
+    x.save(); x.translate(W - 22, 34); x.rotate(-0.07); x.font = `italic 400 30px ${disp}`;
+    const tw = x.measureText('STOMP').width; x.shadowBlur = 0; x.fillStyle = '#e8202a'; x.fillRect(-tw - 16, -28, tw + 20, 36);
+    x.fillStyle = '#fff'; x.textAlign = 'right'; x.fillText('STOMP', -4, 0); x.restore();
+  }
+  x.fillStyle = '#ff3d54'; x.beginPath(); x.arc(30, 30, 7, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#fff'; x.font = `italic 800 22px ${hud}`; x.textAlign = 'left'; x.fillText(`${fmtCount(o.views)} views`, 44, 38);
+  x.font = `600 17px ${ui}`;
+  o.comments.forEach((s, i) => {
+    const y = H - 168 + i * 34, tw = Math.min(W - 40, x.measureText(s).width);
+    x.shadowBlur = 0; x.fillStyle = 'rgba(10,6,20,.55)'; x.fillRect(16, y - 21, tw + 20, 29);
+    x.fillStyle = '#fff'; x.fillText(s, 26, y, W - 50);
+  });
+  x.shadowBlur = 4; x.font = `700 21px ${ui}`; x.fillText(o.handle, 18, H - 50);
+  x.font = `600 16px ${ui}`; x.fillStyle = '#9ff3ff'; x.fillText(`${o.tag} · ${o.where}`, 18, H - 26, W - 36);
+  x.font = `italic 800 15px ${hud}`; x.fillStyle = 'rgba(255,255,255,.8)'; x.textAlign = 'right'; x.fillText('VIBE CITY SG', W - 16, H - 50);
+  const url = cv.toDataURL('image/png'), bin = atob(url.slice(url.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const name = `vibecity-${o.tag.replace(/\W/g, '') || 'clip'}.png`, file = new File([bytes], name, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], text: `${o.handle} ${o.tag}` }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 /** the always-on one-line objective at the top of the screen (html; empty hides it). quiet: no glow (a distance tick).

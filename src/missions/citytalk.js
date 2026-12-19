@@ -1,8 +1,8 @@
 // The city remembers: what the player just did comes back a little later on the radio (a news bulletin over the
 // station, subtitled in its colour, when a station is on) or as a text from someone who heard about it — a big
-// fine, a clip going viral, beating (or losing to) Ah Beng, driving into the Merlion, a jump over the river, an
-// arrest, the side jobs. Lines are templates per event with the district dropped in, and a district's own colour
-// ({crowd}: who there is talking about it). On the radio it's the news desk (one newsreader on every station, the way
+// camera fine, a clip going viral, beating (or losing to) Ah Beng, driving into the Merlion, a jump over the river, an
+// arrest, the side jobs, a Kena Stomp post (a text only). Lines are templates per event with the district dropped in,
+// and a district's own colour ({crowd}: who there is talking about it). On the radio it's the news desk (one newsreader on every station, the way
 // the city's stations share their bulletins), voiced through the radio chain with the music dipped under it; texts
 // are read, not heard. One mention at a time, 8-25 s after the fact, at most one every 40 s, never over mission
 // dialogue or another line; a memory nobody got round to fades.
@@ -87,6 +87,14 @@ const LINES = {
     [['Traffic Police report zero offences in the CBD in the last hour. Officers are calling it eerie.']],
     [['Auntie Mei', 'Uncle Ah Seng told the whole kopitiam you drove his cab with no saman. Wah, model citizen.']],
   ],
+  // a Kena Stomp post (missions/stomp.js; texts only: {post} is its headline)
+  stomp: [
+    [],
+    [['Auntie Mei', 'Eh, you are on Stomp! "{post}". My whole CC group chat shared it already. Aiyoh.'],
+      ['Claudia (AI)', 'You are trending on Stomp: "{post}". Sentiment: 94% aunties, all negative. I have drafted an apology for LinkedIn.'],
+      ['Uncle Ah Seng', 'Wah, famous now ah. "{post}". All my taxi passengers show me the video.'],
+      ['Priya', 'Saw the Stomp post. "{post}". Investors call that key-person risk. Please stop.']],
+  ],
 };
 // what a DJ calls a fine of S$150 or more (finecity.js's ticket names and amounts: red-light camera S$400, a slow
 // zone S$150, speeding S$150-1,000), and the figures rounded the way they'd say them on air
@@ -125,7 +133,7 @@ export class CityTalk {
     const ev = game.events, here = () => districtAt(game.player.position.x, game.player.position.z);
     ev.on('fined', e => {
       this.fines += e.amount;
-      if (e.amount >= 150) this.remember('fine', { amt: e.amount, what: e.what.toLowerCase() }, districtAt(e.x, e.z));
+      if (e.amount >= 150 && e.points) this.remember('fine', { amt: e.amount, what: e.what.toLowerCase() }, districtAt(e.x, e.z)); // (the cameras': points on the licence)
       if (this.fines >= 800 && !this.finesTold) { this.finesTold = true; this.remember('fines', { amt: this.fines }); }
     });
     ev.on('erp', () => { this.erpN = this.t - this.erpT < 300 ? this.erpN + 1 : 1; this.erpT = this.t; if (this.erpN === 4) this.remember('erp', { n: this.erpN }); });
@@ -180,7 +188,7 @@ export class CityTalk {
   say(m) {
     const g = this.game, [radio, texts] = LINES[m.kind], fill = s => this.fill(s, m);
     const r = g.audio?.radio, onAir = !!g.player.vehicle && r?.audible && r.current >= 0;
-    if (onAir && Math.random() < 0.75) {
+    if (onAir && radio.length && Math.random() < 0.75) {
       const meta = r.meta, station = meta.name.includes(':') ? `${meta.name.split(':')[0]} ${meta.freq}` : meta.name;
       const clips = radioClips(pick(radio), m.d, m.data), role = 'newsdesk', voice = g.audio.voice;
       const secs = clips.reduce((s, c) => s + (voice?.lineDuration(role, c) || 0), 0);

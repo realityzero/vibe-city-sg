@@ -109,8 +109,8 @@ export class TouchControls {
       // the radar is a map button
       const r = this.game.ui.radar?.wrap?.getBoundingClientRect();
       if (r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) { this.key('KeyM', true); this.key('KeyM', false); return; }
-      // a text message opens (or goes) on a tap
-      if (this.game.ui.phone.tapText(x, y)) return;
+      // a text message opens (or goes) on a tap, and a clip card's Share button shares it
+      if (this.game.ui.phone.tapText(x, y) || this.game.clips?.card.tap(x, y)) return;
       if (this.stickId == null && this.root.classList.contains('ctl') && x < innerWidth * 0.45 && y > innerHeight * 0.3) {
         this.stickId = e.pointerId;
         const R = this.stickR();

@@ -95,6 +95,26 @@ const clipCard = async (page, again, tries = 4) => {
   }
 };
 
+// at the stall with the longest queue round Maxwell Food Centre, stood at its counter in front of the first in line,
+// the camera round to his side; true once the queue cut is posted
+const cutQueue = async page => {
+  await page.evaluate(() => { const g = __game; g.relocate(new (g.player.position.constructor)(-452, 0, 740), Math.PI / 2); });
+  await page.waitForTimeout(3500);
+  log(await page.evaluate(() => {
+    const g = __game, St = g.scenes.seating, S = St.S, V = g.player.position.constructor;
+    let best = null;
+    for (const [id] of St.active) {
+      if (id >= 0 || id < -St.nS) continue;
+      const o = (-1 - id) * 5, c = Math.cos(S[o + 2]), s = Math.sin(S[o + 2]), hx = S[o] + 0.4 * c + 0.3 * s, hz = S[o + 1] - 0.4 * s + 0.3 * c, q = St.queueAt(hx, hz);
+      if (q && (!best || q.length > best.n)) best = { x: hx, z: hz, yaw: Math.atan2(s, c), n: q.length };
+    }
+    if (!best) return 'no queue to cut';
+    g.player.teleport(new V(best.x, 0.12, best.z), best.yaw); g.cameraRig.yaw = best.yaw - 1.9; g.cameraRig.pitch = -0.2;
+    return `a queue of ${best.n}`;
+  }));
+  return until(page, 'the queue cut posted', () => __game.stomp.posts > 0, 6000);
+};
+
 export const ACTIONS = [
   // three stars on a main road: a Traffic Police bike and a patrol car on his tail, sirens going (a tracking shot from
   // ahead of him)
@@ -210,6 +230,38 @@ export const ACTIONS = [
     // (the camera swung round and up a little: whoever went down is on the ground past his shoulder)
     await page.evaluate(() => { const R = __game.cameraRig; R.yaw = __game.player.facing + 0.45; R.pitch = -0.42; });
     await page.waitForTimeout(500);
+  } },
+  // Kena Stomp: he cuts the lunch queue at a Maxwell Food Centre stall; the back of the queue films him, the post comes
+  // up under Stomp's banner, two phones on the Kaypoh meter (the camera round to his side, the queue in view)
+  { name: 'kenastomp', t: 12.5, stage: async page => {
+    if (!await cutQueue(page)) return;
+    await until(page, 'the Stomp card', () => document.querySelector('.vc-clip.on.stomp'), 9000);
+    await page.waitForTimeout(1500);
+  } },
+  // ... and a thrown durian left lying makes it three: an NEA officer jogs up and writes the summons
+  { name: 'kenastomp-summons', t: 12.5, stage: async page => {
+    if (!await cutQueue(page)) return;
+    await page.waitForTimeout(7000);
+    await page.evaluate(() => __game.events.emit('litter', { pos: __game.player.position }));
+    await until(page, 'an officer', () => __game.stomp.officer?.state === 'come', 12000);
+    await until(page, 'the officer at him', () => __game.stomp.officer?.state === 'write', 25000);
+    // (he turns to the officer; the camera over the officer's shoulder, on whichever side has room for it: the one a
+    // stall pulls it in least)
+    await page.evaluate(async () => {
+      const g = __game, o = g.stomp.officer?.p, P = g.player.position, R = g.cameraRig;
+      if (!o) return;
+      const base = Math.atan2(-(o.pos.x - P.x), -(o.pos.z - P.z));
+      g.player.facing = base;
+      let best = base + Math.PI + 0.5, room = -1;
+      for (const k of [Math.PI + 0.55, Math.PI - 0.55, 1.2, -1.2]) {
+        R.yaw = base + k; R.curDist = R.dist * 2; await new Promise(r => setTimeout(r, 150));
+        if (R.curDist > room + 0.2) { room = R.curDist; best = R.yaw; }
+      }
+      R.yaw = best;
+    });
+    await page.waitForSelector('.vc-ticket.go', { timeout: 8000 }).catch(() => log('(no summons)'));
+    await page.waitForTimeout(700);
+    return { animations: 'disabled' };
   } },
   // Ah Beng pulls up beside him at a red at night, underglow on: the challenge taken, the start lights coming down
   { name: 'dragrace', t: 21.2, stage: async (page, phone) => {

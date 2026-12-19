@@ -13,6 +13,8 @@ export class Hud {
     this.money = el('div', 'vc-money vc-outline', '<span class="cur">S$</span><span class="lz">0000000</span>0');
     // the driving licence's demerit points (Fine City): six pips of 4, shown once there is a point on it
     this.licence = el('div', 'vc-licence vc-outline-thin vc-hidden', `<span class="lb">Licence</span><span class="pips">${'<i></i>'.repeat(6)}</span><b></b>`);
+    // the Kaypoh meter (Kena Stomp): five phones, shown once he has been posted; who is coming while an officer is
+    this.kaypoh = el('div', 'vc-kaypoh vc-outline-thin vc-hidden', `<span class="lb">Kaypoh</span><span class="ph">${'<i></i>'.repeat(5)}</span>`);
     // the startup's valuation and users on one line, compact; opened out to the full labels for a moment when one moves
     this.biz = el('div', 'vc-biz vc-outline-thin vc-hidden');
     const vitals = el('div', 'vc-vitals');
@@ -22,7 +24,7 @@ export class Hud {
     this.stars = el('div', 'vc-stars');
     this.starEls = [];
     for (let i = 0; i < 5; i++) { const s = el('span', 'off', ICONS.star); this.starEls.push(s); this.stars.appendChild(s); }
-    col.append(this.clock, this.money, this.licence, this.biz, vitals, this.stars);
+    col.append(this.clock, this.money, this.licence, this.kaypoh, this.biz, vitals, this.stars);
     this.root.append(this.weapon, col);
     this.topRight = el('div', 'vc-topright');
     this.topRight.appendChild(this.root);
@@ -76,6 +78,15 @@ export class Hud {
       [...this.licence.children[1].children].forEach((e, i) => { e.className = s.demerit >= (i + 1) * 4 ? 'on' : s.demerit > i * 4 ? 'half' : ''; });
       this.licence.lastChild.textContent = `${s.demerit} pts`;
       if (up) restartClass(this.licence, 'bump');
+    }
+    if (s.kaypoh != null && (s.kaypoh !== p.kaypoh || s.kaypohBy !== p.kaypohBy)) {
+      const up = p.kaypoh != null && s.kaypoh > p.kaypoh;
+      p.kaypoh = s.kaypoh; p.kaypohBy = s.kaypohBy;
+      this.kaypoh.classList.toggle('vc-hidden', !s.kaypoh && !s.kaypohBy);
+      this.kaypoh.classList.toggle('hunt', !!s.kaypohBy);
+      this.kaypoh.firstChild.textContent = s.kaypohBy ? `${s.kaypohBy} coming` : 'Kaypoh';
+      [...this.kaypoh.lastChild.children].forEach((e, i) => { e.className = i < s.kaypoh ? 'on' : ''; });
+      if (up) restartClass(this.kaypoh, 'bump');
     }
     const v = 'valuation' in s ? s.valuation : p.valuation, u = 'users' in s ? s.users : p.users;
     if (v !== p.valuation || u !== p.users) {
