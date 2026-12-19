@@ -1,5 +1,5 @@
-// Esplanade – Theatres on the Bay: the two "durian" domes clad in thousands of triangular aluminium sunshades.
-import { THREE, Bucket, materials, domeGeometry, ringOf, exclusionsForBuildings, areaCentroid, nightGlowMaterial, pointInRing, resampleRing, signedArea, pca } from './common.js';
+// Esplanade – Theatres on the Bay: the two "durian" shells clad in some 7,000 small triangular aluminium sunshades.
+import { THREE, Bucket, materials, ringOf, exclusionsForBuildings, areaCentroid, nightGlowMaterial, pointInRing, resampleRing, signedArea, pca, lerp, smooth } from './common.js';
 
 // the Outdoor Theatre on the waterfront: a stage with the bay behind it, terraced seating rising toward the podium,
 // under the wave canopy the city draws (OSM 329, 15-16 m) on slim columns
@@ -36,6 +36,39 @@ function domePlan(ring, n = 140, passes = 3, round = 0.65) {
   return r.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s]);
 }
 
+/**
+ * A shell over a plan: rings rising from the plan to a crest, each shrunk toward a centre that slides from the plan's
+ * centre (at the foot) to the crest (at the top), so the shell rises steeply on the side nearer its crest and slopes
+ * away long and low on the other; and lower toward that far end (`low`: its height there, a share of H).
+ * crest: [along, across] the plan's long axis, a share of its half length. Returns { geo, rows } (rows: Vector3 rings).
+ */
+function shellGeometry(plan, H, { crest, low, sides = 0.55, k = 26 }) {
+  const n = plan.length, P = pca(plan), [ux, uz] = P.dir, c = areaCentroid(plan), half = P.len / 2;
+  const cx = c[0] + (ux * crest[0] - uz * crest[1]) * half, cz = c[1] + (uz * crest[0] + ux * crest[1]) * half;
+  const rows = [];
+  for (let j = 0; j <= k; j++) {
+    const th = j / k * Math.PI / 2, sc = Math.pow(Math.cos(th), sides), ox = lerp(cx, c[0], sc), oz = lerp(cz, c[1], sc);
+    rows.push(plan.map(([x, z]) => {
+      const px = ox + (x - c[0]) * sc, pz = oz + (z - c[1]) * sc, u = ((px - c[0]) * ux + (pz - c[1]) * uz) / half;
+      return new THREE.Vector3(px, H * Math.sin(th) * lerp(low, 1, smooth(Math.min(1, Math.max(0, (u * Math.sign(crest[0]) + 1) / (1 + Math.abs(crest[0])))))), pz);
+    }));
+  }
+  const pos = [], idx = [];
+  for (const row of rows) for (const p of row) pos.push(p.x, p.y, p.z);
+  for (let j = 0; j < k; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n, c2 = a + n, d = b + n; idx.push(a, c2, b, b, c2, d); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  // (wound to face out: the normal at the foot points away from the centre)
+  const nn = geo.attributes.normal;
+  if (nn.getX(0) * (pos[0] - c[0]) + nn.getZ(0) * (pos[2] - c[1]) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; geo.setIndex(idx); geo.computeVertexNormals(); }
+  return { geo, rows };
+}
+
+// the shells: the Concert Hall's crest toward its east end (by the Theatre), the Theatre's toward its north end, both
+// sloping long and low the other way; [height, crest along / across the long axis (its direction as PCA gives it),
+// height at the low end]
+const SHELLS = { 'Esplanade Concert Hall': { H: 31, crest: [0.3, 0], low: 0.5 }, 'Esplanade Theatre': { H: 36, crest: [-0.28, 0], low: 0.45 } };
+
 export function buildEsplanade(city, quality) {
   const group = new THREE.Group(); group.name = 'Esplanade';
   const podium = city.buildings.find(b => b.n === 'Esplanade Theatres on the Bay');
@@ -45,8 +78,9 @@ export function buildEsplanade(city, quality) {
   ].filter(Boolean);
   // the glazing under the shades: warm grey (a dark mirror read navy blue under the phone's sky light)
   const glassMat = nightGlowMaterial(0xffc98a, 0.85, { base: 0x5a6266, rough: 0.25, metal: 0.55 });
-  const shadeMat = new THREE.MeshStandardMaterial({ color: 0xb9ad98, roughness: 0.38, metalness: 0.85, side: THREE.DoubleSide });
-  // specular anti-aliasing: a ~3 m shade a few pixels across or less puts each pixel on whichever facet it hits, and
+  // champagne-silver aluminium: pale enough to read silver against the sky (a near-mirror took the sky's teal)
+  const shadeMat = new THREE.MeshStandardMaterial({ color: 0xd6cebd, roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide });
+  // specular anti-aliasing: a ~1.5 m shade a few pixels across or less puts each pixel on whichever facet it hits, and
   // the facets mirror sun and sky in different directions — the far domes sparkled. As a shade shrinks below ~3 px its
   // facets shade with the shade's average instead: the dome's normal (local +Y), roughened by the facets' spread.
   const uPxH = { value: 1000 };
@@ -54,15 +88,15 @@ export function buildEsplanade(city, quality) {
     sh.uniforms.uPxH = uPxH;
     sh.vertexShader = 'uniform float uPxH; varying float vShadeAvg;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       {
-        // the shade's size in pixels: ~3 m at its depth, through the projection, on the target being drawn
+        // the shade's size in pixels: ~1.5 m at its depth, through the projection, on the target being drawn
         vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        float px = 3.0 * projectionMatrix[1][1] / max(-c.z, 1.0) * 0.5 * uPxH;
+        float px = 1.5 * projectionMatrix[1][1] / max(-c.z, 1.0) * 0.5 * uPxH;
         vShadeAvg = 1.0 - smoothstep(1.0, 3.0, px);
         objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), vShadeAvg));
       }`);
     sh.fragmentShader = 'varying float vShadeAvg;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, vShadeAvg);');
   };
-  shadeMat.customProgramCacheKey = () => 'esplanade-shade-aa1';
+  shadeMat.customProgramCacheKey = () => 'esplanade-shade-aa2';
   // spike: a shallow triangular pyramid; base in XZ plane, apex +Y
   const spike = (() => {
     const s = 1.25, h = 1.15;
@@ -75,9 +109,8 @@ export function buildEsplanade(city, quality) {
   const B = new Bucket();
   const spikes = [];
   const exList = [];
-  domes.forEach((d, di) => {
-    const H = di === 0 ? 34 : 39;
-    const { geo, rows, c } = domeGeometry(domePlan(ringOf(d)), H, { sides: 0.5, n: 140, k: 20 });
+  domes.forEach(d => {
+    const plan = domePlan(ringOf(d), 160), S = SHELLS[d.n], { geo, rows } = shellGeometry(plan, S.H, S), c = areaCentroid(plan);
     B.add(glassMat, geo);
     const k = rows.length - 1, n = rows[0].length;
     // every shade on every preset (they are one instanced draw, and the spikes are what make the domes read), up to the
@@ -97,7 +130,7 @@ export function buildEsplanade(city, quality) {
         if (nrm.dot(out) < 0) nrm.negate();
         const tang = t2.clone().normalize();
         // the shades spread over the cell: scale by local spacing
-        const sx = Math.min(1.6, t1.length() / 2 / 2.2), sz = Math.min(1.6, t2.length() / 2 / 2.2);
+        const sx = Math.min(1.2, t1.length() / 2 / 2.2), sz = Math.min(1.2, t2.length() / 2 / 2.2);
         spikes.push({ p, nrm, tang, sx, sz });
       }
     }
@@ -111,7 +144,8 @@ export function buildEsplanade(city, quality) {
     x.crossVectors(yv, zv).normalize();
     basis.makeBasis(x, yv, zv);
     q.setFromRotationMatrix(basis);
-    sc.set(s.sx * 1.4, 1, s.sz * 1.4);
+    // (about as wide as its cell: the glass shows between them, as on the real shells)
+    sc.set(s.sx * 0.95, (s.sx + s.sz) * 0.4, s.sz * 0.95);
     pos.copy(s.p).addScaledVector(yv, 0.15);
     inst.setMatrixAt(i, m4.compose(pos, q, sc));
   });
@@ -140,6 +174,8 @@ export function buildEsplanade(city, quality) {
   const colliders = exList.map((d, i) => { const c = areaCentroid(ringOf(d)); return { type: 'cylinder', center: [c[0], 10, c[1]], radius: i === 0 ? 40 : 42, halfHeight: 10 }; });
   return {
     group, exclusions: exclusionsForBuildings(exList), colliders, reflective: [...meshes, inst],
+    // the podium the city builder draws: light precast concrete (OSM's colour drew it in brown brick)
+    paint: podium ? [[podium.id, 0xd8d4cb]] : [],
     pois: [{ id: 'esplanade', name: 'Esplanade – Theatres on the Bay', x: 700, y: 0, z: -300 }],
     // the domes stand free on their podium with the promenade open to the bay: no park trees against the building, and
     // none in the foreground of the classic view from the Merlion and the Esplanade Bridge (south-west)

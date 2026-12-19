@@ -1,10 +1,12 @@
 // Modern CBD icons: CapitaSpring (Green Oasis + rooftop garden), Guoco Tower (finned glass, stepped crown),
 // Oasia Hotel Downtown (red mesh + creepers + sky-garden voids), PARKROYAL COLLECTION Pickering (contoured terraces,
 // sky gardens with palms), The Pinnacle@Duxton (7 towers + 26th/50th storey skybridges), Marina One (green Heart +
-// louvred residences) and wave crowns on the Marina Bay Financial Centre towers.
+// louvred residences) and wave crowns on the Marina Bay Financial Centre towers. At night: CapitaSpring's Green Oasis
+// glows green, the MBFC crowns and Marina One's roofs are washed in light, and the tall roofs carry red aviation
+// lights (index.js draws every landmark's in one go).
 import {
-  THREE, U, Bucket, materials, facadeMaterial, nightGlowMaterial, extrudeFootprint, ringOf, areaCentroid, signedArea, centroidOf,
-  exclusionsForBuildings, rng, lerp, smooth, canvasTexture, offsetRing, capGeometry, blobTree, palmGeometry, pca, rectPoly, resampleRing,
+  THREE, U, Bucket, materials, facadeMaterial, nightGlowMaterial, uplitMaterial, extrudeFootprint, ringOf, areaCentroid, signedArea, centroidOf,
+  exclusionsForBuildings, rng, lerp, smooth, canvasTexture, offsetRing, capGeometry, blobTree, palmGeometry, pca, rectPoly, resampleRing, roofCorners,
 } from './common.js';
 
 // raw OSM outlines whose 3D parts hide them in city.json (so the city builder never renders them)
@@ -68,6 +70,7 @@ export function buildSkyline(city, quality) {
   const crownRoof = new THREE.MeshStandardMaterial({ color: 0xaebcc3, roughness: 0.32, metalness: 0.45 }); // MBFC's wave crowns: pale frit glass, not a black cap from above
   const exList = [];
   const colliders = [];
+  const aviation = []; // (red lights on the roofs from 150 m)
   const fins = [];   // instanced vertical fins: {x, z, y0, y1, ang}
 
   const addFins = (r, y0, y1, spacing = 2.2) => {
@@ -102,8 +105,10 @@ export function buildSkyline(city, quality) {
     addFins(T, 26, oasis0); addFins(T, oasis1, top - 0.5);
     // Green Oasis: four open storeys of jungle wrapped round a central core, with slender columns
     B.add(M.white, extrudeFootprint(offsetRing(T, 0.3), oasis0, oasis0 + 0.9));
-    B.add(voidGlow, capGeometry(T, oasis1 - 0.05, true));
-    B.add(M.darkGlass, extrudeFootprint(offsetRing(T, -9), oasis0, oasis1, { top: false }));
+    // (at night the oasis glows green across the skyline: its soffit and the glazed core inside it)
+    const oasisGlow = nightGlowMaterial(0x6dff9c, 1.1, { base: 0x2a3034, rough: 0.6 });
+    B.add(oasisGlow, capGeometry(T, oasis1 - 0.05, true));
+    B.add(nightGlowMaterial(0x4cf07e, 0.7, { base: 0x24302a, rough: 0.1, metal: 0.6 }), extrudeFootprint(offsetRing(T, -9), oasis0, oasis1, { top: false }));
     planterTop(offsetRing(T, -0.5), oasis0 + 0.95, 44, 6, 1.8);
     B.add(M.planter, extrudeFootprint(offsetRing(T, -9.2), oasis0 + 1, oasis1 - 1, { top: false }));
     for (const [x, z] of resampleRing(T, 22)) { const g = new THREE.CylinderGeometry(0.45, 0.45, oasis1 - oasis0, 8); g.translate(x, (oasis0 + oasis1) / 2, z); B.add(M.white, g); }
@@ -114,6 +119,7 @@ export function buildSkyline(city, quality) {
     for (const [x, z] of resampleRing(T, 18)) { const g = new THREE.BoxGeometry(0.5, 12, 0.5); g.translate(x, top + 6, z); B.add(M.white, g); }
     B.add(crownLight, sidesOnly(offsetRing(T, 0.05), top + 11, top + 12));
     B.add(crownLight, sidesOnly(offsetRing(T, 0.05), top - 0.6, top));
+    aviation.push(...roofCorners(T, top + 12.6));
     exList.push(byId.get(7585));
     colliders.push(boxCollider(CAPITASPRING_SITE, 0, 22), boxCollider(T, 22, 280));
   }
@@ -129,6 +135,7 @@ export function buildSkyline(city, quality) {
     const c1 = offsetRing(up, -2.5), c2 = offsetRing(up, -6);
     B.add(finGlass, extrudeFootprint(c1, 282, 286.5)); B.add(finGlass, extrudeFootprint(c2, 286.5, 290));
     for (const [r, y] of [[up, 282], [c1, 286.5], [c2, 290]]) B.add(crownLight, sidesOnly(offsetRing(r, 0.06), y - 0.5, y));
+    aviation.push(...roofCorners(c2, 290.6));
     exList.push(...[5706, 5709, 5710].filter(has).map(i => byId.get(i)));
     colliders.push(boxCollider(low, 0, 180), boxCollider(up, 180, 290));
     if (annex) colliders.push(boxCollider(annex, 0, 100));
@@ -157,6 +164,7 @@ export function buildSkyline(city, quality) {
     // open crown frame at the top
     B.add(oasiaMesh, facadeUV(sidesOnly(O, 189, 193)));
     B.add(oasiaMesh, facadeUV(sidesOnly(offsetRing(O, -1.2), 189, 193)));
+    aviation.push(...roofCorners(O, 193.6));
     exList.push(byId.get(5708));
     colliders.push(boxCollider(O, 0, 193));
   }
@@ -215,7 +223,7 @@ export function buildSkyline(city, quality) {
     // roof plant rooms of each tower (OSM parts 150-156)
     for (const id of [5418, 5419, 5420, 5435, 5436, 5437, 5438, 5439]) if (has(id)) { const b = byId.get(id); B.add(M.concrete, extrudeFootprint(ring(id), b.m, b.h)); exList.push(b); }
     // sky park railings along the 50th storey: crown light at night
-    for (const r of PINNACLE_TOWERS) B.add(crownLight, sidesOnly(offsetRing(r, 0.1), 149.4, 150));
+    for (const r of PINNACLE_TOWERS) { B.add(crownLight, sidesOnly(offsetRing(r, 0.1), 149.4, 150)); aviation.push(...roofCorners(r, 150.6)); }
     exList.push(...bridgeIds.map(i => byId.get(i)));
   }
 
@@ -230,6 +238,8 @@ export function buildSkyline(city, quality) {
         B.add(M.planter, capGeometry(lr, y + 0.72));
       }
       planterTop(r, b.h + 0.05, 10, 0);
+      // its roof garden's edge washed warm at night
+      B.add(uplitMaterial(0xffd9a6, 2.8, { y0: b.h - 3.2, y1: b.h, floor: 0.6, base: 0xf2f2ee }), sidesOnly(offsetRing(r, 0.15), b.h - 3.2, b.h));
       exList.push(b); colliders.push(boxCollider(r, 0, b.h));
     }
     // the Heart: terraced garden valley rising towards the four towers
@@ -281,6 +291,10 @@ export function buildSkyline(city, quality) {
     for (let i = 0; i < rr.length; i++) { const p = rr[i], q = rr[(i + 1) % rr.length]; const tp = top(p[0], p[1]), tq = top(q[0], q[1]); rim.push(p[0], tp - 0.8, p[1], q[0], tq - 0.8, q[1], q[0], tq, q[1], p[0], tp - 0.8, p[1], q[0], tq, q[1], p[0], tp, p[1]); }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rim, 3)); rg.computeVertexNormals();
     B.add(crownLight, rg);
+    const lights = roofCorners(r, 0); // (on the wave's crest line)
+    for (let i = 0; i < lights.length; i += 3) aviation.push(lights[i], top(lights[i], lights[i + 2]) + 0.6, lights[i + 2]);
+    // the crown's foot washed white, up into the wave
+    B.add(uplitMaterial(0xeaf3ff, 2.8, { y0: b.h - 3, y1: b.h + 8, floor: 0.3, base: 0xdfe4e6, rough: 0.3, metal: 0.6 }), sidesOnly(offsetRing(r, 0.12), b.h - 3, b.h + 3));
   }
 
   // ---- instanced fins (one draw call for every finned tower)
@@ -297,7 +311,7 @@ export function buildSkyline(city, quality) {
   const extra = [];
   extra.push(CAPITASPRING_SITE, PICKERING_SITE, ...PINNACLE_TOWERS);
   return {
-    group, colliders, reflective: meshes, crowned,
+    group, colliders, reflective: meshes, crowned, aviation,
     exclusions: [...extra, ...exclusionsForBuildings(exList.filter(Boolean))],
     pois: [
       { id: 'capitaspring', name: 'CapitaSpring', x: 125, y: 0, z: 300 },

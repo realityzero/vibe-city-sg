@@ -42,32 +42,50 @@ function foliageTexture() {
   });
 }
 
-// canonical 50 m Supertree: a slender planted trunk (concrete core in a vertical garden) flaring into a wide steel
-// funnel canopy with radial branches and a rim, a planted bowl on top
-const ST_H = 50, ST_CANOPY = 32;
+// canonical 50 m Supertree: a slender planted trunk (a concrete core clad in a vertical garden, held in a steel
+// diagrid) opening at 35 m into a wide, shallow bell of 16 curved steel branches (more than twice as wide as it is
+// deep), each forking on its way out, their tips turned up round a thin ring; a web of steel spans only the bell's
+// outer third, and a planted bowl closes the trunk's top
+const ST_H = 50, ST_CANOPY = 35;
 const trunkR = y => 1.9 + 1.1 * Math.exp(-y / 2.2) + 1.4 * Math.pow(smooth(Math.min(1, Math.max(0, (y - 18) / (ST_CANOPY - 18)))), 1.4);
-const canopyR = t => trunkR(ST_CANOPY) + 9.6 * Math.pow(t, 1.5);
+// a branch's line out from the trunk's top, [out, up] in metres: a trumpet's bell, leaving the trunk steeply and
+// flattening out toward the rim, only its tip turned up
+const BRANCH = new THREE.SplineCurve([[0, 0], [1.1, 2.4], [2.6, 4.8], [4.6, 7.0], [7.0, 9.0], [9.6, 10.7], [12.2, 12.0], [14.2, 12.9], [15.3, 13.6], [15.8, 14.5]]
+  .map(([r, y]) => new THREE.Vector2(trunkR(ST_CANOPY) + r, ST_CANOPY + y)));
+const canopyR = t => BRANCH.getPointAt(t).x;
+const WEB_FROM = 0.62; // (the web's share of the branches' length: their outer third)
+
+/** a tube along a curve, its radius tapering from r0 to r1 */
+function taperTube(curve, r0, r1, segs, radial) {
+  const g = new THREE.TubeGeometry(curve, segs, 1, radial, false), p = g.attributes.position, c = new THREE.Vector3();
+  for (let i = 0; i <= segs; i++) {
+    const r = lerp(r0, r1, i / segs);
+    curve.getPointAt(i / segs, c);
+    for (let j = 0; j <= radial; j++) { const k = i * (radial + 1) + j; p.setXYZ(k, c.x + (p.getX(k) - c.x) * r, c.y + (p.getY(k) - c.y) * r, c.z + (p.getZ(k) - c.z) * r); }
+  }
+  return g;
+}
+
 function supertreeTemplate() {
-  const H = ST_H, top = ST_CANOPY;
-  const prof = []; for (let i = 0; i <= 26; i++) { const y = i / 26 * (top + 1); prof.push(new THREE.Vector2(trunkR(y), y)); }
+  const prof = []; for (let i = 0; i <= 26; i++) { const y = i / 26 * (ST_CANOPY + 1); prof.push(new THREE.Vector2(trunkR(y), y)); }
   const skin = new THREE.LatheGeometry(prof, 24);
   const su = skin.attributes.uv.array; for (let i = 0; i < su.length; i += 2) { su[i] *= 3; su[i + 1] *= 6; }
-  const trunkLattice = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p.x + 0.35, p.y)), 24);
-  const tu = trunkLattice.attributes.uv.array; for (let i = 0; i < tu.length; i += 2) { tu[i] *= 3.5; tu[i + 1] *= 6.5; }
-  // canopy: a funnel of lattice from the top of the trunk out to the rim
-  const cprof = []; for (let i = 0; i <= 16; i++) { const t = i / 16; cprof.push(new THREE.Vector2(canopyR(t), top + t * (H - top))); }
-  const canopy = new THREE.LatheGeometry(cprof, 40);
-  const cu = canopy.attributes.uv.array; for (let i = 0; i < cu.length; i += 2) { cu[i] *= 14; cu[i + 1] *= 3; }
-  const ribs = [];
+  // the branches, and a fork off each from 40% out that swings round to meet the rim halfway to the next branch
+  const at = (t, a) => { const p = BRANCH.getPointAt(t); return new THREE.Vector3(Math.cos(a) * p.x, p.y, Math.sin(a) * p.x); };
+  const branches = [];
   for (let k = 0; k < 16; k++) {
-    const a = k / 16 * Math.PI * 2;
-    ribs.push(tubeAlong(cprof.filter((_, i) => i % 2 === 0).map(p => new THREE.Vector3(Math.cos(a) * (p.x + 0.15), p.y, Math.sin(a) * (p.x + 0.15))), 0.24, 4));
+    const a = k / 16 * Math.PI * 2, b = (k + 0.5) / 16 * Math.PI * 2;
+    branches.push(taperTube(new THREE.CatmullRomCurve3([...Array(9).keys()].map(i => at(i / 8, a))), 0.36, 0.13, 18, 5));
+    branches.push(taperTube(new THREE.CatmullRomCurve3([...Array(7).keys()].map(i => at(lerp(0.4, 1, i / 6), lerp(a, b, smooth(i / 6))))), 0.2, 0.12, 12, 4));
   }
-  const ring2 = new THREE.TorusGeometry(cprof[8].x + 0.15, 0.26, 5, 40); ring2.rotateX(Math.PI / 2); ring2.translate(0, cprof[8].y, 0);
-  const rim = new THREE.TorusGeometry(cprof[16].x + 0.1, 0.4, 6, 48); rim.rotateX(Math.PI / 2); rim.translate(0, H, 0);
+  const ring = (t, tube) => { const p = BRANCH.getPointAt(t); return new THREE.TorusGeometry(p.x, tube, 4, 64).rotateX(Math.PI / 2).translate(0, p.y, 0); };
+  // the web: a lattice band over the bell's outer third, just inside the branches
+  const wprof = []; for (let i = 0; i <= 8; i++) { const p = BRANCH.getPointAt(lerp(WEB_FROM, 1, i / 8)); wprof.push(new THREE.Vector2(p.x - 0.08, p.y)); }
+  const web = new THREE.LatheGeometry(wprof, 48);
+  const wu = web.attributes.uv.array; for (let i = 0; i < wu.length; i += 2) { wu[i] *= 10; wu[i + 1] *= 1.3; }
   // the planted crown: a shallow bowl closing the trunk under the funnel
-  const bowl = new THREE.CylinderGeometry(trunkR(top + 1) + 0.6, trunkR(top + 1), 1.0, 24); bowl.translate(0, top + 0.6, 0);
-  return { trunk: mergeList([skin, bowl]), lattice: mergeList([trunkLattice, canopy]), ribs: mergeList([...ribs, ring2]), rim };
+  const bowl = new THREE.CylinderGeometry(trunkR(ST_CANOPY + 1) + 0.6, trunkR(ST_CANOPY + 1), 1.0, 24); bowl.translate(0, ST_CANOPY + 0.6, 0);
+  return { trunk: mergeList([skin, bowl]), lattice: mergeList([web]), ribs: mergeList([...branches, ring(WEB_FROM, 0.1)]), rim: ring(1, 0.17) };
 }
 
 function mergeList(list) {
@@ -85,9 +103,10 @@ function mergeSimple(list) {
 }
 
 // Supertree night lighting: each tree is washed from its foot by coloured uplights (the planted trunk glows, fading
-// up its height), points of LED light sit on the lattice nodes (dots option), the canopy's steel catches a faint wash
-// and its rim glows. Emission is tinted per instance (instanceColor) and fades with U.night; the shared uniforms below
-// are driven by update() (calmer between shows, vivid during Garden Rhapsody).
+// up its height), points of LED light sit on the nodes of the web and of the trunk's diagrid (dots option), the
+// branches' steel catches a wash and the ring round their tips glows. Emission is tinted per instance (instanceColor)
+// and fades with U.night; the shared uniforms below are driven by update() (calmer between shows, vivid during
+// Garden Rhapsody).
 const SHOW = { wash: { value: 0.25 }, dotI: { value: 2.0 }, dotDen: { value: 0.35 } };
 const TRUNK_CAP = 0.32; // brightest a trunk's planting glows (it read as a solid neon tube)
 // The lattice (lattice option) is shaped by its texture's alpha only (the steel keeps its colour). Up close it's a
@@ -98,7 +117,17 @@ const LATTICE_ALPHA = /* glsl */`
   float lod = log2(max(fwidth(vMapUv.x), fwidth(vMapUv.y)) * ${LATTICE_TEX}.0 + 1e-6), fw = fwidth(latA) + 1e-4;
   diffuseColor.a = mix(smoothstep(alphaTest - fw * 0.5, alphaTest + fw * 0.5, latA), latA, smoothstep(2.0, 3.5, lod));
   if (diffuseColor.a < 0.004) discard;`;
-function showMaterial(params, glow, { dots = false, uplit = false, lattice = false } = {}) {
+// The trunk's steel diagrid (frame option), painted over its planting on the 45-degree grid of its LED nodes: bars
+// with a pixel-wide anti-aliased edge up close, their share of the surface once they shrink under a pixel. Thin
+// enough that the ferns and bromeliads stay the trunk's texture.
+const FRAME_GRID = 2.0, FRAME_GLSL = /* glsl */`
+{
+  vec2 lp = vec2(vMapUv.x + vMapUv.y, vMapUv.x - vMapUv.y) * ${FRAME_GRID.toFixed(1)};
+  vec2 d = abs(fract(lp + 0.5) - 0.5), fw = max(fwidth(lp), vec2(1e-4)), bar = clamp((0.06 - d) / fw + 0.5, 0.0, 1.0);
+  stFrame = mix(max(bar.x, bar.y), 0.226, smoothstep(0.3, 0.7, max(fw.x, fw.y)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.04, 0.05), stFrame);
+}`;
+function showMaterial(params, glow, { dots = false, uplit = false, lattice = false, frame = false } = {}) {
   const m = new THREE.MeshStandardMaterial(params);
   const uGlow = { value: glow };
   m.userData.glow = uGlow;
@@ -109,8 +138,8 @@ function showMaterial(params, glow, { dots = false, uplit = false, lattice = fal
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvStY = position.y / ${ST_H.toFixed(1)};`);
     if (lattice) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <alphatest_fragment>', LATTICE_ALPHA);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uNight, uGlow, uWash, uDotI, uDotDen;${uplit || lattice ? '\nvarying float vStY;' : ''}`)
-      .replace('#include <color_fragment>', '')
+      .replace('#include <common>', `#include <common>\nuniform float uNight, uGlow, uWash, uDotI, uDotDen;${uplit || lattice ? '\nvarying float vStY;' : ''}${frame ? '\nfloat stFrame = 0.0;' : ''}`)
+      .replace('#include <color_fragment>', frame ? FRAME_GLSL : '')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifdef USE_COLOR
  ${uplit ? `// the lights' colour on the planting: strong at the foot, a glow left up under the canopy — on the leaves and
@@ -118,12 +147,12 @@ function showMaterial(params, glow, { dots = false, uplit = false, lattice = fal
  // garden, not a neon tube
  float k = 1.0 - smoothstep(0.0, 0.62, vStY), lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
  vec3 e = vColor.rgb * uGlow * uWash * mix(vec3(lum), diffuseColor.rgb, 0.5) * (0.35 + 2.6 * k * k) * smoothstep(0.012, 0.05, lum);
- e *= min(1.0, ${TRUNK_CAP.toFixed(2)} / max(max(e.r, e.g), max(e.b, 1e-4)));` : `float lineMask = (totalEmissiveRadiance.r + totalEmissiveRadiance.g + totalEmissiveRadiance.b + 0.001) / 3.0;
+ e *= min(1.0, ${TRUNK_CAP.toFixed(2)} / max(max(e.r, e.g), max(e.b, 1e-4)))${frame ? ' * (1.0 - stFrame)' : ''};` : `float lineMask = (totalEmissiveRadiance.r + totalEmissiveRadiance.g + totalEmissiveRadiance.b + 0.001) / 3.0;
  vec3 e = vColor.rgb * uGlow * uWash * lineMask;${lattice ? `
  e *= mix(0.25, 1.0, smoothstep(0.6, 0.66, vStY)); // (the trunk's steel stays dark round its planting; the funnel glows)` : ''}`}
  ${dots ? `{
-   // LED nodes where the diagonal lattice bars cross (a 45-degree grid in UV), a share of them lit
-   vec2 lp = vec2(vMapUv.x + vMapUv.y, vMapUv.x - vMapUv.y) * 4.0;
+   // LED nodes where the diagonal bars cross (a 45-degree grid in UV), a share of them lit
+   vec2 lp = vec2(vMapUv.x + vMapUv.y, vMapUv.x - vMapUv.y) * ${frame ? FRAME_GRID.toFixed(1) : '4.0'};
    vec2 cid = floor(lp + 0.5); vec2 f = lp - cid;
    float px = max(fwidth(lp.x), fwidth(lp.y));
    float on = step(fract(sin(dot(cid, vec2(12.9898, 78.233))) * 43758.5453), uDotDen);
@@ -137,7 +166,7 @@ function showMaterial(params, glow, { dots = false, uplit = false, lattice = fal
  totalEmissiveRadiance *= uNight;
 #endif`);
   };
-  m.customProgramCacheKey = () => 'lmshow3' + (dots ? 'd' : '') + (uplit ? 'u' : '') + (lattice ? 'l' : '');
+  m.customProgramCacheKey = () => 'lmshow3' + (dots ? 'd' : '') + (uplit ? 'u' : '') + (lattice ? 'l' : '') + (frame ? 'f' : '');
   return m;
 }
 
@@ -149,7 +178,7 @@ export function buildGardens(city, quality) {
   const latticeMat = showMaterial({ color: steelCol, roughness: 0.55, metalness: 0.5, map: lat, alphaTest: 0.45, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, emissive: 0xffffff, emissiveMap: lat }, 1.0, { dots: true, lattice: true });
   const ribMat = showMaterial({ color: steelCol, roughness: 0.5, metalness: 0.55, emissive: 0xffffff }, 0.2);
   const rimMat = showMaterial({ color: 0x3d2a30, roughness: 0.5, metalness: 0.6, emissive: 0xffffff }, 3.6);
-  const trunkMat = showMaterial({ map: foliageTexture(), roughness: 0.9, metalness: 0 }, 4.0, { uplit: true });
+  const trunkMat = showMaterial({ map: foliageTexture(), roughness: 0.9, metalness: 0 }, 4.0, { uplit: true, dots: true, frame: true });
   const T = supertreeTemplate();
 
   const trees = [...GROVE, ...(quality === 'low' ? [] : OUTLIERS)];
@@ -174,9 +203,9 @@ export function buildGardens(city, quality) {
 
   // (vertex-coloured planting: shrubs here, the conservatories' interiors below)
   const domeInner = new THREE.MeshStandardMaterial({ color: 0x47703a, roughness: 0.9, vertexColors: true });
-  // ---- the grove floor: a granite apron round every tree, a ring of planting at its foot inside a low kerb
+  // ---- the grove floor: a dark granite apron round every tree, a ring of planting at its foot inside a low kerb
   const B = new Bucket();
-  const paving = new THREE.MeshStandardMaterial({ color: 0xa8a194, roughness: 0.85 }), kerb = new THREE.MeshStandardMaterial({ color: 0x9d968a, roughness: 0.8 });
+  const paving = new THREE.MeshStandardMaterial({ color: 0x5f5c58, roughness: 0.7 }), kerb = new THREE.MeshStandardMaterial({ color: 0x55524e, roughness: 0.7 });
   for (const [x, z, h] of trees) {
     const k = h / ST_H, r0 = trunkR(0) * k, rk = r0 + 1.9, rp = r0 + 6.5 * k + 2.5;
     B.add(paving, new THREE.RingGeometry(rk, rp, 40).rotateX(-Math.PI / 2).translate(x, 0.06, z));
@@ -193,11 +222,13 @@ export function buildGardens(city, quality) {
     }
   }
 
-  // ---- observatory on the 50 m tree, OCBC Skyway
-  const obs = new THREE.CylinderGeometry(11.5, 9, 2.2, 32); obs.translate(GROVE[0][0], 49.5, GROVE[0][1]);
-  B.add(M.white, obs);
-  const obsGlass = new THREE.CylinderGeometry(11.6, 11.6, 3, 32, 1, true); obsGlass.translate(GROVE[0][0], 51.8, GROVE[0][1]);
-  B.add(M.darkGlass, obsGlass);
+  // ---- the bar in the 50 m tree's crown (on its core, up through the bell: a glazed drum under a planted roof just
+  // within the rim), OCBC Skyway
+  const [ox, oz] = GROVE[0], oy = ST_H - 4.2;
+  B.add(M.darkSteel, new THREE.CylinderGeometry(2.4, 2.8, oy - ST_CANOPY, 16).translate(ox, (oy + ST_CANOPY) / 2, oz));
+  B.add(M.white, new THREE.CylinderGeometry(8.6, 7.0, 1.6, 32).translate(ox, oy + 0.8, oz));
+  B.add(M.darkGlass, new THREE.CylinderGeometry(8.4, 8.4, 2.6, 32, 1, true).translate(ox, oy + 2.9, oz));
+  B.add(M.planter, new THREE.CylinderGeometry(8.9, 8.9, 0.5, 32).translate(ox, oy + 4.45, oz));
   // OCBC Skyway: a 2.8 m deck 22 m up on a 0.6 m steel edge beam, a mesh balustrade (alpha-tested, its bars handing
   // over to their average coverage as they shrink: the Supertree lattice's treatment, on the same texture) under a
   // handrail on posts, hung from the nearest trees' trunks by pairs of steel rods
@@ -441,7 +472,7 @@ function gardenBeds(city, trees, quality) {
   for (let gx = C.x - C.r; gx <= C.x + C.r; gx += step) for (let gz = C.z - C.r; gz <= C.z + C.r; gz += step) {
     const x = gx + (hash(gx, gz) - 0.5) * step * 0.6, z = gz + (hash(gz, gx) - 0.5) * step * 0.6;
     if (Math.hypot(x - C.x, z - C.z) > C.r) continue;
-    if (Math.sin(x * 0.07) + Math.sin(z * 0.06 + 1.3) + Math.sin((x + z) * 0.045 + 0.7) < 1.2 || !free(x, z, 2.2)) continue;
+    if (Math.sin(x * 0.07) + Math.sin(z * 0.06 + 1.3) + Math.sin((x + z) * 0.045 + 0.7) < 0.8 || !free(x, z, 2.2)) continue;
     put(hash(z * 1.3, x) < 0.06 ? 'gardenPalm' : 'bed', x, z);
   }
   return out;

@@ -4,10 +4,12 @@
 // vertical strips, its chamfered tiers stepping in to a lit crown). Round the bay the skyline's other icons: OUE
 // Bayfront (aluminium, its glass crown tilted up away from the water), The Sail (blue glass banded in white, the tops
 // raked like sails) and Suntec City's four towers round the Fountain of Wealth (raked crowns rising away from it). The
-// massing is OSM's building parts; each tower's foot gets a canopy over the pavement.
+// massing is OSM's building parts; each tower's foot gets a canopy over the pavement. At night each icon is told apart
+// by its crown: UOB Plaza's two white bands, the OUB's slot lit top to bottom, Republic Plaza's tiers traced in warm
+// light.
 import {
-  THREE, Bucket, facadeMaterial, nightGlowMaterial, extrudeFootprint, ringOf, centroidOf, pointInRing, offsetRing, rectPoly,
-  exclusionsForBuildings, signedArea, fixWinding,
+  THREE, Bucket, facadeMaterial, nightGlowMaterial, uplitMaterial, extrudeFootprint, ringOf, centroidOf, pointInRing, offsetRing, rectPoly,
+  exclusionsForBuildings, signedArea, fixWinding, roofCorners,
 } from './common.js';
 
 // parts by site: centroid inside the zone, a building part taller than the podiums around it
@@ -33,7 +35,7 @@ function tris(pos, nor, fac = null) {
 }
 
 /** A crown raked up from y0 across the ring towards dir ([x, z], unit) by `rise`: walls in the tower's skin, the sloping
- *  roof in dark glass, a line of light along its rim */
+ *  roof in dark glass, a line of light along its rim. Returns the roof's height at (x, z). */
 function rakedCrown(B, skin, roofMat, rimMat, ring, y0, rise, dir) {
   const r = signedArea(ring) < 0 ? ring.slice().reverse() : ring.slice();
   const pr = r.map(([x, z]) => x * dir[0] + z * dir[1]), lo = Math.min(...pr), span = Math.max(...pr) - lo;
@@ -54,6 +56,7 @@ function rakedCrown(B, skin, roofMat, rimMat, ring, y0, rise, dir) {
   const k = rise / span, up = new THREE.Vector3(-dir[0] * k, 1, -dir[1] * k).normalize(), roof = [], roofN = [];
   for (const t of THREE.ShapeUtils.triangulateShape(r.map(p => new THREE.Vector2(p[0], p[1])), [])) for (const j of t) { roof.push(r[j][0], top(...r[j]), r[j][1]); roofN.push(up.x, up.y, up.z); }
   B.add(roofMat, tris(roof, roofN));
+  return top;
 }
 
 /** convex hull of points [x, z] (monotone chain) */
@@ -106,7 +109,9 @@ export function buildRaffles(city) {
   // distance from a point to the nearest kerb (the roads in this part of town)
   const near = roads.filter(r => r.p.some((v, i) => i % 2 ? v > -1100 && v < 800 : v > 0 && v < 1400));
   const kerb = (x, z) => { let d = 1e9; for (const r of near) for (let i = 0; i + 3 < r.p.length; i += 2) { const ax = r.p[i], az = r.p[i + 1], vx = r.p[i + 2] - ax, vz = r.p[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1))); d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t) - r.w / 2); } return d; };
-  const B = new Bucket(), colliders = [], tops = [], extra = [];
+  const B = new Bucket(), colliders = [], tops = [], extra = [], aviation = [];
+  // red aviation lights at two corners of a roof (its height there from `y`)
+  const lights = (ring, y) => { const c = roofCorners(ring, 0); for (let i = 0; i < c.length; i += 3) aviation.push(c[i], y(c[i], c[i + 2]) + 0.6, c[i + 2]); };
   const add = (skin, b, ring = ringOf(b), lit = true) => {
     B.add(skin, extrudeFootprint(ring, b.m || 0, b.h));
     if (!b.m) { const g = extrudeFootprint(ring, 0, Math.min(b.h, 40)); colliders.push({ type: 'trimesh', vertices: new Float32Array(g.attributes.position.array), indices: new Uint32Array([...Array(g.attributes.position.count).keys()]) }); }
@@ -122,7 +127,7 @@ export function buildRaffles(city) {
       const pull = r => { const sg = side(r); return r.map(v => Math.abs((v[0] - p[0]) * nx + (v[1] - p[1]) * nz) < 0.5 ? [v[0] + nx * SLOT * sg, v[1] + nz * SLOT * sg] : v); };
       parts.oub.forEach(o => add(oubSkin, o, pull(ringOf(o))));
       const slot = [[p[0] + nx * SLOT, p[1] + nz * SLOT], [q[0] + nx * SLOT, q[1] + nz * SLOT], [q[0] - nx * SLOT, q[1] - nz * SLOT], [p[0] - nx * SLOT, p[1] - nz * SLOT]];
-      B.add(nightGlowMaterial(0xcfe0ff, 0.25, { base: 0x1d2329, rough: 0.2, metal: 0.6 }), extrudeFootprint(slot, 0, Math.min(...parts.oub.map(o => o.h)) - 0.5, { top: false }));
+      B.add(nightGlowMaterial(0xd6e4ff, 1.4, { base: 0x1d2329, rough: 0.2, metal: 0.6 }), extrudeFootprint(slot, 0, Math.min(...parts.oub.map(o => o.h)) - 0.5, { top: false }));
     } else parts.oub.forEach(o => add(oubSkin, o));
   }
   for (const o of parts.uob1) add(uobSkin, o);
@@ -140,7 +145,7 @@ export function buildRaffles(city) {
   for (const id of THE_SAIL) {
     const b = byId.get(id); if (!b) continue;
     add(bandSkin, b, ringOf(b), false);
-    rakedCrown(B, bandSkin, crownRoof, crown, ringOf(b), b.h, 18, [0.71, -0.71]);
+    lights(ringOf(b), rakedCrown(B, bandSkin, crownRoof, crown, ringOf(b), b.h, 18, [0.71, -0.71]));
     extra.push(b);
   }
   // Suntec City: four 45-storey towers round the Fountain of Wealth, crowns raked up away from it; tower 5 low and flat
@@ -150,7 +155,7 @@ export function buildRaffles(city) {
     for (const t of suntec) {
       for (const b of t) add(bandSkin, b, ringOf(b), false);
       const r = ringOf(t[2]), [cx, cz] = centroidOf(r), l = Math.hypot(cx - fc[0], cz - fc[1]);
-      rakedCrown(B, bandSkin, crownRoof, crown, r, t[2].h, 12, [(cx - fc[0]) / l, (cz - fc[1]) / l]);
+      lights(r, rakedCrown(B, bandSkin, crownRoof, crown, r, t[2].h, 12, [(cx - fc[0]) / l, (cz - fc[1]) / l]));
       extra.push(...t);
     }
     const t5 = byId.get(SUNTEC_TOWER5);
@@ -158,16 +163,30 @@ export function buildRaffles(city) {
   }
   // a canopy over the pavement at the foot of every tower (round the outline of its parts that stand on the ground)
   for (const site of [...Object.values(parts), ...extra.map(b => [b])].filter(l => l.some(b => !b.m))) footCanopy(B, canopy, hull(site.filter(b => !b.m).flatMap(ringOf)), kerb);
-  // a line of light round the roof edges of each tower's crown tiers
+  // a line of light round the roof edges of each tower's crown tiers; Republic Plaza's traced in warm bands
+  const tierWash = new Map();
   for (const [ring, b] of tops) {
     const site = Object.values(parts).find(list => list.includes(b)) || [b], top = Math.max(...site.map(o => o.h));
-    if (b.h > top - 30) B.add(crown, sidesOnly(offsetRing(ring, 0.06), b.h - 0.7, b.h));
+    if (b.h <= top - 30) continue;
+    if (site === parts.republic) {
+      if (!tierWash.has(b.h)) tierWash.set(b.h, uplitMaterial(0xffe9c8, 3.0, { y0: b.h - 2.4, y1: b.h, floor: 0.6, base: 0xc3b8b1, rough: 0.45 }));
+      B.add(tierWash.get(b.h), sidesOnly(offsetRing(ring, 0.1), b.h - 2.4, b.h));
+    } else B.add(crown, sidesOnly(offsetRing(ring, 0.06), b.h - 0.7, b.h));
+  }
+  for (const site of [parts.oub, parts.uob1, parts.uob2, parts.republic]) if (site.length) { const b = site.reduce((m, o) => (o.h > m.h ? o : m)); lights(ringOf(b), () => b.h); }
+  // UOB Plaza: its crown's top storey and a band below it washed white (One taller than Two)
+  for (const site of [parts.uob1, parts.uob2]) {
+    if (!site.length) continue;
+    const b = site.reduce((m, o) => (o.h > m.h ? o : m)), ring = offsetRing(ringOf(b), 0.12);
+    for (const [y0, y1] of site === parts.uob1 ? [[b.h - 5, b.h], [b.h - 13, b.h - 10.5]] : [[b.h - 4, b.h]]) {
+      B.add(uplitMaterial(0xeef4ff, 3.2, { y0, y1, floor: 0.6, base: 0xd8dcdf, rough: 0.3, metal: 0.8 }), sidesOnly(ring, y0, y1));
+    }
   }
   const meshes = B.build({ name: 'raffles' });
   const group = new THREE.Group(); group.name = 'RafflesPlace';
   meshes.forEach(m => group.add(m));
   return {
-    group, colliders, reflective: meshes,
+    group, colliders, reflective: meshes, aviation,
     exclusions: exclusionsForBuildings([...Object.values(parts).flat(), ...extra]),
     pois: [
       { id: 'oub', name: 'One Raffles Place (OUB Centre)', x: 233, y: 0, z: 258 },

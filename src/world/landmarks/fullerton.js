@@ -1,6 +1,6 @@
 // The Merlion's neighbours on Fullerton Road: The Fullerton Hotel (1928 General Post Office: a granite block with a
 // giant Doric colonnade over a rusticated base, an attic storey, the rooftop Lighthouse and a flagpole), One Fullerton
-// (the low glass pavilion of 2000 curving along the bay under deep monopitch roofs) and the kiosk in Merlion Park.
+// (the low glass pavilion of 2000 curving along the bay under deep monopitch roofs).
 import {
   THREE, Bucket, materials, facadeMaterial, nightGlowMaterial, uplitMaterial, extrudeFootprint, ringOf, areaCentroid,
   signedArea, exclusionsForBuildings, offsetRing, capGeometry, fixWinding, footprintClearing,
@@ -13,7 +13,6 @@ const BAYW = 4.6, BASE_H = 6.2, COL_TOP = 21.8, ENT_TOP = 25, ATTIC0 = 26.2, ATT
 
 // One Fullerton's parts: [OSM id, roof slope direction (compass degrees, downhill) for the monopitch ones]
 const ONE_FULLERTON = [[5842, 199], [5834], [5841], [5833], [5835, 19], [5837, 19], [5836, 19]];
-const MERLION_KIOSK = 7707;
 
 function edgesOf(ring) {
   const r = signedArea(ring) < 0 ? ring.slice().reverse() : ring;
@@ -160,36 +159,22 @@ function oneFullerton(B, byId) {
   return rings;
 }
 
-/** The Merlion Park kiosk: a single low white pavilion, its long sides glazed, under a thin oversailing roof slab (OSM
- * has no height; the city drew 4 storeys). */
-function kiosk(B, byId) {
-  const b = byId.get(MERLION_KIOSK); if (!b) return null;
-  const r = ringOf(b), M = materials();
-  const glaze = nightGlowMaterial(0xffc98e, 0.35, { base: 0x2e3436, rough: 0.12, metal: 0.4, day: 0.05 });
-  B.add(M.white, extrudeFootprint(r, 0, 2.7, { top: false }));
-  for (const e of edgesOf(r)) if (e.l > 5) B.add(glaze, edgeBox(e, 0.06, 0.94, 0, 0.05, 0.8, 2.4));
-  B.add(M.white, extrudeFootprint(offsetRing(r, 0.9), 2.7, 3.05, { bottom: true }));
-  return r;
-}
-
 export function buildFullerton(city) {
   const byId = new Map(city.buildings.map(b => [b.id, b]));
   const B = new Bucket();
   fullertonHotel(B);
   const ofRings = oneFullerton(B, byId);
-  const kioskRing = kiosk(B, byId);
   const meshes = B.build({ name: 'fullerton' });
   const group = new THREE.Group(); group.name = 'Fullerton';
   meshes.forEach(m => group.add(m));
   const trimesh = g => ({ type: 'trimesh', vertices: new Float32Array(g.attributes.position.array), indices: new Uint32Array([...Array(g.attributes.position.count).keys()]) });
   const colliders = [trimesh(extrudeFootprint(FULLERTON, 0, ENT_TOP)), ...ofRings.map(r => trimesh(extrudeFootprint(r, 0, 12)))];
-  if (kioskRing) colliders.push(trimesh(extrudeFootprint(kioskRing, 0, 3)));
-  const exList = [...FULLERTON_PARTS, FULLERTON_ARCADE, MERLION_KIOSK, ...ONE_FULLERTON.map(p => p[0])].map(id => byId.get(id)).filter(Boolean);
+  const exList = [...FULLERTON_PARTS, FULLERTON_ARCADE, ...ONE_FULLERTON.map(p => p[0])].map(id => byId.get(id)).filter(Boolean);
   return {
     group, colliders, reflective: meshes,
     exclusions: [FULLERTON, ...exclusionsForBuildings(exList.concat(city.buildings.filter(b => /^The Fullerton Hotel$|^One Fullerton$/.test(b.n || ''))))],
     // (trees stand back from the eaves: One Fullerton's roof oversails its glass by 1.6 m)
-    clearings: [footprintClearing(FULLERTON, 2.5), ...[...ofRings, kioskRing].filter(Boolean).map(r => footprintClearing(r, 5))],
+    clearings: [footprintClearing(FULLERTON, 2.5), ...ofRings.map(r => footprintClearing(r, 5))],
     pois: [
       { id: 'fullerton', name: 'The Fullerton Hotel', x: 490, y: 0, z: 85 },
       { id: 'onefullerton', name: 'One Fullerton', x: 556, y: 0, z: 136 },
