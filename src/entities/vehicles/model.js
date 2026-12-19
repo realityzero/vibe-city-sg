@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createVehicleMaterial, createRigDepthMaterial, packLights, vehicleTime, setDecalParams, RIG_SLOTS, WHEEL_SLOTS } from './material.js';
 import { buildWheelHigh } from './wheels.js';
 import { withLampField } from '../../gfx/lampfield.js';
-import { CARRIED } from '../../gfx/taa.js';
+import { trackRigid } from '../../gfx/taa.js';
 import { PartBuilder, roundedBox, box, M4, mergeParts } from './geom.js';
 
 const cache = new Map();
@@ -223,29 +223,18 @@ export function createVehicleModel(type, { color, seed = 0, lod = 'high', beams 
   // follows one of them, mirrored into uPart once per render (shadow and main pass alike) just before drawing.
   // slot: { node, local: fixed matrix after the node's (left-wheel flip / scale), on: false = hidden }
   const slots = new Array(RIG_SLOTS).fill(null), uPart = mat.userData.uPart.value;
-  // A vehicle standing still (the player's car left at the kerb) draws without temporal AA's moving mark, so it
-  // accumulates like the static world; the carried one keeps its own mark (gfx/taa.js)
   let stamp = -1;
-  const pose = new THREE.Matrix4().makeScale(0, 0, 0), prev = new THREE.Matrix4();
   const syncParts = renderer => {
     if (renderer.info.render.frame === stamp) return;
     stamp = renderer.info.render.frame;
-    let moved = !pose.equals(root.matrixWorld);
-    pose.copy(root.matrixWorld);
     for (let k = 0; k < RIG_SLOTS; k++) {
       const s = slots[k], M = uPart[k];
       if (!s) continue;
-      prev.copy(M);
-      if (!s.on) M.elements.fill(0);
-      else {
-        M.copy(s.node.matrix);
-        for (let p = s.node.parent; p !== root; p = p.parent) M.premultiply(p.matrix);
-        if (s.local) M.multiply(s.local);
-      }
-      moved ||= !M.equals(prev);
+      if (!s.on) { M.elements.fill(0); continue; }
+      M.copy(s.node.matrix);
+      for (let p = s.node.parent; p !== root; p = p.parent) M.premultiply(p.matrix);
+      if (s.local) M.multiply(s.local);
     }
-    mat.stencilWrite = moved || mat.stencilRef === CARRIED;
-    if (glassMat) glassMat.stencilWrite = mat.stencilWrite;
   };
   const depthMat = createRigDepthMaterial(mat);
   const rigMesh = geometry => {
@@ -257,6 +246,13 @@ export function createVehicleModel(type, { color, seed = 0, lod = 'high', beams 
   };
   const body = rigMesh(rig.body);
   if (rig.wheels) rigMesh(rig.wheels);
+  // temporal AA's motion vectors: one rigid body, its wheels and moving parts riding in its box (gfx/taa.js)
+  const box = rig.body.boundingBox.clone();
+  for (const w of A.wheels) {
+    const k = w.scale ?? 1, r = (w.r ?? A.wheelR) * k, h = (w.w ?? A.wheelW) * k / 2;
+    box.union(new THREE.Box3(new THREE.Vector3(w.x - h, w.y - r, w.z - r), new THREE.Vector3(w.x + h, w.y + r, w.z + r)));
+  }
+  trackRigid(body, box);
   let glass = null, glassMat = null;
   if (A.glassGeo) {
     glassMat = createVehicleMaterial(A.texture, { transparent: true });

@@ -1,8 +1,8 @@
 // The far crowd: people from the edge of the street crowd's view (entities/pedestrians.js) out to 250 m, so wide shots
 // and long streets aren't empty past a hundred metres. A few pixels tall, they need no AI: they walk the vetted
 // walkways at their own pace and carry on across the junctions at the ends, drawn as one instanced draw of a
-// ~300-triangle body with the street crowd's material and clock (no program of its own, no shadow; marked as moving
-// for temporal AA like the rest of the crowd). Walkers are placed where the camera sees them (one sight ray each) and
+// ~300-triangle body with the street crowd's material and clock (no program of its own, no shadow, no motion vectors:
+// a tenth of a pixel a frame out there). Walkers are placed where the camera sees them (one sight ray each) and
 // let go once out of the picture, out of range or hidden behind the city. The hand-over is seamless both ways: one
 // walking in past the street crowd's view radius becomes one of its people with the same look, pace and step (or, that
 // crowd full, turns back), and a street walker going on past the street crowd's keep radius becomes one of these.

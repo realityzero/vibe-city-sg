@@ -9,6 +9,7 @@ import { VEHICLE_SPECS } from './specs.js';
 import { createVehicleMaterial, packLights, vehicleTime, setDecalParams } from './material.js';
 import { buildWheelLow, wheelAtlas } from './wheels.js';
 import { PartBuilder, box } from './geom.js';
+import { trackBodies, motionBounds } from '../../gfx/taa.js';
 
 const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _l = new THREE.Matrix4(), _b = new THREE.Matrix4();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -16,6 +17,7 @@ const _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const ONE = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const _c = new THREE.Color();
 const lightArr = [0, 0, 0, 0];
+const MOTION_MAX = 384; // cars whose motion vectors one frame draws (the rest reproject like the static world)
 
 // Far stand-ins, 1 m long / wide / tall (front at -z, origin on the ground), scaled per instance to the type's size:
 // a car (body, glasshouse, roof, lamps; bikes and vans too: a few pixels at that range) and a double-decker. Each
@@ -76,16 +78,9 @@ class InstancePool {
     this.owners = new Array(max);       // slot -> owner record
     this.count = 0;
     this.dirty = false;
-    // a pool none of whose members moved this frame (all parked, or stopped at the lights) draws without the moving
-    // mark, so temporal AA accumulates it like the static world (gfx/taa.js; its material may be shared: each draw sets it)
-    this.moved = true; this.still = false;
-    this.mesh.onBeforeRender = () => { this.mesh.material.stencilWrite = !this.still; };
     scene.add(this.mesh);
   }
-  /** writes slot's matrix, noting whether it changed */
   place(slot, m) {
-    const a = this.mesh.instanceMatrix.array, e = m.elements, o = slot * 16;
-    for (let i = 0; i < 16; i++) if (a[o + i] !== e[i]) { this.moved = true; break; }
     this.mesh.setMatrixAt(slot, m);
     this.dirty = true;
   }
@@ -109,11 +104,10 @@ class InstancePool {
     }
     this.owners[last] = undefined;
     this.mesh.count = this.count;
-    this.dirty = true; this.moved = true; // (a car gone: its pixels are not the static world's history)
+    this.dirty = true;
     return moved;
   }
   flush() {
-    this.still = !this.moved; this.moved = false;
     if (!this.dirty) return;
     // upload only the live prefix (pools are sized for the worst case; most slots are empty)
     const n = Math.max(1, this.count);
@@ -151,6 +145,16 @@ export class TrafficRenderer {
     this.pools.count = 0; this.pools.frustumCulled = false; this.pools.renderOrder = 3; this.pools.name = 'trafficHeadPools';
     scene.add(this.pools);
     this.frame = 0; this._lit = [];
+    // temporal AA's motion vectors (gfx/taa.js): every car that moved this frame, each in its type's box (its wheels
+    // ride in it), in one draw; a car keeps its own last matrix. (The wheels' pool is never culled: it is drawn in
+    // every frame the traffic is.)
+    const far = { car: motionBounds(this.farPools.car.geometry.boundingBox), bus: motionBounds(this.farPools.bus.geometry.boundingBox) };
+    const each = f => { for (const car of this.cars.values()) f(car, car.pool.mesh.instanceMatrix.array, car.slot * 16); };
+    const keep = () => each((car, a, o) => { (car.last ??= new Float32Array(16)).set(a.subarray(o, o + 16)); });
+    trackBodies(this.wheelPools.alloy.mesh, MOTION_MAX, {
+      commit: keep, restart: keep,
+      fill: add => each((car, a, o) => add(a, o, car.last ??= a.slice(o, o + 16), 0, car.far ? far[car.type === 'bus' ? 'bus' : 'car'] : car.T.motionBox)),
+    });
   }
 
   _type(type) {
@@ -159,7 +163,7 @@ export class TrafficRenderer {
     const A = getTypeAssets(type, 'low');
     const mat = withLampField(createVehicleMaterial(A.texture, { instanced: true }));
     setDecalParams(mat, A.decal, A.atlas);
-    T = { A, pool: new InstancePool(this.scene, A.geometry, mat, this.maxPerType, { castShadow: this.castShadow }), spec: VEHICLE_SPECS[type] };
+    T = { A, pool: new InstancePool(this.scene, A.geometry, mat, this.maxPerType, { castShadow: this.castShadow }), spec: VEHICLE_SPECS[type], motionBox: motionBounds(A.geometry.boundingBox) };
     T.wheelStyle = (A.wheelStyle?.style === 'steel') ? 'steel' : 'alloy';
     this.types.set(type, T);
     return T;

@@ -5,13 +5,13 @@ import { resolveSpec } from './presets.js';
 import { ANIMS, samplePose, POSE_LEN, NB } from './anims.js';
 import { getAtlas } from './atlas.js';
 import { withLampField } from '../../gfx/lampfield.js';
-import { markMoving } from '../../gfx/taa.js';
+import { trackSkinned } from '../../gfx/taa.js';
 
 let heroMat = null;
 /** One shared material for every hero humanoid: vertex colours × atlas, per-vertex roughness/metalness/sss. */
 export function getHeroMaterial() {
   if (heroMat) return heroMat;
-  heroMat = markMoving(new THREE.MeshStandardMaterial({ vertexColors: true, map: getAtlas(), roughness: 1, metalness: 0 }));
+  heroMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: getAtlas(), roughness: 1, metalness: 0 });
   heroMat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 rm;\nattribute vec4 gar;\nattribute vec4 gar2;\nvarying vec3 vRM;\nvarying vec4 vGar;\nflat varying vec4 vGar2;')
@@ -113,6 +113,7 @@ export class Humanoid {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.35);
+    this.disposeMotion = trackSkinned(this.mesh); // (temporal AA's motion vectors, gfx/taa.js)
     this.height = spec.body.height || 1.78;
     this.mesh.scale.setScalar(this.height / 1.78);
 
@@ -221,6 +222,7 @@ export class Humanoid {
     this.root.removeFromParent();
     if (this._ownGeo) this.geometry.dispose();
     this.mesh.skeleton.dispose();
+    this.disposeMotion();
   }
 }
 

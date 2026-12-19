@@ -187,18 +187,27 @@ for a while, so allocation *churn* during the load matters as well as what stays
   the 3x3 and the two camera poses, clipped to the new frame's 3x3 neighbourhood (variance box, YCoCg, sqrt-encoded
   display colour; a still view keeps a margin, or thin road markings and lit windows mottle) and blended with the new
   samples, each weighted by how close it fell to the canvas pixel (up to 1/8, 1/3 in fast motion), so a still or slow
-  view converges to the canvas resolution's detail; in motion, for moving things and where there is no history the
-  weights widen to the rendered pixel (an anti-aliased spatial upscale). The canvas gets the history sharpened (FSR 1
+  view converges to the canvas resolution's detail; in motion and where there is no history the weights widen to the
+  rendered pixel (an anti-aliased spatial upscale). The canvas gets the history sharpened (FSR 1
   RCAS), never fed back.
   Bloom and tone mapping see the jittered frame. The facade shader filters window grids, signboards and block numbers
   for the canvas pixel, not the rendered one (`U.pixelFoot`: `PIXEL_FOOT` in the AA helpers of `gfx/shaderlib.js`,
-  the sign atlas gradients): the upscaler gathers the jittered samples into it. Cars and people have no motion vectors: their materials write a stencil mark (`markMoving`:
-  vehicles/material.js, humanoid.js, crowd.js, boats.js; render state, no new program), turned into a mark texture
-  each frame — moving things take the frame's own upscale plus half of last frame's same pixel, and only if a moving
-  thing was there; the static world refuses history where one stood (the history's alpha remembers), so nothing
-  leaves a trail or fades in like a ghost; the player's vehicle (`taa.carry`) is one rigid body with two known poses,
-  reprojected exactly through them. Memory: two RGBA8 histories (~3 MB each) and an R8 mark texture; the canvas has
-  no depth buffer. `?notaa` (FXAA and a spatial upscale) and `?noupscale` (canvas at the internal resolution) for A/B;
+  the sign atlas gradients): the upscaler gathers the jittered samples into it. Whatever moves on its own has motion
+  vectors (`trackMotion`): each mover drawn in the frame that moved draws its motion since last frame into an RG8
+  target at the internal resolution, kept to what the frame's depth buffer shows. Rigid movers draw a box: the traffic
+  and bumboats in one instanced draw (`trackBodies`; each car keeps last frame's matrix, 64 B), the duck and dragon
+  boats likewise (`trackInstances`), hero vehicles one each (`trackRigid`); each pixel whose surface (from the depth
+  buffer) lies in the box moves through the box's two poses — exact for a rigid body and its wheels, 36 vertices an
+  object (redrawing the cars' geometry instead cost twice the GPU time on busy streets, in 2-3x the draws). People draw their geometry: hero people through last
+  frame's bones (`trackSkinned`), the crowd each person in this frame's pose carried from last frame's place and
+  heading (`CROWD_MOTION`; the limbs' own motion, under a pixel for 99.8% of crowd pixels, is left to the clip; the
+  far crowd moves a tenth of a pixel a frame and has none). Their pixels are reprojected along the motion and
+  accumulate like the static world (sharp edges, no stair-steps); the history's alpha remembers where a mover stood,
+  so the static world refuses the history it left (no trail) and a mover takes only history a mover left (nothing
+  fades in like a ghost). What stands still draws nothing (the camera's reprojection is exact for it). Four small
+  programs, compiled with the first frame (the warm-up). Memory: two RGBA8 histories (~3 MB each) and the RG8 motion
+  target (~0.4 MB; the composer needs no stencil); the canvas has no depth buffer. `tests/scratch/motionvec.mjs`
+  shows the motion target, `motioncost.mjs` times it. `?notaa` (FXAA and a spatial upscale) and `?noupscale` (canvas at the internal resolution) for A/B;
   `tests/scratch/phoneimgshots.mjs` (stills of variants on the same frame),
   `taamotion.mjs` (consecutive frames stepped at 1/60 s: crawl and ghosting), `passcost.mjs` / `phoneimgab.mjs`
   (cost). Wide phones see no more across than a 16:9 screen while playing (`camera.zoom` from `CameraRig`; FOVs stay
