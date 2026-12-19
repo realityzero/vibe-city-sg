@@ -139,15 +139,16 @@ export class CameraRig {
     const yaw = this.yaw + (this.lookBack ? Math.PI : 0);
     // camera offset direction (camera sits behind target): forward of camera = (-sin yaw, -cos yaw)
     _d.set(Math.sin(yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(yaw) * Math.cos(this.pitch));
-    // collision with the city, the landmarks and the sight blockers (roofs, five-foot-way ceilings); not trees and poles,
-    // which occluders.js cuts away instead. The ball starts no bigger than the room round the subject (hard by a wall
+    // collision with the city, the landmarks, the sight blockers (roofs, five-foot-way ceilings) and other vehicles (a
+    // bus or van stopped behind held the lens inside it; a car's roof lies under the boom); not trees and poles, which
+    // occluders.js cuts away instead. The ball starts no bigger than the room round the subject (hard by a wall
     // it would start stuck in it and collapse the boom).
     const P = this.game.physics;
     let reach = dist, r = 0;
     if (P) {
       const ball = this.ball || (this.ball = new P.R.Ball(CAM_R));
       r = ball.radius = Math.max(0.05, Math.min(CAM_R, this.clearance(this.target) - 0.05));
-      const hit = P.world.castShape(this.target, NO_ROT, _d, ball, 0, dist, false, undefined, FILTER.sightRay);
+      const hit = P.world.castShape(this.target, NO_ROT, _d, ball, 0, dist, false, undefined, FILTER.cameraBoom, undefined, veh?.body);
       if (hit) reach = hit.time_of_impact;
     }
     // pull in fast but not in one frame (a pillar sweeping into the boom shouldn't jolt the view), ease back out; never
