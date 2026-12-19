@@ -702,7 +702,7 @@ export class Game {
     });
   }
   resume() { this.ui.pause.close(); this.paused = false; this.input.lock(); }
-  allBlips() { return this.missions.blips().concat(this.spawns.blips(), this.taxi.blips(), this.activities.blips(), this.services.blips(), this.ambient.blips(), this.missions.active ? [] : this.stunts.blips()); }
+  allBlips() { return this.missions.blips().concat(this.spawns.blips(), this.taxi.blips(), this.activities.blips(), this.services.blips(), this.ambient.blips(), this.missions.active ? [] : this.stunts.blips(), this.cityTalk.whatsOn.blips()); }
   openMap() {
     this.input.unlock();
     this.paused = true;
@@ -1032,7 +1032,7 @@ export class Game {
       const dist = b => Math.hypot(b.x - p.position.x, b.z - p.position.z), near = b => dist(b) < 260;
       // the three nearest side activities always show (at the radar's rim when far): there's always something to do
       const acts = this.activities.blips().sort((a, b) => dist(a) - dist(b)).filter((b, i) => i < 3 || near(b));
-      this._amen = [...this.spawns.blips(), ...this.services.blips(), ...this.ambient.blips(), ...(this.missions.active ? [] : this.stunts.blips())].filter(near).concat(acts);
+      this._amen = [...this.spawns.blips(), ...this.services.blips(), ...this.ambient.blips(), ...(this.missions.active ? [] : this.stunts.blips())].filter(near).concat(acts, this.cityTalk.whatsOn.blips());
     }
     const blips = this.missions.blips().concat(this.taxi.blips(), this._amen);
     for (const u of this.wanted.units) blips.push({ x: u.v.position.x, z: u.v.position.z, type: 'police' });

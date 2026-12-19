@@ -656,6 +656,10 @@ export function randomLook(seed = 1, variant) {
       L.fem = r() < 0.35 ? 1 : 0; L.sleeve = L.fem ? 1 : pick(r, [0, 0, 1]); C.top = pick(r, [0xf3f1ea, 0xf3f1ea, 0xe9ecef, 0x74c0fc, 0xffe066]); L.pants = L.fem ? 1 : pick(r, [0, 1]);
       C.bottom = pick(r, [0x2f3b4c, 0x495057, 0x1f2a44, 0x5c4b3a]); C.shoes = pick(r, [0x2b55a3, 0x111111, 0xf8f9fa]); L.hair = L.fem ? 3 : pick(r, [1, 5, 5]);
       C.hair = pick(r, [HAIR.black, HAIR.grey, HAIR.grey]); L.height = L.fem ? 1.5 + r() * 0.1 : 1.6 + r() * 0.12; L.girth = 0.2 + r() * 0.4; if (L.fem && r() < 0.5) L.acc |= CROWD_ACC.visor; break;
+    case 'cleaner': // a hawker centre's table cleaner: an elderly man or woman in the contractor's polo, a visor or a cap
+      L.fem = r() < 0.5 ? 1 : 0; L.sleeve = 1; C.top = pick(r, [0x2f8f8a, 0x3a6fb0, 0xe8742a]); C.acc = 0x1f2a44; L.pants = 1; C.bottom = pick(r, [0x2f3b4c, 0x1f2a44, 0x495057]);
+      C.shoes = pick(r, [0x111111, 0x2b55a3]); L.hair = L.fem ? 3 : 5; C.hair = pick(r, [HAIR.grey, HAIR.white, HAIR.grey]); L.height = L.fem ? 1.5 + r() * 0.08 : 1.58 + r() * 0.1; L.girth = r() * 0.3;
+      L.acc |= L.fem ? CROWD_ACC.visor : CROWD_ACC.cap; break;
     case 'jogger':
       L.fem = r() < 0.45 ? 1 : 0; C.top = pick(r, [0xffffff, 0x111111, 0xff6b6b, 0x4dabf7, 0xb2f2bb, 0xffd43b, 0xf783ac, 0x868e96]); L.sleeve = pick(r, [0, 1, 1]); L.pants = 0;
       C.bottom = pick(r, [0x111111, 0x1f2a44, 0x495057]); C.shoes = pick(r, [0xffffff, 0xff8787, 0x74c0fc, 0xc0eb75]); L.tucked = false;

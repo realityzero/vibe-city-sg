@@ -3,9 +3,9 @@
 // Output buffers are transferred back to the main thread.
 import earcut from 'earcut';
 import { buildStreetscape } from './streetscape.js';
-import { Kit, lin, STALL, TRAY } from '../streetpieces.js';
+import { Kit, lin, STALL, TRAY, stallVariant } from '../streetpieces.js';
 import { hallLayout } from './hawkerhall.js';
-import { FOOD_FIRST, FOOD_COUNT, SIGN_POOLS, DISTRICT_POOL, signCode, blockCode } from '../../gfx/signAtlas.js';
+import { FOOD_FIRST, FOOD_COUNT, TIAN_TIAN, SIGN_POOLS, DISTRICT_POOL, signCode, blockCode } from '../../gfx/signAtlas.js';
 import { districtAt } from '../../ui/districts.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from '../groundmask.js';
 import { TOWER_MAX_H } from '../../core/constants.js';
@@ -474,7 +474,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   const rebuilt = [];
   // per stall: front-centre x, z, yaw (to its aisle), 1 for the famous one, its seed (when it trades: world/scenes.js)
   const hawkerStalls = [], deckOutlets = [];
-  const shopFronts = [], piers = [], shopGoods = [], shopBacks = [], hdbBlocks = [], colonnade = [];
+  const shopFronts = [], piers = [], shopGoods = [], shopBacks = [], hdbBlocks = [], colonnade = [], hawkerHalls = [];
   // hawker centres: low halls named as one, or holding one (OSM puts most as a POI inside a plain building)
   const HAWKER = /food cent(re|er)|hawker|cooked food/i, hawkerPois = city.pois.filter(p => HAWKER.test(p.n || ''));
   const isHawkerHall = (b, ring, area) => !b.noPhys && (b.m || 0) < 0.5 && b.h <= 21 && (b.l || 1) <= 3 && area > 600
@@ -543,6 +543,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     const style = b.s;
     const hawker = isHawkerHall(b, outer, Math.abs(area2(outer)) / 2);
     if (hawker) rebuilt.push(b.id);
+    // (Maxwell is the old market hall of 1928: cream, taller, its clerestory higher)
+    const maxwell = hawker && /maxwell/i.test(b.n || '');
     // (a single-storey hall's OSM height is its roof's; the stalls stand under a 4.6 m colonnade below it)
     const top = hawker ? Math.min(b.h, 4.5 * (b.l || 1) + 3) : Math.min(b.h, TOWER_MAX_H);
     const base = b.m || 0;
@@ -552,7 +554,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     let palette = style === STYLE.glass ? PAL.glass : style === STYLE.office ? PAL.office : style === STYLE.resi ? PAL.resi : style === STYLE.hdb ? PAL.hdb : style === STYLE.shophouse ? PAL.shophouse : style === STYLE.civic ? PAL.civic : style === STYLE.industrial ? PAL.industrial : style === STYLE.parking ? PAL.parking : style === STYLE.station ? PAL.station : style === STYLE.canopy ? PAL.canopy : PAL.lowrise;
     if ((wallHex == null || wallHex < 0) && style === STYLE.shophouse && !b.noPhys) wallHex = shopColour(cx, cz, seed);
     else if (wallHex == null || wallHex < 0) wallHex = pick(palette, seed);
-    let wallCol = srgbToLin(c3(wallHex));
+    let wallCol = srgbToLin(c3(maxwell ? 0xe8dcbc : wallHex));
     if (style === STYLE.glass && b.c != null) wallCol = mixc(wallCol, srgbToLin(c3(pick(PAL.glass, seed))), 0.5);
     // accent colour packed into aF2.w as hue index for HDB/shophouse shutters, + 128 * building use (tools/building-uses.mjs:
     // only retail/unknown buildings get shopfronts and signboards; hospitals, schools, offices, hotels... get lobbies)
@@ -568,8 +570,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     let topAdj = top;
     if (style === STYLE.shophouse && roofShape) { roofH = Math.min(roofH, Math.max(1.4, (top - base) * 0.22)); topAdj = top + roofH * 0.6; }
     // (an open hall: 5.6 m to the ceiling of a single-storey one, under a fascia; 4.8 m under the floors of a block)
-    const hallH = (b.l || 1) > 1 ? 4.8 : 5.6;
-    if (hawker) topAdj = Math.max(top, hallH + 1.0 + roofH);
+    const hallH = (b.l || 1) > 1 ? 4.8 : maxwell ? 6.4 : 5.6;
+    if (hawker) topAdj = Math.max(top, hallH + 0.7 + roofH);
     const area = Math.abs(area2(outer)) / 2;
     let floorH = style === STYLE.shophouse ? 3.9 : style === STYLE.glass ? 4.1 : style === STYLE.office ? 3.9 : style === STYLE.parking ? 3.0 : style === STYLE.hdb ? 2.85 : style === STYLE.civic ? 5.0 : 3.25;
     // (distant procedural outskirts skip the parapet: its inner faces are sub-pixel there, ~90k triangles)
@@ -777,6 +779,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       // stalls, fans, trays and tables are instanced street furniture, the boards near-detail facade quads
       if (o) {
         const lay = hallLayout(outer, o, k => hash1(b.id * 7.3 + k), pip), S = lay.stalls, nS = S.length / 4;
+        hawkerHalls.push([o.cx, o.cz, o.ux, o.uz, o.L, o.Wd]);
         const first = Math.floor(hash1(b.id * 2.9) * FOOD_COUNT), famous = Math.floor(hash1(b.id * 5.1) * nS);
         // a facade quad facing the stall's aisle: local x lx0..lx1 (left to right seen from the front), height ly0..ly1
         const board = (x, z, yaw, lx0, lx1, ly0, ly1, lz, kind, cell, sd) => {
@@ -787,10 +790,13 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const [p0, p1] = STALL.PANEL, [sx, sy, ss] = STALL.STICKER;
         for (let i = 0; i < nS; i++) {
           const x = S[i * 4], z = S[i * 4 + 1], yaw = S[i * 4 + 2], k = S[i * 4 + 3], sd = hash1(b.id + k * 3.7);
-          colonnade.push([x, z, yaw, 'stall', sd, FLOOR_Y]);
-          board(x, z, yaw, -STALL.PANEL_W / 2, STALL.PANEL_W / 2, p0, p1, 0.005, 0, FOOD_FIRST + (first + k * 7) % FOOD_COUNT, sd);
+          // the famous stall has the long queue (Maxwell's is Tian Tian's chicken rice), one or two more a short one
+          const food = (first + k * 7) % FOOD_COUNT, star = i === famous, cell = star && maxwell ? TIAN_TIAN : FOOD_FIRST + food;
+          const queue = star ? 2 : hash1(b.id * 3.9 + k * 1.7) < 2.5 / nS ? 1 : 0;
+          colonnade.push([x, z, yaw, 'stall', (stallVariant(star && maxwell ? 0 : food, sd) + 0.5) / 6, FLOOR_Y]);
+          board(x, z, yaw, -STALL.PANEL_W / 2, STALL.PANEL_W / 2, p0, p1, 0.005, 0, cell, sd);
           board(x, z, yaw, sx - ss / 2, sx + ss / 2, sy, sy + ss, 0.006, 1, FOOD_FIRST + FOOD_COUNT + 1, sd);
-          hawkerStalls.push(x, z, yaw, i === famous ? 1 : 0, sd);
+          hawkerStalls.push(x, z, yaw, queue, sd);
         }
         const I = lay.islands;
         for (let i = 0; i < I.length; i += 8) for (let k = 0; k < 4; k++) {
@@ -805,9 +811,11 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           physWall(ch, x - c, z + s, x + c, z - s, FLOOR_Y, FLOOR_Y + 1.5);
         }
         for (let i = 0; i < lay.fans.length; i += 2) colonnade.push([lay.fans[i], lay.fans[i + 1], 0, 'fan', hash1(b.id + i * 1.3), H1]);
+        for (let i = 0; i < lay.carts.length; i += 3) colonnade.push([lay.carts[i], lay.carts[i + 1], lay.carts[i + 2], 'cleanCart', 0.5, FLOOR_Y]);
+        // one stool colour a centre; a quarter of the tables choped with a packet of tissues
         const stool = Math.floor(hash1(b.id * 4.1) * 4);
         for (let i = 0; i < lay.tables.length; i += 3) {
-          const hc = hash1(b.id * 9.7 + i * 0.37), chope = hc < 0.1 ? 1 : hc < 0.15 ? 2 : 0;
+          const hc = hash1(b.id * 9.7 + i * 0.37), chope = hc < 0.15 ? 1 : hc < 0.25 ? 2 : 0;
           colonnade.push([lay.tables[i], lay.tables[i + 1], lay.tables[i + 2], 'hawkerTable', (stool + 4 * chope + 0.5) / 12, FLOOR_Y]);
         }
       }
@@ -886,7 +894,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     }
     TAG = OT + 'r.main';
     // roof colour
-    let roofHex = crownH > 0 || tiers ? DECK : b.rc;
+    let roofHex = crownH > 0 || tiers ? DECK : maxwell ? 0x6f736c : b.rc; // (Maxwell: weathered zinc over cream)
     if (roofHex == null || roofHex < 0) {
       // weathered Marseille/clay tiles in many shades, the odd re-roofed grey one
       if (roofShape && (style === STYLE.shophouse || style === STYLE.civic || style === STYLE.lowrise)) roofHex = seed < 0.88 ? pick(ROOF_CLAY, hash1(b.id * 2.3)) : ROOF_DEFAULT.dark;
@@ -988,7 +996,43 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           }
           cuts.sort((x, y) => x - y);
         }
-        if (shopGable) {
+        if (hawker) {
+          // a hawker centre's roof: deep eaves over the columns (a plastered soffit under them, a fascia board along
+          // the edge), a hipped lower roof up to a raised middle that breathes through a band of louvres (the
+          // clerestory), and a hipped roof over that, overhanging it
+          const ovE = maxwell ? 1.2 : 1.5, We = o.Wd / 2 + ovE, Le = o.L / 2 + ovE, Wi = Math.max(2.2, o.Wd * 0.17), Li = Math.max(Wi, o.L / 2 - o.Wd / 2 + Wi);
+          const y1 = e + (We - Wi) * (maxwell ? 0.36 : 0.26), y2 = y1 + (maxwell ? 1.5 : 1.05), Wu = Wi + 0.7, Lu = Li + 0.7, y3 = y2 + Wu * (maxwell ? 0.62 : 0.42);
+          const box = (l, w, y) => [P(-l, -w, y), P(l, -w, y), P(l, w, y), P(-l, w, y)];
+          const lo = box(Le, We, e), mid = box(Li, Wi, y1), up = box(Lu, Wu, y2), ridgeL = Math.max(0, Lu - Wu);
+          const ridge = [P(-ridgeL, 0, y3), P(ridgeL, 0, y3)], rOf = [0, 1, 1, 0];
+          for (let k = 0; k < 4; k++) {
+            const j = (k + 1) % 4;
+            roofTri(lo[k], lo[j], mid[j]); roofTri(lo[k], mid[j], mid[k]);
+            const ra = ridge[rOf[k]], rb = ridge[rOf[j]];
+            roofTri(up[k], up[j], rb); if (ra !== rb) roofTri(up[k], rb, ra);
+          }
+          // the clerestory: a dark band behind three (Maxwell: four) tilted louvre slats a side
+          TAG = OT + 'w.clerestory';
+          const pf = [STYLE.plain, seed, floorH, base], f2c = [1, top, blockNo, accent], vent = [0.035, 0.036, 0.038], nSlat = maxwell ? 4 : 3, slatH = (y2 - y1) / nSlat;
+          for (let k = 0; k < 4; k++) {
+            const A = mid[k], B = mid[(k + 1) % 4], ex = B[0] - A[0], ez = B[2] - A[2], l = Math.hypot(ex, ez) || 1, nx = ez / l, nz = -ex / l;
+            wQuad(A, B, [B[0], y2, B[2]], [A[0], y2, A[2]], [nx, 0, nz], vent, [0, y1], [l, y1], [l, y2], [0, y2], pf, f2c);
+            for (let t = 0; t < nSlat; t++) {
+              const yt = y1 + (t + 1) * slatH - 0.02, yb = yt - slatH * 0.9, d = 0.16;
+              roofTri([A[0], yt, A[2]], [B[0], yt, B[2]], [B[0] + nx * d, yb, B[2] + nz * d], roofCol.map(v => v * 0.8));
+              roofTri([A[0], yt, A[2]], [B[0] + nx * d, yb, B[2] + nz * d], [A[0] + nx * d, yb, A[2] + nz * d], roofCol.map(v => v * 0.8));
+            }
+          }
+          // the eaves: soffit (from just inside the walls, so no sliver of sky shows between an outline and its box)
+          // and the fascia board round the edge
+          const soff = box(o.L / 2 - 1, o.Wd / 2 - 1, e - 0.3), edge = box(Le, We, e - 0.3), sCol = lin(maxwell ? 0xefe7d2 : 0xe4e2dc);
+          for (let k = 0; k < 4; k++) {
+            const j = (k + 1) % 4, A = edge[k], B = edge[j], ex = B[0] - A[0], ez = B[2] - A[2], l = Math.hypot(ex, ez) || 1;
+            wQuad(soff[k], soff[j], B, A, N_DOWN, sCol, [0, 0], [l, 0], [l, 1], [0, 1], pf, f2c, ch.walls);
+            wQuad(A, B, [B[0], e + 0.06, B[2]], [A[0], e + 0.06, A[2]], [ez / l, 0, -ex / l], sCol, [0, e - 0.3], [l, e - 0.3], [l, e + 0.06], [0, e + 0.06], pf, f2c);
+          }
+          TAG = OT + 'r.main';
+        } else if (shopGable) {
           TAG = OT + 'r.terrace';
           const fwAttr = [style, seed, 2, 0], hb = 0.14, hf = 0.38;
           const at = [-L, ...cuts, L];
@@ -1011,7 +1055,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           roofTri(c1, c2, r2); roofTri(c1, r2, r1);
           roofTri(c3, c4, r1); roofTri(c3, r1, r2);
         }
-        if (roofShape === 2) { roofTri(c2, c3, r2); roofTri(c4, c1, r1); }
+        if (hawker) { /* (its own roof, above) */ } else if (roofShape === 2) { roofTri(c2, c3, r2); roofTri(c4, c1, r1); }
         else { gableEnd(P(L - ovU, -Wh + ov, e), P(L - ovU, Wh - ov, e), P(L - ovU, 0, r)); gableEnd(P(-L + ovU, Wh - ov, e), P(-L + ovU, -Wh + ov, e), P(-L + ovU, 0, r)); }
         addFlat(outer, holes, e - 0.01, false);
         roofDone = true;
@@ -1543,7 +1587,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   // ================= STREET FURNITURE ================= (after the trees: it keeps clear of them)
   const tFurn = performance.now();
   const furniture = buildStreetscape({
-    city, M, maskAt, occAt, roadGrid, RG, pip, exclusions: excl, clearings, placed, shopFronts, piers, shopGoods, shopBacks, hdbBlocks, colonnade,
+    city, M, maskAt, occAt, roadGrid, RG, pip, exclusions: excl, clearings, placed, shopFronts, piers, shopGoods, shopBacks, hdbBlocks, colonnade, hawkerHalls,
     chunk: (x, z) => chunk(chunkKey(x, z)), occMark: (x, z, r) => occDisc(x, z, r, 115), setTag: t => { TAG = t; },
     plant: (x, z, type, scale, rot) => { trees.push(x, z, type, scale, rot); occStroke([[x, z], [x, z]], 2.5, 120); },
   });

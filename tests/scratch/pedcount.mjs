@@ -26,6 +26,8 @@ const VIEWS = [
   ['hdb-voiddeck', 11, [-1866, 1.7, -74], [-1882, 1.4, -94]],
   ['playground', 11, [-1914, 4.5, 1], [-1896, 0.8, 22]],
   ['hawker-maxwell', 11, [-422, 3, 722], [-462, 2.5, 742]],
+  ['hawker-centre', 11, [-2580, 3, 814], [-2559, 2.5, 790]],
+  ['pasar-night', 21, [1080, 2.2, -183], [1105, 1.5, -177]],
   ['cbd-lunch', 12.5, [262, 2, 470], [300, 8, 520]],
 ];
 const h = await launch('chromium', { exclusive: process.argv.includes('--views-only') ? false : true, device: phone ? undefined : { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 } });

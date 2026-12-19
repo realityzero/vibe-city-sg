@@ -428,26 +428,40 @@ for a while, so allocation *churn* during the load matters as well as what stays
   wedding's tent. Squares of ~400 m² and more of plaza or forecourt paving get a tree every 13 m (rain tree, angsana
   or tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
   planters between, a shared-bike rack at the edge, a shelter in the larger ones, bollards along the kerb where they
-  meet a carriageway, and in some of the largest a night market's two rows of stalls (shown 18:30-23:30 by
-  `StreetFurniture`, where the crowd gathers stallholders and shoppers). Smaller squares and building aprons (~130-420
-  m²) get a tree in a raised bed near the middle, bollards along the kerb and two or three of a shared-bike rack, the
-  blue recycling bin, a delivery rider's parked bicycle or a bench by their edge. A stall's bulbs hang from its valance and
-  light its canopy, cloth and wares: their vertex colours are 2n + albedo, which the structure material reads as
-  self-lit faces (no lights, no program of its own; furniture colours stay float for it: n over 4 is a lamp, which
-  fades as it goes under a pixel), and `NightGlow` lays a warm
-  pool round each stall while the market trades. Estates get mature trees on a jittered ~12 m
+  meet a carriageway, and in some of the largest a night market (laid out before the trees: two rows of stalls shoulder
+  to shoulder across a 3 m aisle, shown 18:30-23:30 by `StreetFurniture`). Three in four stalls sell food under a
+  sign-atlas banner (Ramly burger, apam balik, takoyaki, Turkish ice cream, lok lok, mala: `PASAR_FOOD`) with cards of
+  the dish on the counter, one static mesh a market with the durian signs' material type; every third one's hotplate
+  smokes (the FX smoke pool); the rest sell T-shirts and phone cases. `Seating` puts a stallholder behind each counter
+  and two or three customers along its front. A stall's bulbs hang from its valance and on a string out to the
+  aisle's middle, and light its canopy, cloth and wares: their vertex colours are 2n + albedo, which the structure
+  material reads as self-lit faces (no lights, no program of its own; furniture colours stay float for it: n over 4 is
+  a lamp, which fades as it goes under a pixel), and `NightGlow` lays a warm pool round each stall while the market
+  trades. Smaller squares and building aprons (~130-420 m²) get a tree in a raised bed near the middle, bollards along
+  the kerb and two or three of a shared-bike rack, the blue recycling bin, a delivery rider's parked bicycle or a bench
+  by their edge. Estates get mature trees on a jittered ~12 m
   grid over the greens between the blocks and a covered linkway from each block to its bus stop or the road. Landmarks
   set out pieces on their own ground (Clarke Quay's bar terraces, Merlion Park's rain trees in raised beds and
   benches). It keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m),
   trees and landmark clearings. The pieces (`world/streetpieces.js`) are one `BatchedMesh` with the city's structure
   material, instanced within 150 m of the camera (420 m for playgrounds, tents and hawker stalls): one draw call plus
   its shadow. Linkways are chunk `structNear` geometry.
+- LTA kit (`world/streetdetail.js`, `world/props.js`, `world/streetprops.js`): yellow boxes on most signalised
+  crossroads of four-lane roads and wider (the road shader's lookup texture), open U-drains down the unpaved verges of
+  the estates' roads (one instanced 9 m length with a grating, its depth painted into its walls' colours), a countdown
+  of the green man's seconds under every pedestrian head (the street signs' atlas material), bus shelters with a lit
+  service guide beside the ad (one texture, one draw) and the stop plate on the pole; ERP and expressway gantries,
+  blue street-name and direction signs, lamps and signals as before.
 - `TreeColliders.trunkNear` also answers for furniture (people walk round it); sturdy pieces get low colliders.
-- Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls under a hipped roof
-  (columns round the outline, a ceiling of tube lights, a tiled floor: facade flag 6) with back-to-back rows of stalls,
-  fixed tables (some choped with tissue packets), fans and tray returns inside (`worker/hawkerhall.js` lays them out;
-  they're street furniture). Each stall's lightbox, photo menus and NEA sticker are near-detail facade quads (style 15)
-  sampling the sign atlas's food pool (`gfx/signAtlas.js`), lit while it trades. Long shophouse walls are rows of
+- Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls (columns round the outline,
+  a ceiling of tube lights, a tiled floor: facade flag 6) under deep eaves, a hipped lower roof and a raised middle
+  that breathes through a louvred clerestory, with back-to-back rows of stalls, fixed tables packed at 2.2 m (a
+  quarter choped with tissue packets), fans, tray returns and the cleaners' trolleys inside (`worker/hawkerhall.js`
+  lays them out; they're street furniture), umbrella tables, bicycles and a pushcart out front. A stall's fittings
+  follow its food (`stallVariant`: chicken and duck rice hang their roasts, the drinks stalls have fridges and urns);
+  one stall a centre has the long queue and one or two more a short one. Maxwell is the cream market hall of 1928,
+  taller under a zinc roof, its famous stall Tian Tian. Each stall's lightbox, photo menus and NEA sticker are
+  near-detail facade quads (style 15) sampling the sign atlas's food pool (`gfx/signAtlas.js`), lit while it trades. Long shophouse walls are rows of
   ~5.5 m units, each its own shop: its pastel (stepping through a warm/cool cycle, so no two neighbours match), 2-3
   window bays, arched or square, its own cornice, its board, the trade behind the board (`SIGN_TRADE` picks one of
   thirteen interiors: kopitiam, provision shop, medical hall, salon, bar, textiles, a bank's or office's front hall
@@ -581,7 +595,8 @@ src/missions/               mission framework (manager.js), story (8 missions), 
                             firstdrive.js (mission 1's staged beats), finecity.js (cameras, fines, the licence),
                             axs.js (AXS kiosks), dragrace.js
                             (Ah Beng at night red lights), side jobs goviral.js / getaway.js, citytalk.js (the radio
-                            and texts mention what you did), checkpoints.js (start at any mission / phase)
+                            and texts mention what you did), whatson.js (Claudia's 18:00 text of the evening's timed
+                            events, starred on the radar), checkpoints.js (start at any mission / phase)
 tools/vo/                   offline voice-over pipeline (Edge neural TTS -> public/vo), coverage check
 tests/                      play.mjs (scripted play-tests), regress.sh (all missions), look.mjs (look-dev views),
                             perf.mjs, soak.mjs, montage.mjs, missions/*.json

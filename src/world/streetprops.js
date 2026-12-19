@@ -31,14 +31,29 @@ function colorGeo(geo, hex) {
   const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
 }
+// a bus shelter's two lit panels side by side: the ad (256 x 512) and the LTA service guide beside it (128 x 512): the
+// operators' bar, the stop's code, its services, each with a number box and the stops it serves on a route line
+const AD_W = 256, GUIDE_W = 128;
 function adTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d', { willReadFrequently: true });
+  const W = AD_W + GUIDE_W, c = document.createElement('canvas'); c.width = W; c.height = 512; const g = c.getContext('2d', { willReadFrequently: true });
   const ads = [['#ff3fa4', 'KOPI.AI', 'knows your order\nbefore you do'], ['#2fe6ff', 'CHOPECHAIN', 'tissue packets\nare over'], ['#ffd23f', 'DURIANDASH', '15 min. by drone.\nsorry neighbours'], ['#7dff6a', 'WEHUSTLE', 'hot desks\ncold brew'], ['#ff6a3d', 'SNATCH', 'rides. food.\nvibes.']];
   const [col, title, sub] = ads[Math.floor(Math.random() * ads.length)];
-  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#120822'); gr.addColorStop(1, col); g.fillStyle = gr; g.fillRect(0, 0, 256, 512);
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#120822'); gr.addColorStop(1, col); g.fillStyle = gr; g.fillRect(0, 0, AD_W, 512);
   g.fillStyle = '#fff'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.fillText(title, 128, 120);
   g.font = '22px Arial'; sub.split('\n').forEach((l, i) => g.fillText(l, 128, 170 + i * 30));
   g.strokeStyle = col; g.lineWidth = 8; g.strokeRect(8, 8, 240, 496);
+  const x0 = AD_W;
+  g.fillStyle = '#f4f4f0'; g.fillRect(x0, 0, GUIDE_W, 512);
+  g.fillStyle = '#5b2a86'; g.fillRect(x0, 0, GUIDE_W / 2, 34); g.fillStyle = '#d42e12'; g.fillRect(x0 + GUIDE_W / 2, 0, GUIDE_W / 2, 34);
+  g.fillStyle = '#fff'; g.font = 'bold 13px Arial'; g.fillText('SBS', x0 + 32, 22); g.fillText('SMRT', x0 + 96, 22);
+  g.fillStyle = '#1c1c1c'; g.font = 'bold 15px Arial'; g.fillText('STOP 07319', x0 + 64, 56);
+  ['2', '12', '33', '51', '61', '124', '147', '961'].forEach((n, i) => {
+    const y = 72 + i * 52;
+    g.fillStyle = i % 3 === 2 ? '#d42e12' : '#5b2a86'; g.fillRect(x0 + 6, y, 44, 30);
+    g.fillStyle = '#fff'; g.font = 'bold 18px Arial'; g.fillText(n, x0 + 28, y + 22);
+    g.fillStyle = '#9a9a96'; g.fillRect(x0 + 58, y + 14, 62, 3);
+    for (let k = 0; k < 4; k++) { g.fillStyle = '#1c1c1c'; g.beginPath(); g.arc(x0 + 60 + k * 19, y + 15, 3.5, 0, 7); g.fill(); g.fillRect(x0 + 56 + k * 19, y + 24, 12, 3); }
+  });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -181,15 +196,19 @@ export class StreetProps {
     if (placed.length) {
       const parts = [];
       const roof = new THREE.BoxGeometry(5.2, 0.12, 2.0); roof.translate(0, 2.75, -0.2); parts.push(colorGeo(roof, 0x6d7478));
+      const fascia = new THREE.BoxGeometry(5.3, 0.32, 0.06); fascia.translate(0, 2.7, 0.82); parts.push(colorGeo(fascia, 0x2e3438));
       for (const x of [-2.4, 2.4]) { const post = new THREE.CylinderGeometry(0.06, 0.06, 2.75, 6); post.translate(x, 1.375, -0.9); parts.push(colorGeo(post, 0x3d4246)); }
       const back = new THREE.BoxGeometry(4.8, 1.9, 0.04); back.translate(0, 1.25, -0.95); parts.push(colorGeo(back, 0x9fb3bd));
       const bench = new THREE.BoxGeometry(3.2, 0.08, 0.45); bench.translate(-0.4, 0.48, -0.65); parts.push(colorGeo(bench, 0x8a6a4a));
-      const sign = new THREE.BoxGeometry(0.5, 0.7, 0.05); sign.translate(2.3, 3.2, 0.7); parts.push(colorGeo(sign, 0x1a5e3a));
+      const sign = new THREE.BoxGeometry(0.5, 0.7, 0.05); sign.translate(2.3, 3.2, 0.7); parts.push(colorGeo(sign, 0xf2f2ee));
+      const band = new THREE.BoxGeometry(0.52, 0.16, 0.06); band.translate(2.3, 3.47, 0.7); parts.push(colorGeo(band, 0x1a5e3a));
       const pole = new THREE.CylinderGeometry(0.04, 0.04, 3.2, 5); pole.translate(2.3, 1.6, 0.7); parts.push(colorGeo(pole, 0x5a5f63));
       const geo = mergeGeometries(parts);
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 });
       const im = new THREE.InstancedMesh(geo, mat, placed.length);
-      const adGeo = new THREE.PlaneGeometry(1.1, 1.75); adGeo.translate(2.0, 1.25, -0.92);
+      // the ad at one end of the back, the service guide at the other (one texture: see adTexture)
+      const panel = (w, h, x, u0, u1) => { const q = new THREE.PlaneGeometry(w, h).translate(x, 1.25, -0.92), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * (u1 - u0)); return q; };
+      const adGeo = mergeGeometries([panel(1.1, 1.75, 1.75, 0, AD_W / (AD_W + GUIDE_W)), panel(0.62, 1.7, -1.95, AD_W / (AD_W + GUIDE_W), 1)]);
       this.adMat = new THREE.MeshStandardMaterial({ map: adTexture(), emissive: 0xffffff, emissiveMap: null, emissiveIntensity: 0, roughness: 0.3 });
       this.adMat.emissiveMap = this.adMat.map;
       const ads = new THREE.InstancedMesh(adGeo, this.adMat, placed.length);

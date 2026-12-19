@@ -283,7 +283,7 @@ export class MapData {
 // ---------------------------------------------------------------- blips
 export const BLIP_COLORS = {
   mission: '#ff3fa4', objective: '#ffd23f', enemy: '#ff3d54', police: '#3a8cff', friend: '#2fe6ff', shop: '#59d96b',
-  safehouse: '#ffffff', checkpoint: '#ff3d54', vehicle: '#2fe6ff', waypoint: '#ff3fa4',
+  safehouse: '#ffffff', checkpoint: '#ff3d54', vehicle: '#2fe6ff', waypoint: '#ff3fa4', event: '#ffb3e6',
 };
 export const BLIP_NAMES = {
   mission: 'Mission', objective: 'Objective', checkpoint: 'Checkpoint', friend: 'Contact', enemy: 'Target', police: 'Police',
@@ -342,6 +342,12 @@ export function drawBlip(ctx, type, x, y, s, { color, label, dy = 0, t = 0, edge
     case 'police': {
       const on = Math.floor(t * 4) % 2 === 0;
       levelShape(on ? '#ff3d54' : '#3a8cff');
+      break;
+    }
+    case 'event': { // tonight's events (missions/whatson.js): a five-pointed star
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? s * 0.55 : s * 1.25; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = outline; ctx.strokeStyle = '#000'; ctx.stroke();
       break;
     }
     case 'waypoint': {
