@@ -196,7 +196,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Image on a phone: Low renders at 0.8 x CSS pixels (iPhone 12 landscape ~675x312) and post-processes at that size;
   `gfx/taa.js`, the last pass, draws the canvas at 1.5 x CSS pixels (1266x585) by temporal upsampling: the projection
   is jittered (Halton 2,3, 32 phases), and a history at the canvas resolution is reprojected from the nearest depth in
-  the 3x3 and the two camera poses, clipped to the new frame's 3x3 neighbourhood (variance box, YCoCg, sqrt-encoded
+  the 3x3 and the two camera poses (fetched with Keys' cubic: Catmull-Rom in a still view, sharper as the view moves
+  and every frame resamples it), clipped to the new frame's 3x3 neighbourhood (variance box, YCoCg, sqrt-encoded
   display colour; a still view keeps a margin, or thin road markings and lit windows mottle) and blended with the new
   samples, each weighted by how close it fell to the canvas pixel (up to 1/8, 1/3 in fast motion), so a still or slow
   view converges to the canvas resolution's detail; in motion and where there is no history the weights widen to the

@@ -275,11 +275,12 @@ uniform float uFrame;
 vec3 toYCoCg(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 fromYCoCg(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
 
-// Catmull-Rom history fetch from 5 bilinear taps: a sharp resample, so the image doesn't soften frame after frame
-vec3 historyAt(vec2 uv) {
+// the history fetched with Keys' cubic (a: -0.5 is Catmull-Rom) from 5 bilinear taps: a sharp resample, so the image
+// doesn't soften frame after frame
+vec3 historyAt(vec2 uv, float a) {
   vec2 p = uv * uOut, t1 = floor(p - 0.5) + 0.5, f = p - t1;
-  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w0 = a * f * (1.0 - f) * (1.0 - f), w1 = 1.0 + f * f * ((a + 2.0) * f - (a + 3.0));
+  vec2 w3 = a * f * f * (1.0 - f), w2 = 1.0 - w0 - w1 - w3;
   vec2 w12 = w1 + w2, t12 = (t1 + w2 / w12) / uOut, t0 = (t1 - 1.0) / uOut, t3 = (t1 + 2.0) / uOut;
   vec3 c = texture2D(tHistory, vec2(t12.x, t0.y)).rgb * (w12.x * w0.y) + texture2D(tHistory, vec2(t0.x, t12.y)).rgb * (w0.x * w12.y)
     + texture2D(tHistory, t12).rgb * (w12.x * w12.y) + texture2D(tHistory, vec2(t3.x, t12.y)).rgb * (w3.x * w12.y)
@@ -339,11 +340,13 @@ void main() {
     // this frame's share in proportion to the samples' weight, so the pixel converges to their weighted average: up
     // to ~1/8 for a sample right on a still pixel's centre, ~1/3 in fast motion
     float alpha = mix(0.12, 0.35, motion) * min(1.0, wsum);
-    vec3 h = toYCoCg(historyAt(hv));
     // clip the history toward the box centre (not a per-channel clamp: keeps its hue). A still view keeps a margin of
     // the samples' range: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter
     // phases, and a box from only those would clip away, phase after phase, the detail the others resolved
     float still = 1.0 - clamp(motion * 5.0, 0.0, 1.0);
+    // (the history resampled sharper as the margin goes, a = -0.75 in motion: that cubic gains a little at low
+    // frequencies, which under a margin compounds frame after frame)
+    vec3 h = toYCoCg(historyAt(hv, mix(-0.75, -0.5, still)));
     vec3 r = (mx - mn) * still;
     vec3 lo = mix(max(mn, mu - gamma * sigma), mn - r, still), hi = mix(min(mx, mu + gamma * sigma), mx + r, still);
     vec3 centre = 0.5 * (hi + lo), ext = max(0.5 * (hi - lo), vec3(1e-4)), v = h - centre;
