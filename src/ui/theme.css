@@ -51,14 +51,16 @@
 .vc-weapon { position: relative; }
 .vc-weapon[data-n]::after { content: attr(data-n); position: absolute; right: calc(var(--u) * -0.6); bottom: calc(var(--u) * -0.9); font: italic 800 calc(var(--u) * 3.4)/1 var(--f-hud); color: #fff; -webkit-text-stroke: calc(var(--u) * 0.25) #000; paint-order: stroke; }
 .vc-weapon svg { width: 72%; height: 72%; filter: drop-shadow(0 calc(var(--u)*0.25) 0 rgba(0,0,0,.7)); }
-.vc-hud-col { display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 0.15); }
+.vc-hud-col { display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 0.15); isolation: isolate; }
+/* a soft shade behind the column: the cash and the rest stay readable over a lit sign or a white sky */
+.vc-hud-col::before { content: ""; position: absolute; z-index: -1; inset: calc(var(--u) * -1.4) calc(var(--u) * -2.4) calc(var(--u) * -1.2) calc(var(--u) * -4.5); pointer-events: none;
+  background: radial-gradient(closest-side, rgba(8,4,20,.5), rgba(8,4,20,.32) 55%, rgba(8,4,20,0)); }
 .vc-clock { font: italic 800 calc(var(--u) * 5.6)/0.9 var(--f-hud); color: #efe6ff; letter-spacing: 0.02em; }
 .vc-money { font: italic 800 calc(var(--u) * 5.6)/0.95 var(--f-hud); color: var(--money); letter-spacing: 0.015em; transition: transform .15s; }
 .vc-money.bump { animation: vc-bump .45s ease-out; }
 .vc-money.loss { color: var(--red); }
 .vc-money .cur { font-size: 0.72em; margin-right: 0.04em; }
 .vc-money .lz { color: rgba(127,227,106,.22); -webkit-text-stroke-color: rgba(0,0,0,.3); }
-.vc-money.loss .lz { color: rgba(255,61,84,.22); }
 @keyframes vc-bump { 0% { transform: scale(1); } 30% { transform: scale(1.12); filter: brightness(1.6); } 100% { transform: scale(1); } }
 /* the startup's valuation and users: one compact line, a size up with the full labels while one has just moved */
 .vc-biz { font: italic 600 calc(var(--u) * 2.3)/1 var(--f-hud); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
@@ -108,13 +110,11 @@
 .vc-barshell { height: calc(var(--u) * 1.6); background: rgba(0,0,0,.55); border: calc(var(--u) * .25) solid #000; border-radius: calc(var(--u) * .3); overflow: hidden; box-shadow: 0 0 0 calc(var(--u)*.15) rgba(255,255,255,.35); }
 .vc-barfill { height: 100%; width: 50%; background: var(--red); transition: width .25s; box-shadow: inset 0 calc(var(--u)*.4) 0 rgba(255,255,255,.35); }
 
-/* bottom-right flashes */
+/* the district's name (bottom right) and the radio station (top centre) flash up */
 .vc-flash-zone { position: absolute; right: calc(var(--u) * 4); bottom: calc(var(--u) * 6); text-align: right;
   font: 400 calc(var(--u) * 7.2)/1 var(--f-script2); color: #fff; opacity: 0; transition: opacity .6s;
   background: linear-gradient(180deg, #fff 10%, var(--pink-hi) 55%, var(--pink) 95%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 calc(var(--u) * .3) 0 rgba(0,0,0,.9)) drop-shadow(0 0 calc(var(--u) * 1.2) rgba(255,63,164,.55)); padding: 0 .2em .1em 0; }
-.vc-flash-vehicle { position: absolute; right: calc(var(--u) * 4.2); bottom: calc(var(--u) * 14.5); text-align: right;
-  font: italic 800 calc(var(--u) * 4.6)/1 var(--f-hud); color: var(--money); opacity: 0; transition: opacity .5s; letter-spacing: .03em; }
 .vc-flash-radio { position: absolute; left: 50%; top: calc(var(--u) * 3.4); transform: translateX(-50%); text-align: center;
   font: italic 800 calc(var(--u) * 4.4)/1 var(--f-hud); letter-spacing: .06em; text-transform: uppercase; opacity: 0; transition: opacity .5s; white-space: nowrap; }
 .vc-flash-radio small { display: block; font: italic 600 calc(var(--u) * 2)/1.3 var(--f-hud); letter-spacing: .3em; color: #fff; opacity: .8; }
@@ -491,7 +491,7 @@
 .vc-slowmo .rec { position: absolute; left: calc(var(--u)*3); top: 1.4vh; font: italic 800 calc(var(--u)*2.6)/1 var(--f-hud); letter-spacing: .3em; color: #ff3d54; text-transform: uppercase; }
 .vc-slowmo.on .rec { animation: vc-starflash 1s steps(1) infinite; }
 .vc-root.vc-slowmo-on .vc-interact, .vc-root.vc-slowmo-on .vc-help, .vc-root.vc-slowmo-on .vc-topright, .vc-root.vc-slowmo-on .vc-radar-wrap,
-.vc-root.vc-slowmo-on .vc-speedo, .vc-root.vc-slowmo-on .vc-compass, .vc-root.vc-slowmo-on .vc-altimeter, .vc-root.vc-slowmo-on .vc-flash-zone, .vc-root.vc-slowmo-on .vc-flash-vehicle { opacity: 0 !important; transition: opacity .3s; }
+.vc-root.vc-slowmo-on .vc-speedo, .vc-root.vc-slowmo-on .vc-compass, .vc-root.vc-slowmo-on .vc-altimeter, .vc-root.vc-slowmo-on .vc-flash-zone { opacity: 0 !important; transition: opacity .3s; }
 
 /* cheat banner */
 .vc-cheat { position: absolute; left: 50%; top: calc(var(--u) * 3.4); transform: translateX(-50%); text-align: center; opacity: 0; z-index: 3; white-space: nowrap; }

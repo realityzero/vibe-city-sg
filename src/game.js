@@ -600,7 +600,7 @@ export class Game {
     ev.on('playerBusted', () => this.playerArrested());
     ev.on('enterVehicle', v => {
       if (this.player.controlsEnabled) this.driveHint(); // (a cutscene that seats Tommy gives it once he has the wheel)
-      this.ui.hud.flashVehicle(v.spec.name); const st = this.audio?.radio; if (st && st.current < 0 && !v.isBike) st.setStation(Math.floor(Math.random() * Math.min(5, st.stations.length))); });
+      const st = this.audio?.radio; if (st && st.current < 0 && !v.isBike) st.setStation(Math.floor(Math.random() * Math.min(5, st.stations.length))); });
     ev.on('exitVehicle', () => { });
     ev.on('vehicleImpact', ({ vehicle, damage }) => { if (vehicle === this.player.vehicle) { this.cameraRig.shake(Math.min(1, damage / 60)); if (damage > 140 && !vehicle.isAircraft) this.player.damage((damage - 140) * 0.03, 'crash'); } });
     ev.on('carjack', () => this.progress.stats.carjacks++);
