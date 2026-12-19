@@ -104,7 +104,7 @@ export class Durians {
     const SF = this.game.streetFurniture, F = SF?.F, P = this.game.player.position, S = this.show;
     if (!F) return;
     for (const s of S) { s.i = -1; s.d = LOOK_R * LOOK_R; }
-    const market = marketOpen(this.game.sky.time), C = 64;
+    const market = marketOpen(this.game.sky.time), C = 64; // (StreetFurniture's grid cell, m)
     for (let gx = Math.floor((P.x - LOOK_R) / C); gx <= Math.floor((P.x + LOOK_R) / C); gx++)
       for (let gz = Math.floor((P.z - LOOK_R) / C); gz <= Math.floor((P.z + LOOK_R) / C); gz++) {
         const a = SF.grid.get(gx * 100003 + gz); if (!a) continue;
