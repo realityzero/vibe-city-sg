@@ -13,7 +13,7 @@
 // (`fronts`, on its own bay grid and heights).
 import * as THREE from 'three';
 import { U } from '../gfx/globals.js';
-import { makeNeonWordAtlas, NEON_COLS, NEON_ROWS, NEON_WORDS } from '../gfx/signAtlas.js';
+import { makeNeonWordAtlas, NEON_COLS, NEON_ROWS, NEON_WORDS, NEON_BLADE_ROWS, NEON_BLADE_GLSL } from '../gfx/signAtlas.js';
 import { nextTask } from '../core/nextTask.js';
 import { districtAt } from '../ui/districts.js';
 import { REFLECT_LAYER } from './water.js';
@@ -47,9 +47,9 @@ function frontHeights(b) {
 
 // a neon piece is a quad: wall-flat (frames, lines) or standing out from the wall (blades). aNeon = kind, width,
 // height (m), seed. The quad has a halo margin of M around the tube shape; the tube is widened to ~1.5 px where it is
-// thinner than that, its brightness scaled down to match (no shimmer on a phone), and blade characters melt into an
-// even glow once their strokes are sub-pixel. A frame holds a word from the neon word atlas, crisp while its strokes
-// are a few pixels wide and the mip-filtered average of its strokes (an even glow) beyond.
+// thinner than that, its brightness scaled down to match (no shimmer on a phone). A frame holds a word from the neon
+// word atlas, a blade a word down it, one upright character under the other: crisp while their strokes are a few
+// pixels wide and the mip-filtered average of the strokes (an even glow) beyond.
 const NEON_VS = /* glsl */`
   attribute vec4 aNeon; uniform float uFar;
   varying vec2 vP; varying vec4 vN; varying vec3 vCol; varying float vFade;
@@ -62,18 +62,16 @@ const NEON_VS = /* glsl */`
 const NEON_FS = /* glsl */`
   uniform float uNight; uniform float uTime; uniform sampler2D uWords; varying vec2 vP; varying vec4 vN; varying vec3 vCol; varying float vFade;
   const float M = 0.3, R = 0.022; // halo margin, tube radius (m)
-  float nh(float n) { return fract(sin(n * 91.345 + 47.13) * 43758.5453); }
-  float segH(vec2 p, vec2 a) { return length(vec2(max(abs(p.x - a.x - 0.25) - 0.25, 0.0), p.y - a.y)); }
-  float segV(vec2 p, vec2 a) { return length(vec2(p.x - a.x, max(abs(p.y - a.y - 0.25) - 0.25, 0.0))); }
-  // distance (glyph units, glyph = unit square) to a pseudo-character: strokes along a 3x3 lattice picked by hash
-  float glyph(vec2 p, float s) {
-    float d = 9.0;
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 2; j++) {
-      float fi = float(i) * 0.5, fj = float(j) * 0.5, k = s + float(i * 2 + j);
-      if (nh(k) > 0.4) d = min(d, segH(p, vec2(fj, fi)));
-      if (nh(k + 13.7) > 0.5) d = min(d, segV(p, vec2(fi, fj)));
-    }
-    return d;
+  const vec2 ATLAS = vec2(${NEON_COLS * 4}.0, ${NEON_ROWS + NEON_BLADE_ROWS}.0); // (in cells of 64 x 64)
+  ${NEON_BLADE_GLSL}
+  // the tubes of a word in the atlas (uv, its gradients) and their glow: strokes are ~6 texels, crisp tubes to ~lod 1,
+  // the average coverage (no shimmer) from ~lod 2.5
+  vec3 neonWord(vec2 uv, vec2 gx, vec2 gy, float inBox, vec3 tc) {
+    float lod = log2(max(length(gx), length(gy)) * ${NEON_COLS * 256}.0 + 1e-6);
+    float m = textureGrad(uWords, uv, gx, gy).r, aa = fwidth(m) + 1e-3;
+    float wd = mix(smoothstep(0.5 - aa, 0.5 + aa, m), m * 0.45, smoothstep(1.0, 2.5, lod)) * inBox;
+    float wGlow = textureGrad(uWords, uv, gx * 10.0, gy * 10.0).r * inBox;
+    return mix(tc, vec3(1.0), 0.3) * wd * 3.6 + tc * wGlow * 0.7;
   }
   void main() {
     vec2 hs = vN.yz * 0.5 - M;                         // tube rectangle half size
@@ -84,19 +82,20 @@ const NEON_FS = /* glsl */`
     else { vec2 q = abs(vP) - hs; d = abs(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)); } // the rectangle's outline
     float w = max(R, px * 0.75);
     float core = (1.0 - smoothstep(w * 0.6, w, d)) * (R / w);
-    float glow = 0.0;
-    if (kind > 1.5) {
-      // characters stacked down the blade
-      vec2 inner = hs - 0.1;
-      float n = clamp(floor(inner.y / inner.x + 0.5), 2.0, 4.0), ch = inner.y * 2.0 / n, gs = min(inner.x * 2.0, ch) * 0.78;
-      float ci = clamp(floor((inner.y - vP.y) / ch), 0.0, n - 1.0);
-      vec2 g = (vec2(vP.x, inner.y - (ci + 0.5) * ch - vP.y) + gs * 0.5) / gs;
-      float gd = glyph(g, floor(vN.w * 97.0) * 7.0 + ci * 3.1) * gs;
-      float detail = 1.0 - smoothstep(0.03, 0.08, px);
-      core = max(core, (1.0 - smoothstep(w * 0.6, w, gd)) * (R / w) * detail);
-      glow = mix(0.45, exp(-gd / 0.07) * 0.35, detail) * step(abs(vP.x), inner.x + 0.05) * step(abs(vP.y), inner.y + 0.05);
-    }
+    vec3 tc = fract(vN.w * 13.7) < 0.5 ? vCol.gbr : vCol; // (the word in its own colour on half the signs)
     vec3 word = vec3(0.0); float board = 0.0;
+    if (kind > 1.5) {
+      // a word of as many characters as the blade's height holds (2-4), read the right way round from either side
+      vec2 inner = hs - 0.1, p = vec2(gl_FrontFacing ? vP.x : -vP.x, vP.y);
+      float n = clamp(floor(inner.y / inner.x + 0.5), 2.0, 4.0), ch = inner.y * 2.0 / n, gs = min(inner.x * 2.0, ch) * 0.86;
+      float ci = clamp(floor((inner.y - p.y) / ch), 0.0, n - 1.0);
+      vec2 g = (vec2(p.x, inner.y - (ci + 0.5) * ch - p.y) + gs * 0.5) / gs; // in the character's cell, from its top left
+      float gi = BLADE[int(((n - 2.0) * 4.0 + floor(fract(vN.w * 7.31) * 4.0)) * 4.0 + ci)];
+      vec2 uv = (vec2(mod(gi, 8.0), ${NEON_ROWS}.0 + floor(gi / 8.0)) + clamp(g, 0.0, 1.0)) / ATLAS;
+      // (gradients of the continuous position: the uv jumps from one character's cell to the next)
+      vec2 gx = vec2(dFdx(p.x), -dFdx(p.y)) / (gs * ATLAS), gy = vec2(dFdy(p.x), -dFdy(p.y)) / (gs * ATLAS);
+      word = neonWord(uv, gx, gy, step(abs(g.x - 0.5), 0.5) * step(abs(g.y - 0.5), 0.5), tc);
+    }
     if (kind < 0.5) {
       // a dark board behind the tubes: the facade's painted signboard under it would fight the word
       vec2 qb = abs(vP) - hs; board = 1.0 - smoothstep(-0.03, 0.0, max(qb.x, qb.y));
@@ -105,22 +104,14 @@ const NEON_FS = /* glsl */`
       vec2 box = inner.x > inner.y * 4.0 ? vec2(inner.y * 8.0, inner.y * 2.0) : vec2(inner.x * 2.0, inner.x * 0.5);
       vec2 q = vP / box + 0.5;
       float wi = floor(fract(vN.w * 7.31) * ${NEON_WORDS.length}.0);
-      vec2 uv = (vec2(mod(wi, ${NEON_COLS}.0), floor(wi / ${NEON_COLS}.0)) + vec2(clamp(q.x, 0.0, 1.0), 1.0 - clamp(q.y, 0.0, 1.0))) / vec2(${NEON_COLS}.0, ${NEON_ROWS}.0);
-      vec2 gx = dFdx(uv), gy = dFdy(uv);
-      float lod = log2(max(length(gx), length(gy)) * ${NEON_COLS * 256}.0 + 1e-6);
-      float inBox = step(abs(q.x - 0.5), 0.5) * step(abs(q.y - 0.5), 0.5);
-      float m = textureGrad(uWords, uv, gx, gy).r, aa = fwidth(m) + 1e-3;
-      // strokes are ~6 texels: crisp tubes to ~lod 1, the average coverage (no shimmer) from ~lod 2.5
-      float wd = mix(smoothstep(0.5 - aa, 0.5 + aa, m), m * 0.45, smoothstep(1.0, 2.5, lod)) * inBox;
-      float wGlow = textureGrad(uWords, uv, gx * 10.0, gy * 10.0).r * inBox;
-      vec3 tc = fract(vN.w * 13.7) < 0.5 ? vCol.gbr : vCol;
-      word = mix(tc, vec3(1.0), 0.3) * wd * 3.6 + tc * wGlow * 0.7;
+      vec2 uv = (vec2(mod(wi, ${NEON_COLS}.0) * 4.0, floor(wi / ${NEON_COLS}.0)) + vec2(clamp(q.x, 0.0, 1.0) * 4.0, 1.0 - clamp(q.y, 0.0, 1.0))) / ATLAS;
+      word = neonWord(uv, dFdx(uv), dFdy(uv), step(abs(q.x - 0.5), 0.5) * step(abs(q.y - 0.5), 0.5), tc);
     }
     float halo = exp(-d / 0.09) * (1.0 - smoothstep(M * 0.55, M, d));
     if (line) halo *= step(abs(vP.x), hs.x); // (eave lines join end to end without a bright seam)
     // a few tubes buzz on and off
     float on = vN.w > 0.97 ? step(0.15, fract(sin(floor(uTime * 9.0) * 12.9898 + vN.w * 311.0) * 43758.5453)) : 1.0;
-    vec3 c = mix(vCol, vec3(1.0), 0.3) * core * 5.0 + vCol * (halo * 0.55 + glow) + word;
+    vec3 c = mix(vCol, vec3(1.0), 0.3) * core * 5.0 + vCol * halo * 0.55 + word;
     float k = vFade * smoothstep(0.12, 0.5, uNight);
     // (premultiplied: light added, the board covering what is behind). The board is whole while any of the neon
     // shows: at dusk a half-covered painted sign read through the lit word
