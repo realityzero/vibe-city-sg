@@ -418,7 +418,7 @@ export class Game {
     this.player = new Player(this, { position: SAFEHOUSE.pos.clone(), facing: SAFEHOUSE.facing });
     this.player.teleport(SAFEHOUSE.pos, SAFEHOUSE.facing);
     await brk();
-    this.traffic = new Traffic(this, this.R.q === QUALITY.low ? { target: 90, radius: 270, farFrom: 110, parked: { max: 24, radius: 130 } } : { target: 160, radius: 270, farFrom: 220, parked: { max: 60, radius: 200 } });
+    this.traffic = new Traffic(this, this.R.q === QUALITY.low ? { target: 50, radius: 270, farFrom: 110, parked: { max: 24, radius: 130 } } : { target: 90, radius: 270, farFrom: 220, parked: { max: 60, radius: 200 } });
     await brk();
     this.peds = new Pedestrians(this, { max: this.R.q === QUALITY.low ? 80 : 150 });
     this.contactShadows = new ContactShadows(this);
