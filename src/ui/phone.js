@@ -66,12 +66,12 @@ export class Phone {
     return this._busy;
   }
 
-  text(from, message) {
+  text(from, message, ms = 6100) {
     const t = el('div', 'vc-text');
     t.innerHTML = `<div class="ic">${ICONS.message}</div><div class="fr">${escapeHtml(from)}<span>now</span></div><div class="msg">${message}</div>`;
     this.texts.appendChild(t);
     this.ui._log({ speaker: `✉ ${from}`, text: message.replace(/<[^>]+>/g, '') });
-    setTimeout(() => t.remove(), 6100);
+    setTimeout(() => t.remove(), ms);
     while (this.texts.children.length > 3) this.texts.firstElementChild.remove();
   }
 }

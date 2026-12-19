@@ -552,7 +552,8 @@ src/missions/               mission framework (manager.js), story (8 missions), 
                             firstdrive.js (mission 1's staged beats), finecity.js (cameras, fines, the licence),
                             axs.js (AXS kiosks), dragrace.js
                             (Ah Beng at night red lights), side jobs goviral.js / getaway.js, citytalk.js (the radio
-                            and texts mention what you did), checkpoints.js (start at any mission / phase)
+                            and texts mention what you did), whatson.js (Claudia's 18:00 text of the evening's timed
+                            events, starred on the radar), checkpoints.js (start at any mission / phase)
 tools/vo/                   offline voice-over pipeline (Edge neural TTS -> public/vo), coverage check
 tests/                      play.mjs (scripted play-tests), regress.sh (all missions), look.mjs (look-dev views),
                             perf.mjs, soak.mjs, montage.mjs, missions/*.json

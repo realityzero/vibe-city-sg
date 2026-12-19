@@ -8,6 +8,7 @@
 // dialogue or another line; a memory nobody got round to fades.
 import { districtAt } from '../ui/districts.js';
 import { playSeq } from './vodyn.js';
+import { WhatsOn } from './whatson.js';
 
 const GAP = 40;              // s between two mentions
 const STALE = 150;           // s a memory keeps
@@ -120,6 +121,7 @@ export class CityTalk {
     this.t = 0; this.checkT = 0;
     this.fines = 0; this.finesTold = false; this.erpN = 0; this.erpT = 0;
     this.said = new Map();     // memory kind -> last time it was mentioned
+    this.whatsOn = new WhatsOn(game); // (the 18:00 text of the evening's events, and their stars on the radar)
     const ev = game.events, here = () => districtAt(game.player.position.x, game.player.position.z);
     ev.on('fined', e => {
       this.fines += e.amount;
@@ -164,6 +166,7 @@ export class CityTalk {
     if ((this.checkT -= dt) > 0) return;
     this.checkT = 1;
     const g = this.game;
+    this.whatsOn.update(this);
     while (this.pending.length && this.t - this.pending[0].t > STALE) this.pending.shift();
     if (!this.pending.length || this.t - this.lastT < GAP) return;
     if (g.missions.active || g.activities?.busy || g.ui._sub || g.cameraRig.override || g.player.state === 'dead' || g.audio?.voice?.busy()) return;
