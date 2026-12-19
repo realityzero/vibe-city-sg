@@ -14,14 +14,16 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 // instances kept only between r0 and `radius` from the camera (refilled when the camera has moved); several meshes
 // can share one set (same transforms)
 class NearSet {
-  constructor(meshes, radius, r0 = 0) { this.meshes = meshes; this.radius = radius; this.r0 = r0; this.x = []; this.z = []; this.m = []; this.at = new THREE.Vector3(1e9, 0, 0); for (const im of meshes) { im.count = 0; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); } }
+  constructor(meshes, radius, r0 = 0) { this.meshes = meshes; this.radius = radius; this.r0 = r0; this.x = []; this.z = []; this.m = []; this.at = new THREE.Vector3(1e9, 0, 0); this.left = null; for (const im of meshes) { im.count = 0; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); } }
   add(x, z, m) { this.x.push(x); this.z.push(z); this.m.push(m.toArray(new Float32Array(16))); }
+  /** leaves these items out (indices in the order added; none: null) from the next refresh on */
+  leaveOut(list) { this.left = list?.length ? new Set(list) : null; this.at.set(1e9, 0, 0); }
   refresh(cam) {
     if (Math.hypot(cam.x - this.at.x, cam.z - this.at.z) < 25) return;
     this.at.copy(cam);
     const R2 = this.radius * this.radius, r2 = this.r0 * this.r0; let n = 0;
     const arrs = this.meshes.map(im => im.instanceMatrix.array);
-    for (let i = 0; i < this.x.length; i++) { const d2 = (this.x[i] - cam.x) ** 2 + (this.z[i] - cam.z) ** 2; if (d2 < R2 && d2 >= r2) { for (const a of arrs) a.set(this.m[i], n * 16); n++; } }
+    for (let i = 0; i < this.x.length; i++) { const d2 = (this.x[i] - cam.x) ** 2 + (this.z[i] - cam.z) ** 2; if (d2 < R2 && d2 >= r2 && !this.left?.has(i)) { for (const a of arrs) a.set(this.m[i], n * 16); n++; } }
     for (const im of this.meshes) { im.count = n; const a = im.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(16, n * 16)); a.needsUpdate = true; }
   }
 }
@@ -328,6 +330,9 @@ export class StreetProps {
     }
     mergeStatic(scene, this.meshes.filter(m => m.isGroup), 'xwayGantries'); // steel in one draw; each sign has its own texture
   }
+
+  /** bus shelters (indices in `stops`) the follow camera is pressed against: left out (core/occluders.js) */
+  cutShelters(list) { this.shelterSet?.leaveOut(list); }
 
   update() {
     const cam = this.game.camera.position;
