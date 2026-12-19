@@ -171,7 +171,8 @@ class Seating {
     const fur = game.city.furniture || {}, F = this.F = fur.pieces || new Float32Array(0), S = this.S = fur.stalls || new Float32Array(0);
     this.game = game;
     const kind = Object.fromEntries(KINDS.map((k, i) => [k, i]));
-    this.kind = { [kind.kopitiam]: 'kopitiam', [kind.hawkerTable]: 'hawkerTable', [kind.stoneTable]: 'stoneTable', [kind.tent]: 'tent' };
+    this.kind = { [kind.kopitiam]: 'kopitiam', [kind.hawkerTable]: 'hawkerTable', [kind.stoneTable]: 'stoneTable', [kind.tent]: 'tent', [kind.cleanCart]: 'cleanCart', [kind.pasar]: 'pasar' };
+    this.pasar = kind.pasar;
     // tables (piece index) and stalls (-1 - stall index) by cell
     this.grid = new Map();
     const add = (x, z, id) => { const k = Math.floor(x / CELL) * 100003 + Math.floor(z / CELL); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(id); };
@@ -268,6 +269,9 @@ class Seating {
         const n = 1 + Math.floor(Math.random() * 3);
         for (let k = 0; k < n; k++) { const a = Math.PI / 2 + (k - (n - 1) / 2) * 0.7 + (k % 2) * Math.PI, r = 1.25 + Math.random() * 0.3; stand(Math.cos(a) * r, Math.sin(a) * r, ['argue', 'talk', 'idle'][k % 3], 'uncle'); }
       } else if (Math.random() < 0.45 * (1 - late)) SEATS.stoneTable.forEach(([lx, lz], k) => { if (k % 2 === 0 && Math.random() < 0.6) seat(lx, lz, 0, 0, Math.random() < 0.5 ? 'sit' : 'sit_eat'); });
+    } else if (kind === 'cleanCart') {
+      // the cleaner at the trolley while the centre trades, clearing the tables next to it
+      if (Math.random() < stallsOpen(t)) stand(0, 0.85, Math.random() < 0.5 ? 'talk' : 'idle', 'cleaner');
     } else if (kind === 'tent') {
       // a wake gathers in the evening, a wedding over lunch and dinner
       const wed = h >= 0.5, busy = wed ? 0.65 * Math.max(bump(t, 11.5, 15), bump(t, 18.5, 22)) : 0.15 + 0.35 * bump(t, 17, 23.5);
@@ -276,18 +280,19 @@ class Seating {
     return out;
   }
 
-  /** the hawker behind stall i's counter while it trades, and the queue at a centre's famous stall */
+  /** the hawker behind stall i's counter while it trades, and the queue at a centre's famous stall (S[3] 2) and its
+   * popular ones (1) */
   _stall(i, t) {
-    const S = this.S, o = i * 5, x = S[o], z = S[o + 1], yaw = S[o + 2], famous = S[o + 3] > 0.5, seed = S[o + 4];
+    const S = this.S, o = i * 5, x = S[o], z = S[o + 1], yaw = S[o + 2], queue = S[o + 3], seed = S[o + 4];
     if (seed > stallsOpen(t)) return [];
     const c = Math.cos(yaw), s = Math.sin(yaw), at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
     const out = [], face = yawTo(s, c), back = yawTo(-s, -c);
     const add = (lx, lz, yw, anim, variant) => { const [px, pz] = at(lx, lz); out.push({ x: px, y: HALL_FLOOR, z: pz, yaw: yw, anim, variant }); };
     add(-0.3 + seed * 0.6, -1.05, face, seed < 0.6 ? 'talk' : 'idle', 'hawker');
     if (seed < 0.3) add(0.9, -1.9, face + 0.6, 'idle', 'hawker');
-    if (famous) {
-      // the queue for the famous one: out into the aisle, everyone checking their phone
-      const n = Math.round(1 + 4 * meals(t) + Math.random());
+    if (queue > 0.5) {
+      // the queue: out into the aisle, everyone checking their phone (the famous one's goes on and on at lunch)
+      const n = Math.round(queue > 1.5 ? 1 + 5 * meals(t) + Math.random() : 0.4 + 2 * meals(t) + Math.random());
       for (let k = 0; k < n; k++) add(0.4 + (Math.random() - 0.5) * 0.2, 0.75 + k * 0.62, back + (Math.random() - 0.5) * 0.4, Math.random() < 0.6 ? 'idle_phone' : 'idle', this.game.peds.pickVariant(x, z, t));
     }
     return out;

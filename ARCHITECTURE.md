@@ -420,11 +420,15 @@ for a while, so allocation *churn* during the load matters as well as what stays
   material, instanced within 150 m of the camera (420 m for playgrounds, tents and hawker stalls): one draw call plus
   its shadow. Linkways are chunk `structNear` geometry.
 - `TreeColliders.trunkNear` also answers for furniture (people walk round it); sturdy pieces get low colliders.
-- Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls under a hipped roof
-  (columns round the outline, a ceiling of tube lights, a tiled floor: facade flag 6) with back-to-back rows of stalls,
-  fixed tables (some choped with tissue packets), fans and tray returns inside (`worker/hawkerhall.js` lays them out;
-  they're street furniture). Each stall's lightbox, photo menus and NEA sticker are near-detail facade quads (style 15)
-  sampling the sign atlas's food pool (`gfx/signAtlas.js`), lit while it trades. Long shophouse walls are rows of
+- Low halls holding a food centre (OSM name or POI) are built as hawker centres: open halls (columns round the outline,
+  a ceiling of tube lights, a tiled floor: facade flag 6) under deep eaves, a hipped lower roof and a raised middle
+  that breathes through a louvred clerestory, with back-to-back rows of stalls, fixed tables packed at 2.2 m (a
+  quarter choped with tissue packets), fans, tray returns and the cleaners' trolleys inside (`worker/hawkerhall.js`
+  lays them out; they're street furniture), umbrella tables, bicycles and a pushcart out front. A stall's fittings
+  follow its food (`stallVariant`: chicken and duck rice hang their roasts, the drinks stalls have fridges and urns);
+  one stall a centre has the long queue and one or two more a short one. Maxwell is the cream market hall of 1928,
+  taller under a zinc roof, its famous stall Tian Tian. Each stall's lightbox, photo menus and NEA sticker are
+  near-detail facade quads (style 15) sampling the sign atlas's food pool (`gfx/signAtlas.js`), lit while it trades. Long shophouse walls are rows of
   ~5.5 m units, each its own shop: its pastel (stepping through a warm/cool cycle, so no two neighbours match), 2-3
   window bays, arched or square, its own cornice, its board, the trade behind the board (`SIGN_TRADE` picks one of
   thirteen interiors: kopitiam, provision shop, medical hall, salon, bar, textiles, a bank's or office's front hall

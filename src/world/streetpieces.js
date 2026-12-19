@@ -32,6 +32,10 @@ export const C = {
   stainless: lin(0xc2c7ca), tile: lin(0xe9e7e0), tileDark: lin(0xb9b6ad), wok: lin(0x26282a), tissue: [0xf6f4ee, 0xf2a7c3, 0x8fc6ea].map(lin),
   foodTray: [0xd8a23a, 0xc8462a, 0x6aa040, 0xf2e2b0, 0x8a4a22].map(lin), jar: [0xd23b2a, 0xf0b02a, 0x3a8a3a, 0xe8e2d0, 0x2a5aa8].map(lin),
   fanBlade: lin(0xe8e6e0), trayCab: [0x1f6a3a, 0x2a5aa8].map(lin),
+  // the roast and drinks stalls, the cleaners' trolleys
+  roast: [0x9a4a1c, 0xb8662a].map(lin), charSiu: lin(0x8a1c14), fridge: lin(0xdcdcd8), fridgeGlow: lin(0xd8ecf0),
+  can: [0xd8261e, 0x1f56b8, 0x2b8f3e, 0xf2c230, 0xe86a1c, 0xe8e4dc].map(lin), urn: [0xf2ecd8, 0x8a5a22, 0xc8d860].map(lin), cooler: lin(0x2f6fb0),
+  trayStack: [0x2a5aa8, 0x2b8f3e].map(lin), bowl: lin(0xe8e4da), binBag: lin(0x1e1f22),
   bicycle: [0x222426, 0x2f6fd6, 0xc23a2a, 0xe8e8e0, 0x3a7a3a].map(lin),
   chessBoard: lin(0xd8b27a), chessLine: lin(0x5a3a1a), chessRed: lin(0xb82a22), chessBlack: lin(0x1e1e1e),
   tent: [[0x2f5fa8, 0xf2f2ee], [0xd84a7a, 0xf8f0e0]].map(p => p.map(lin)), cloth: lin(0xf4f2ec), tentChair: [0x1f56b8, 0xc8202a].map(lin),
@@ -257,7 +261,7 @@ export const PIECE = {
     for (const x of [-0.7, 0.7]) K.box(x, 0, 0, 0.03, 0.035, 0.7, C.grate);
   },
   // a hawker centre's stalls, ceiling fans and tray-return stations (below)
-  stall: (K, h) => hawkerStall(K, h), fan: (K, h) => ceilingFan(K, h), trays: (K, h) => trayReturn(K, h),
+  stall: (K, h) => hawkerStall(K, h), fan: (K, h) => ceilingFan(K, h), trays: (K, h) => trayReturn(K, h), cleanCart: K => cleanCart(K),
   // a small pavilion on a plaza: a slab roof on four posts over two benches
   shelter(K) {
     K.box(0, 2.6, 0, 2.2, 0.16, 1.6, C.shelterRoof);
@@ -427,7 +431,7 @@ export const PIECE = {
 // colour variants per kind (h = (v + 0.5) / n); the order is the kind's index in the placement records
 export const VARIANTS = { kopitiam: 10, umbrella: 4, planter: 6, bench: 1, bikes: 3, cart: 3, pot: 6, stoneTable: 2, condenser: 1, playground: 4, fitness: 3, goods: 6,
   barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 6, fan: 3, trays: 2, bed: 6, gardenPalm: 3,
-  bin: 2, bollard: 1, treeBed: 3, pasar: 4 };
+  bin: 2, bollard: 1, treeBed: 3, pasar: 4, cleanCart: 1 };
 export const KINDS = Object.keys(VARIANTS);
 
 // who sits where (world/scenes.js seats people there): per kind, [x, z] of each seat in the piece's frame (they face
@@ -454,23 +458,59 @@ export function linkway(K, L, roof) {
 }
 
 // ---------------------------------------------------------------- hawker centre fittings
-// a stall seen from its aisle (local +z), its front on z = 0, its back at -D: tiled side walls, a stainless counter with
-// a glass display, the wok range and shelves inside, its own low ceiling; the lightbox and photo menus over the front
-// (PANEL: y range, width) and the NEA sticker on the counter (STICKER: x, y, size) are facade quads the city builder
-// writes (they light up)
+// a stall seen from its aisle (local +z), its front on z = 0, its back at -D: tiled side walls, a stainless counter, its
+// own low ceiling; the lightbox and photo menus over the front (PANEL: y range, width) and the NEA sticker on the counter
+// (STICKER: x, y, size) are facade quads the city builder writes (they light up). What it sells picks the fittings
+// (STALL_TYPE: variant by the food on its board): a cook's wok range and shelves of jars behind a glass display of the
+// day's food, the roast stall's chickens and ducks hung in a glass case over the chopping block, the drinks stall's
+// glass-door fridges and its urns of soya bean milk, barley and sugarcane
 export const STALL = { W: 3.0, D: 2.6, PANEL: [1.72, 2.85], PANEL_W: 2.6, STICKER: [0.95, 0.6, 0.2] };
 export function hawkerStall(K, h) {
-  const { W, D } = STALL, hw = W / 2, [p0, p1] = STALL.PANEL, J = k => C.jar[(Math.floor(h * 17) + k) % C.jar.length];
+  const { W, D } = STALL, hw = W / 2, [p0, p1] = STALL.PANEL, v = Math.floor(h * 6), J = k => C.jar[(v * 3 + k) % C.jar.length];
   for (const x of [-hw + 0.03, hw - 0.03]) K.box(x, 0, -D / 2, 0.03, 2.55, D / 2, C.tile);
   K.box(0, 0, -D + 0.03, hw, 2.55, 0.03, C.tile);
   K.box(0, 2.5, -D / 2, hw, 0.05, D / 2, C.tileDark);                                // the stall's own ceiling
   K.box(0, p0 - 0.05, -0.07, hw, p1 - p0 + 0.08, 0.07, C.tileDark);                  // lightbox housing over the front
-  // counter: stainless, a darker kick plate, a glass display of the day's food on top, a chopping board
-  K.box(0, 0, -0.32, hw - 0.08, 0.95, 0.32, C.stainless);
+  K.box(0, 0, -0.32, hw - 0.08, 0.95, 0.32, C.stainless);                            // counter and its kick plate
   K.box(0, 0, -0.01, hw - 0.1, 0.12, 0.012, C.wok);
-  K.box(-0.35, 0.95, -0.3, 0.95, 0.42, 0.2, C.glass);
-  for (let k = 0; k < 4; k++) K.box(-1.05 + k * 0.47, 0.96, -0.3, 0.2, 0.06, 0.15, C.foodTray[(Math.floor(h * 11) + k) % C.foodTray.length]);
-  K.box(1.0, 0.95, -0.3, 0.3, 0.05, 0.22, C.wood);
+  if (v === STALL_DRINKS) {
+    // two glass-door fridges at the back, lit inside: shelves of cans and bottles in front of the glowing back panel
+    for (const fx of [-0.78, 0.0]) {
+      const z0 = -D + 0.06, z1 = -D + 0.7;
+      for (const sx of [-1, 1]) K.box(fx + sx * 0.35, 0, (z0 + z1) / 2, 0.025, 1.9, (z1 - z0) / 2, C.fridge);
+      K.box(fx, 1.72, (z0 + z1) / 2, 0.37, 0.18, (z1 - z0) / 2, C.fridge); K.box(fx, 0, (z0 + z1) / 2, 0.37, 0.12, (z1 - z0) / 2, C.fridge);
+      K.quad(fx - 0.33, 0.12, z0 + 0.02, fx + 0.33, 0.12, z0 + 0.02, fx + 0.33, 1.72, z0 + 0.02, fx - 0.33, 1.72, z0 + 0.02, lit(C.fridgeGlow, 2));
+      for (let r = 0; r < 5; r++) {
+        K.box(fx, 0.18 + r * 0.31, z0 + 0.3, 0.33, 0.015, 0.26, C.steel);
+        for (let k = 0; k < 4; k++) K.box(fx - 0.24 + k * 0.16, 0.195 + r * 0.31, z0 + 0.38, 0.05, 0.18, 0.05, lit(C.can[(r * 4 + k + v) % C.can.length], 1));
+      }
+    }
+    // urns on the counter (soya bean, barley, sugarcane), cups stacked, a cooler box
+    C.urn.forEach((col, k) => { const x = -1.0 + k * 0.42; K.prism(x, -0.3, 0.95, 1.36, 0.14, 0.14, 8, col); K.prism(x, -0.3, 1.36, 1.42, 0.15, 0.1, 8, C.steel); });
+    K.prism(0.55, -0.25, 0.95, 1.25, 0.06, 0.07, 8, C.canvas);
+    K.box(1.05, 0.95, -0.3, 0.3, 0.32, 0.2, C.cooler);
+    K.box(0.95, 0, -D + 0.32, 0.4, 0.9, 0.28, C.stainless);
+    return;
+  }
+  if (v === STALL_ROAST) {
+    // the glass case on the counter, a rail across its top: whole chickens and ducks, glazed brown, a strip of char siu
+    K.box(-0.2, 0.95, -0.3, 1.1, 0.04, 0.24, C.wood);
+    K.box(-0.2, 0.99, -0.53, 1.1, 0.78, 0.01, C.tileDark);
+    for (const x of [-1.28, 0.88]) K.box(x, 0.99, -0.3, 0.02, 0.78, 0.22, C.steel);
+    K.box(-0.2, 1.75, -0.3, 1.1, 0.02, 0.24, C.glass);
+    for (let k = 0; k < 5; k++) {
+      const x = -1.05 + k * 0.42, col = C.roast[k % 2];
+      K.prism(x, -0.3, 1.18, 1.52, 0.04, 0.11, 7, col); K.prism(x, -0.3, 1.52, 1.66, 0.11, 0.05, 7, col);
+    }
+    K.box(-0.3, 1.04, -0.3, 0.55, 0.05, 0.08, C.charSiu);
+    K.prism(1.0, -0.3, 0.95, 1.07, 0.22, 0.22, 10, C.wood);                           // the chopping block
+    K.box(1.02, 1.07, -0.28, 0.12, 0.012, 0.05, C.steel);
+  } else {
+    // a glass display of the day's food on top, a chopping board
+    K.box(-0.35, 0.95, -0.3, 0.95, 0.42, 0.2, C.glass);
+    for (let k = 0; k < 4; k++) K.box(-1.05 + k * 0.47, 0.96, -0.3, 0.2, 0.06, 0.15, C.foodTray[(v * 2 + k) % C.foodTray.length]);
+    K.box(1.0, 0.95, -0.3, 0.3, 0.05, 0.22, C.wood);
+  }
   // the back: wok range and its hood, shelves of jars and sauce bottles, a stockpot
   K.box(-0.55, 0, -D + 0.4, 0.8, 0.85, 0.32, C.stainless);
   K.prism(-0.85, -D + 0.4, 0.85, 0.95, 0.28, 0.34, 8, C.wok, false);
@@ -493,6 +533,10 @@ export function ceilingFan(K, h) {
     K.quad(ax, y, az, bx, y, bz, cx, y, cz, dx, y, dz, C.fanBlade.map(v => v * 0.8));
   }
 }
+export const STALL_ROAST = 4, STALL_DRINKS = 5;
+/** stall variant for the food on its board (signAtlas.js FOOD order) and a 0..1 seed: chicken and duck rice roast, the
+ * drinks and sugarcane stalls pour, the rest cook */
+export const stallVariant = (food, seed) => food === 0 || food === 15 ? STALL_ROAST : food === 9 || food === 10 ? STALL_DRINKS : Math.floor(seed * 4);
 // tray-return station at the end of a row of stalls: an open-fronted rack cabinet, its board above (BOARD: y range,
 // width; a facade quad the builder writes)
 export const TRAY = { BOARD: [1.62, 2.02], BOARD_W: 1.6 };
@@ -501,4 +545,13 @@ export function trayReturn(K, h) {
   K.box(0, 0, -0.3, 0.82, 1.5, 0.3, col);
   for (const y of [0.3, 0.65, 1.0]) K.box(0, y, -0.02, 0.74, 0.25, 0.02, C.dark);   // the rack's slots
   K.box(0, 1.5, -0.3, 0.82, 0.55, 0.06, col);                                      // the board's backing
+}
+// a cleaner's tray trolley, parked in a cross aisle (local +z its handle end): a stainless frame on castors, racks of
+// used trays and bowls, a bin bag hung at one end
+export function cleanCart(K) {
+  for (const [x, z] of [[-0.28, -0.42], [0.28, -0.42], [-0.28, 0.42], [0.28, 0.42]]) { K.box(x, 0.05, z, 0.02, 0.95, 0.02, C.stainless); K.box(x, 0, z, 0.04, 0.05, 0.04, C.dark); }
+  for (const y of [0.25, 0.6, 0.98]) K.box(0, y, 0, 0.3, 0.025, 0.45, C.stainless);
+  for (const [y, k] of [[0.275, 0], [0.625, 1], [1.005, 2]]) { K.box(0, y, -0.12, 0.25, 0.08 + k * 0.03, 0.26, C.trayStack[k % 2]); K.prism(0.1, 0.25, y, y + 0.09, 0.09, 0.11, 8, C.bowl); }
+  K.box(0, 0.95, 0.5, 0.3, 0.025, 0.02, C.dark);                                     // the handle
+  K.prism(0, -0.55, 0.3, 0.95, 0.2, 0.24, 8, C.binBag, true, 0.8);
 }

@@ -1,18 +1,19 @@
-// Inside a hawker centre: islands of stalls standing back to back in the hall, fixed tables in rows round them, ceiling
-// fans over the seating and tray-return stations at the islands' ends. Pure layout in the hall's own frame (the long
+// Inside a hawker centre: islands of stalls standing back to back in the hall, fixed tables packed in rows round them,
+// ceiling fans over the seating, tray-return stations at the islands' ends and the cleaners' tray trolleys parked in
+// the cross aisles. Pure layout in the hall's own frame (the long
 // axis of its oriented box); the city builder writes the geometry. Everything is kept a walkway's width inside the
 // outline, where the columns stand.
 
 export const STALL_W = 3.0, STALL_D = 2.6;   // one stall: frontage x depth
 const AISLE = 1.8;                            // in front of a row of stalls: the queue and the way past it
 const EDGE = 2.2;                             // clear of the outline: the columns and a walkway round the hall
-const TABLE = 2.7;                            // table pitch (a 0.9 m table and its stools, a gap to squeeze through)
+const TABLE = 2.2;                            // table pitch (a 0.9 m table and its stools, a gap to squeeze through)
 
 /**
  * ring: the hall's outline (CCW [x, z]); o: its oriented box (cx, cz, ux, uz, L, Wd); h(k): a hash 0..1 per integer k.
  * Returns world-space records: stalls [x, z, yaw, k] (front-centre on the floor, yaw turns local +z to the aisle, k the
  * stall's number in the hall), islands [x0, z0, x1, z1, x2, z2, x3, z3] (footprints), tables [x, z, yaw],
- * fans [x, z], trays [x, z, yaw].
+ * fans [x, z], trays [x, z, yaw], carts [x, z, yaw] (a cleaner's trolley, at most two a hall).
  */
 export function hallLayout(ring, o, h, pip) {
   const vx = -o.uz, vz = o.ux;
@@ -26,7 +27,7 @@ export function hallLayout(ring, o, h, pip) {
     }
     return true;
   };
-  const out = { stalls: [], islands: [], tables: [], fans: [], trays: [] };
+  const out = { stalls: [], islands: [], tables: [], fans: [], trays: [], carts: [] };
   const L = o.L, Wd = o.Wd;
   // islands: two rows back to back (one row along a narrow hall); each needs its aisles and a band of tables
   const single = Wd < 2 * EDGE + 2 * STALL_D + 2 * AISLE + 2;
@@ -70,12 +71,13 @@ export function hallLayout(ring, o, h, pip) {
   const nA = Math.floor((L - 2 * EDGE) / TABLE), nB = Math.floor((Wd - 2 * EDGE) / TABLE);
   const yaw = yawOf(0, 1);
   for (let i = 0; i < nA; i++) for (let j = 0; j < nB; j++) {
-    if (i % 6 === 5) continue; // a cross aisle every few tables
     const a = -L / 2 + EDGE + (i + 0.5) * (L - 2 * EDGE) / nA, b = -Wd / 2 + EDGE + (j + 0.5) * (Wd - 2 * EDGE) / nB;
     let clear = true;
     for (const [b0, b1] of isl) if (b > b0 - AISLE - 1.0 && b < b1 + AISLE + 1.0 && a > -len / 2 - 2.4 && a < len / 2 + 2.4) clear = false;
     if (!clear || !inside(a, b, 1.3)) continue;
     const [x, z] = W(a, b);
+    // a cross aisle every few tables, where a cleaner leaves the trolley now and then
+    if (i % 6 === 5) { if (out.carts.length < 6 && h(i * 17 + j * 5 + 3) < 0.12) out.carts.push(x, z, yaw + (h(j) < 0.5 ? 0 : Math.PI)); continue; }
     out.tables.push(x, z, yaw + (h(i * 31 + j) - 0.5) * 0.08);
   }
   // ceiling fans over the seating, in a looser grid

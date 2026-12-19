@@ -28,7 +28,7 @@ const HALL_FITTINGS = new Set(['stall', 'fan', 'trays']);
  * exclusions (landmark footprints: rings of [x, z]), clearings (landmark plazas: {x, z, r}), placed (pieces landmarks
  * set out themselves), pip(x, z, ring),
  * setTag(name), plant(x, z, type, scale, rot) (a tree), and what the building loop collected: shopFronts, piers,
- * shopGoods, shopBacks, hdbBlocks, colonnade. Returns { pieces: Float32Array of (kind, x, y, z, yaw, h), obstacles: Float32Array
+ * shopGoods, shopBacks, hdbBlocks, colonnade, hawkerHalls ([cx, cz, ux, uz, L, Wd]: each hall's box). Returns { pieces: Float32Array of (kind, x, y, z, yaw, h), obstacles: Float32Array
  * of (x, z, radius, solid), counts }.
  */
 export function buildStreetscape(ctx) {
@@ -195,6 +195,24 @@ export function buildStreetscape(ctx) {
   // (the builder's own pieces: void-deck tables, bikes and benches; a hawker hall's fixed tables with their stool colour
   // and chope, its stalls, fans and tray returns, which have colliders of their own or hang overhead)
   for (const [x, z, yaw, kind, h, y] of ctx.colonnade) put(kind, x, z, yaw, h ?? hash(x, z), HALL_FITTINGS.has(kind) ? 0 : 1.0, kind !== 'kopitiam', y);
+  // ---- hawker centres' forecourts: a beer-brand umbrella or two over tables out front, the regulars' bicycles on one
+  // side, a drinks pushcart at an end (on paving, clear of the eaves)
+  for (const [cx, cz, ux, uz, L, Wd] of ctx.hawkerHalls) {
+    const vx = -uz, vz = ux, h0 = hash(cx, cz), out = Wd / 2 + 4.6;
+    const spot = (a, b, r) => { const x = cx + ux * a + vx * b, z = cz + uz * a + vz * b; return paved(x, z) && offWalls(x, z, 2.2) && free(x, z, r) ? [x, z] : null; };
+    for (const side of [-1, 1]) {
+      let n = 0;
+      for (let a = -L / 2 + 3; a < L / 2 - 3 && n < 3; a += 3.2) {
+        const p = spot(a, side * out, 1.2); if (!p) continue;
+        const yaw = Math.atan2(vx * side, vz * side), hk = hash(p[0], p[1]);
+        if ((side > 0) === (h0 < 0.5)) { put('kopitiam', p[0], p[1], yaw + hk, hk, 1.0, false); if (n < 2) put('umbrella', p[0], p[1], hk * 6, (h0 * 4 + n) % 4 / 4 + 0.1, 0, false); }
+        else put('cycles', p[0], p[1], yaw + Math.PI / 2, hk, 1.4, true);
+        n++;
+      }
+    }
+    const e = h0 < 0.5 ? 1 : -1, p = spot(e * (L / 2 + 4.2), 0, 1.1);
+    if (p) put('cart', p[0], p[1], Math.atan2(ux, uz), h0 * 0.99, 1.0, true);
+  }
   const B = ctx.hdbBlocks;
   // nothing built or planted in the way and no carriageway crossed (footways are fine: the linkway shelters one)
   const linkClear = (ax, az, bx, bz) => {
