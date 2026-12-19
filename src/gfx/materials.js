@@ -1659,17 +1659,20 @@ export function createRoadMaterial() {
 // Thin near detail (HDB laundry: the city builder's thinQuadGeo) has in place of a normal the way to the point it
 // collapses to, halved (shorter than a unit normal). It shrinks to that point as it goes under a pixel, a 6 cm pole
 // onto its centre line long before a shirt to its hook, rather than alias into hatching across a far facade; it is
-// shaded by its face. THIN_PXH: the height of the target being drawn, set as the near-detail meshes are drawn.
+// shaded by its face. Its colour greys out first (vThinC), from ~4 px down to the size it starts shrinking at: a
+// saturated red or blue shirt a pixel or two big read as a dead pixel on the phone, not as washing.
+// THIN_PXH: the height of the target being drawn, set as the near-detail meshes are drawn.
 export const THIN_PXH = { value: 1000 };
 const _dbSize = new THREE.Vector2();
 export const trackThinPixels = r => { const rt = r.getRenderTarget(); THIN_PXH.value = rt ? rt.height : r.getDrawingBufferSize(_dbSize).y; };
 const THIN_VBODY = /* glsl */`
-  vThin = 0.0;
+  vThin = 0.0; vThinC = 1.0;
   if (length(objectNormal) < 0.95) {
     vec3 off = objectNormal * 2.0, anchor = transformed + off;
     float size = length(off) < 0.1 ? 2.0 * length(off) : 0.6;   // (a pole's thickness; a garment's size)
     float px = -(modelViewMatrix * vec4(anchor, 1.0)).z * 2.0 / (projectionMatrix[1][1] * uThinPxH);
     transformed = anchor - off * smoothstep(0.6, 1.6, size / px);
+    vThinC = smoothstep(1.6, 4.0, size / px);
     objectNormal = vec3(0.0, 1.0, 0.0); transformedNormal = normalMatrix * objectNormal; vNormal = normalize(transformedNormal);
     vThin = 1.0;
   }
@@ -1682,10 +1685,10 @@ const THIN_VBODY = /* glsl */`
 export function createStructMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   return patch(mat, {
-    key: 'struct-v1',
+    key: 'struct-v2',
     uniforms: { ...COMMON_U(), uThinPxH: THIN_PXH },
-    vertexHead: COMMON_VHEAD + 'varying float vThin; uniform float uThinPxH;', vertexBody: THIN_VBODY + COMMON_VBODY,
-    fragHead: COMMON_HEAD + 'float selfLit; varying float vThin;',
+    vertexHead: COMMON_VHEAD + 'varying float vThin; varying float vThinC; uniform float uThinPxH;', vertexBody: THIN_VBODY + COMMON_VBODY,
+    fragHead: COMMON_HEAD + 'float selfLit; varying float vThin; varying float vThinC;',
     fragAfterNormal: /* glsl */`
       { vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (vThin > 0.5) normal = faceN; }
     `,
@@ -1697,6 +1700,7 @@ export function createStructMaterial() {
         selfLit = 0.0;
       #endif
       vec3 albedo = diffuseColor.rgb * (0.8 + 0.35 * fbm3(vWPos.xz * 0.3 + vWPos.y * 0.5));
+      albedo = mix(vec3(0.4, 0.39, 0.37), albedo, vThinC);   // (washing too small to read: an HDB wall's grey)
       albedo *= mix(0.55, 1.0, smoothstep(-1.5, -0.6, vWPos.y));  // algae line at the waterline
       albedo *= 1.0 - uWet * 0.3;
       diffuseColor.rgb = albedo;
