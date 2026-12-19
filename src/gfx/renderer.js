@@ -123,8 +123,12 @@ export class Renderer {
     { const mip = this.bloom.mipmapBlurPass, set = mip.setSize.bind(mip); mip.setSize = (w, h) => set(Math.ceil(w * 0.5), Math.ceil(h * 0.5)); }
     // what feeds the bloom is capped (hue kept) at night: a sign or lamp a few pixels big but 10-20x over white
     // spread into a blob of glow many times its size, worst at a phone's resolution
-    { const lm = this.bloom.luminanceMaterial; lm.uniforms.bloomMax = new THREE.Uniform(1e4);
-      lm.fragmentShader = 'uniform float bloomMax;\n' + lm.fragmentShader.replace('vec4 texel=texture2D(inputBuffer,vUv);', 'vec4 texel=texture2D(inputBuffer,vUv);texel.rgb*=min(1.0,bloomMax/max(max(texel.r,max(texel.g,texel.b)),1e-4));'); }
+    // At night it keys on the brightest channel, not luminance: a red lantern or a blue tube is as bright to the eye as
+    // a white lamp of the same peak, but a red's luminance is a fifth of the white's (a blue's a fourteenth) — pushed
+    // up to the threshold, the lantern paper went peach-white under ACES before it glowed
+    { const lm = this.bloom.luminanceMaterial; lm.uniforms.bloomMax = new THREE.Uniform(1e4); lm.uniforms.bloomHue = new THREE.Uniform(0);
+      lm.fragmentShader = 'uniform float bloomMax;\nuniform float bloomHue;\n' + lm.fragmentShader.replace('vec4 texel=texture2D(inputBuffer,vUv);', 'vec4 texel=texture2D(inputBuffer,vUv);texel.rgb*=min(1.0,bloomMax/max(max(texel.r,max(texel.g,texel.b)),1e-4));')
+        .replace('float l=luminance(texel.rgb);', 'float l=mix(luminance(texel.rgb),max(texel.r,max(texel.g,texel.b)),bloomHue);'); }
     const tm = { aces: ToneMappingMode.ACES_FILMIC, agx: ToneMappingMode.AGX, neutral: ToneMappingMode.NEUTRAL }[new URLSearchParams(location.search).get('tm')] ?? ToneMappingMode.ACES_FILMIC;
     this.tone = new ToneMappingEffect({ mode: tm });
     const film = !new URLSearchParams(location.search).has('nofilm');
@@ -319,6 +323,7 @@ export class Renderer {
       this.bloom.luminanceMaterial.smoothing = THREE.MathUtils.lerp(2.5, 1.2, n);
       this.bloom.intensity = (this._bloomI ?? 1) * THREE.MathUtils.lerp(0.2, 0.52, n);
       this.bloom.luminanceMaterial.uniforms.bloomMax.value = THREE.MathUtils.lerp(1e4, 8, n);
+      this.bloom.luminanceMaterial.uniforms.bloomHue.value = n;
     }
     // procedural detail is filtered for the displayed pixel: under temporal upscaling, a fraction of a rendered one
     U.pixelFoot.value = this.taa?.enabled && this.taa.temporal ? this.width / this.canvas.width : 1;
