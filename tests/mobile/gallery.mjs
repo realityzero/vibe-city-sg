@@ -53,11 +53,14 @@ export const VIEWS = [
   ['junction-traffic', 12, [-95, 42, 92], [-133, 0, 54]],
   ['sidewalk-crowd', 12, [-375, 1.7, 406], [-350, 1.5, 385]],
   // Benjamin Sheares Bridge from the Kallang Basin: the high deck on its piers across the water, the Flyer and the
-  // city behind; then from the deck at its crown, down into the bay (the Flyer, the Gardens' domes, the CBD)
+  // city behind; then from the deck at its crown, down into the bay (the Flyer, the Gardens' domes, the CBD); and at
+  // night, the lamps along its parapets over the basin
   ['bridge-sheares', 12, [1815, 26, -975], [1700, 22, -640]],
   ['sheares-deck', 12, [1765, 33, -776], [1640, 20, -400]],
-  // an ERP gantry over the AYE towards the city, and an expressway direction board on Sheares Avenue before the ECP
-  ['erp-gantry', 10, [-622, 10.8, 1576.5], [-600, 12.2, 1581]],
+  ['sheares-night', 20.5, [1815, 26, -975], [1700, 22, -640]],
+  // an ERP gantry over the AYE towards the city (in the afternoon, the sun on its faces), and an expressway direction
+  // board on Sheares Avenue before the ECP
+  ['erp-gantry', 16, [-622, 10.8, 1576.5], [-600, 12.2, 1581]],
   ['xway-sign', 17.5, [1391, 29.5, 64], [1387, 28.5, 25]],
   ['bridge-ayer-rajah', 12, [-490, 70, 1670], [-559, 7, 1593]],
   ['play-onfoot', 11, null, null, 'foot'],
