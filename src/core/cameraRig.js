@@ -3,11 +3,18 @@
 import * as THREE from 'three';
 import { WATER_LEVEL } from './constants.js';
 import { Occluders } from './occluders.js';
+import { FILTER } from '../physics/physics.js';
 
-const _t = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3(), _f = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _t = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3(), _f = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion();
 // frame-rate independent exponential smoothing factor (same feel at 60 Hz, 120 Hz and with dt jitter)
 const ease = (k, dt) => 1 - Math.exp(-k * dt);
 const MAX_ASPECT = 16 / 9; // phones: the horizontal field of view is capped at what this aspect would show
+// The lens is a ball swept back along the boom from the subject: a ray alone misses a wall just beside it, and a wall
+// met at a glancing angle let the near plane's corners through. CAM_R: how close the eased camera comes to a wall;
+// HARD_R: how close it may get while still easing in; TRIM: room left between the near plane and a collider for what is
+// drawn proud of it (cornices, sills, pilasters).
+const CAM_R = 0.6, HARD_R = 0.35, TRIM = 0.15;
+const NO_ROT = { x: 0, y: 0, z: 0, w: 1 };
 
 export class CameraRig {
   constructor(game, camera) {
@@ -63,7 +70,7 @@ export class CameraRig {
   }
 
   // depth precision: push the near plane out whenever the camera isn't hugging geometry
-  setNear(n) { n = Math.round(n * 20) / 20; if (Math.abs(this.camera.near - n) > 0.01) { this.camera.near = n; this.camera.updateProjectionMatrix(); } }
+  setNear(n) { n = Math.max(0.05, Math.floor(n * 20) / 20); if (Math.abs(this.camera.near - n) > 0.01) { this.camera.near = n; this.camera.updateProjectionMatrix(); } }
 
   update(dt, input) {
     const cam = this.camera;
@@ -79,6 +86,7 @@ export class CameraRig {
       o.snap = false;
       this.pos.copy(cam.position);
       this.fovKick = this.fovKickOut = 0;
+      this.hideSubject(false);
       return;
     }
     this._look = null;
@@ -131,15 +139,22 @@ export class CameraRig {
     const yaw = this.yaw + (this.lookBack ? Math.PI : 0);
     // camera offset direction (camera sits behind target): forward of camera = (-sin yaw, -cos yaw)
     _d.set(Math.sin(yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(yaw) * Math.cos(this.pitch));
-    // collision
+    // collision with the city, the landmarks and the sight blockers (roofs, five-foot-way ceilings); not trees and poles,
+    // which occluders.js cuts away instead. The ball starts no bigger than the room round the subject (hard by a wall
+    // it would start stuck in it and collapse the boom).
     const P = this.game.physics;
-    let want = dist;
+    let reach = dist, r = 0;
     if (P) {
-      const hit = P.raycast(this.target, _d, dist + 0.3);
-      if (hit) want = Math.max(0.8, hit.toi - 0.35);
+      const ball = this.ball || (this.ball = new P.R.Ball(CAM_R));
+      r = ball.radius = Math.max(0.05, Math.min(CAM_R, this.clearance(this.target) - 0.05));
+      const hit = P.world.castShape(this.target, NO_ROT, _d, ball, 0, dist, false, undefined, FILTER.sightRay);
+      if (hit) reach = hit.time_of_impact;
     }
-    // pull in fast but not in one frame (a lamp post sweeping through the ray shouldn't jolt the view), ease back out
-    this.curDist += (want - this.curDist) * ease(want < this.curDist ? (want < 1.6 ? 60 : 28) : 3, dt);
+    // pull in fast but not in one frame (a pillar sweeping into the boom shouldn't jolt the view), ease back out; never
+    // nearer a wall than HARD_R, even mid-ease
+    this.curDist += (reach - this.curDist) * ease(reach < this.curDist ? (reach < 1.6 ? 60 : 28) : 3, dt);
+    this.curDist = Math.min(this.curDist, reach + Math.max(0, r - HARD_R));
+    this.hideSubject(!veh && this.curDist < (this.subjectHidden ? 0.7 : 0.5));
     _c.copy(this.target).addScaledVector(_d, this.curDist);
     if (_c.y < this.target.y - 2 && _c.y < 0.4) _c.y = 0.4;
     if (p.swimming && !veh && _c.y < WATER_LEVEL + 0.5) _c.y = WATER_LEVEL + 0.5;
@@ -153,7 +168,9 @@ export class CameraRig {
       this.shakeAmt *= Math.exp(-dt * 5);
     }
     _c.set(this.target.x, this.target.y + (veh ? 0.2 : 0.15), this.target.z);
-    cam.lookAt(_c);
+    // (pulled in close, by a wall at the subject's back, the point looked at runs on ahead along the boom: the view keeps
+    // its heading instead of tipping up at the top of the head)
+    cam.lookAt(_t.copy(_c).addScaledVector(_d, -Math.max(0, 2 - this.curDist)));
     // handing over from a cutscene: from its last shot (carried along with the subject) into this view
     const b = this.blend;
     if (b) {
@@ -167,11 +184,38 @@ export class CameraRig {
     }
     this.pos.copy(cam.position);
     // thin occluders (trunks, poles) between the lens and Tommy: cut away by the near plane
-    _f.subVectors(_c, cam.position).normalize();
+    cam.getWorldDirection(_f);
     const sub = veh ? veh.spec : null;
     const occl = this.blend ? 0 : this.occluders.update(dt, cam.position, _f, _c, (veh || p).position.y,
       sub ? sub.width * 0.5 + 0.25 : 0.45, sub ? sub.length * 0.5 + 0.5 : 0.6, veh ? 3 : 2.2);
-    this.setNear(Math.max(occl, veh ? THREE.MathUtils.clamp(this.curDist * 0.18, 0.4, 1.8) : THREE.MathUtils.clamp(this.curDist * 0.14, 0.25, 0.7)));
+    this.setNear(this.nearRoom(cam, Math.max(occl, veh ? THREE.MathUtils.clamp(this.curDist * 0.18, 0.4, 1.8) : THREE.MathUtils.clamp(this.curDist * 0.14, 0.25, 0.7))));
+  }
+
+  /** A lens pulled in to the subject's head (a wall at their back, a low ceiling) would see the inside of it: the player
+   * steps out of view meanwhile. On foot only: in a vehicle, the vehicle decides who shows. */
+  hideSubject(hide) {
+    if (hide === !!this.subjectHidden) return;
+    this.subjectHidden = hide;
+    const p = this.game.player;
+    if (!p.vehicle) p.root.visible = !hide;
+  }
+
+  /** distance from p to the nearest collider the camera keeps clear of (0 inside one) */
+  clearance(p) {
+    const q = this.game.physics.world.projectPoint(p, true, undefined, FILTER.sightRay);
+    return !q ? Infinity : q.isInside ? 0 : Math.hypot(q.point.x - p.x, q.point.y - p.y, q.point.z - p.z);
+  }
+
+  /** The farthest near plane, up to `want`, that stays clear of geometry, less TRIM. The plane at distance n reaches
+   * n * tanD from its centre: it fits in the free ball round the lens if n * sqrt(1 + tanD^2) does, or else (a lens
+   * hugging a wall it looks away from) in the free ball round the plane's own centre. */
+  nearRoom(cam, want) {
+    if (!this.game.physics) return want;
+    const tanV = Math.tan(cam.getEffectiveFOV() * Math.PI / 360), tanD = tanV * Math.sqrt(1 + cam.aspect * cam.aspect);
+    const room = (this.clearance(cam.position) - TRIM) / Math.sqrt(1 + tanD * tanD);
+    if (room >= want) return want;
+    cam.getWorldDirection(_n).multiplyScalar(want).add(cam.position);
+    return this.clearance(_n) - TRIM >= want * tanD ? want : room;
   }
 
   /** follow-view framing for the current vehicle (or on foot): returns the look height above it, sets followDist */

@@ -311,6 +311,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   bodies, and push an additive wake.
   `tests/scratch/boatroutes.mjs` checks every loop sample and anchorage against the water mask and sails the fleet.
 - The follow camera uses frame-rate independent smoothing, a softer vertical follow and a fast-but-not-instant pull-in.
+  Its collision sweeps a ball, not a ray, back along the boom against the city, the landmarks and the sight blockers
+  (`FILTER.sightRay`), and the near plane never reaches past the free room round the lens, so it can't cut into a wall
+  beside the boom; pulled in to the subject's head (a wall at their back), the player is hidden.
   Thin occluders between it and Tommy (trunks, lamp posts, traffic-light poles: `core/occluders.js`, from the tree /
   lamp grids) are cut by pushing the near plane just past them — never into the subject or the ground at the screen's
   foot. On phone-sized screens the chase view sits further back and higher. Cutscene overrides can `track(camera, dt)`

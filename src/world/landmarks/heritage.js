@@ -222,6 +222,44 @@ function archSurround(x, z, n, w, y0, y1, fw, d) {
 }
 /** a wall's frame at (x, y, z), `off` out from a wall facing n: x across the wall, y up, z out along n */
 const onWall = (x, y, z, n, off = 0) => new THREE.Matrix4().makeBasis(new THREE.Vector3(n[1], 0, -n[0]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n[0], 0, n[1])).setPosition(x + n[0] * off, y, z + n[1] * off);
+/** The largest rectangle, its sides along `dir` and across it, that fits inside `ring` at least `margin` from its walls
+ * (on a grid of `cell` m): a roof for a hall that OSM maps together with its wings and gate. */
+function inscribedRect(ring, dir, margin, cell = 1) {
+  const [ux, uz] = dir, L = ring.map(([x, z]) => [x * ux + z * uz, z * ux - x * uz]);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const [u, v] of L) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const nu = Math.ceil((u1 - u0) / cell), nv = Math.ceil((v1 - v0) / cell);
+  const clear = (u, v) => {
+    if (!pointInRing(u, v, L)) return false;
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i], b = L[(i + 1) % L.length], dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((u - a[0]) * dx + (v - a[1]) * dz) / (dx * dx + dz * dz)));
+      if (Math.hypot(u - a[0] - dx * t, v - a[1] - dz * t) < margin + cell * 0.71) return false;
+    }
+    return true;
+  };
+  // row by row, the run of clear cells above each column; the largest rectangle under that histogram (a stack of
+  // [first column, run])
+  const run = new Array(nu).fill(0), stack = [];
+  let best = { area: 0, i0: 0, i1: 0, j0: 0, j1: 0 };
+  for (let j = 0; j < nv; j++) {
+    for (let i = 0; i < nu; i++) run[i] = clear(u0 + (i + 0.5) * cell, v0 + (j + 0.5) * cell) ? run[i] + 1 : 0;
+    stack.length = 0;
+    for (let i = 0; i <= nu; i++) {
+      const h = i < nu ? run[i] : 0;
+      let start = i;
+      while (stack.length && stack[stack.length - 1][1] >= h) {
+        const [si, sh] = stack.pop();
+        if (sh * (i - si) > best.area) best = { area: sh * (i - si), i0: si, i1: i, j0: j + 1 - sh, j1: j + 1 };
+        start = si;
+      }
+      stack.push([start, h]);
+    }
+  }
+  const us = [u0 + best.i0 * cell, u0 + best.i1 * cell], vs = [v0 + best.j0 * cell, v0 + best.j1 * cell];
+  return [[us[0], vs[0]], [us[1], vs[0]], [us[1], vs[1]], [us[0], vs[1]]].map(([u, v]) => [u * ux - v * uz, u * uz + v * ux]);
+}
+
 const trimesh = g => { const n = g.index ? g.toNonIndexed() : g; return { type: 'trimesh', vertices: new Float32Array(n.attributes.position.array), indices: new Uint32Array([...Array(n.attributes.position.count).keys()]) }; };
 
 // Masjid Jamae (Chulia), 1826-35: a white prayer hall under a green-tiled roof, tall arched windows in green, and on
@@ -256,8 +294,9 @@ function masjidJamae(B, city, P, out) {
       B.add(P.white, new THREE.BoxGeometry(1.9, 0.14, 0.44).rotateY(yaw).translate(x + e.n[0] * 0.1, 1.03, z + e.n[1] * 0.1)); // (the sill)
     }
   }
-  const pc = pca(r), core = rectPoly(pc.c[0], pc.c[1], pc.len * 0.3, pc.wid * 0.3, Math.atan2(-pc.dir[1], pc.dir[0]));
-  B.add(P.greenTile, hipRoof(core, H + 0.8, 3.2, 0.3, 1.0));
+  // the prayer hall's roof: the outline also takes in the gate, the wings and a sliver along the street, so the roof is
+  // the biggest rectangle that stays a metre inside the parapet
+  B.add(P.greenTile, hipRoof(inscribedRect(r, pca(r).dir, 1), H + 0.8, 3.2, 0.3, 1.0));
   // the gate on South Bridge Road, between its minarets: OSM's one (else the outline's corner nearest the road) and
   // its twin 12.5 m along the road, on whichever side no other building stands
   const part = city.buildings.find(b => b.id === JAMAE_MINARET);
