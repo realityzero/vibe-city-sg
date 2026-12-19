@@ -8,18 +8,19 @@ import { el, fmtMoney, restartClass } from './util.js';
 
 const fmtViews = n => n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.round(n));
 
-/** Notice of offence, stamped FINE CITY: { what, amount, detail, flash, warning } (flash: a camera saw it; warning: a
- *  warning letter, the amount struck through and stamped WARNING instead) */
+/** Notice of offence, stamped FINE CITY: { what, amount, detail, flash, warning, by } (flash: a camera saw it; warning: a
+ *  warning letter, the amount struck through and stamped WARNING instead; by: who issues it, the Traffic Police unless
+ *  said) */
 export function makeTicket(ui) {
   const t = el('div', 'vc-ticket', `<div class="slip"><div class="hd">Traffic Police · Notice of Offence</div><div class="what"></div>
     <div class="amt"></div><div class="det"></div><div class="stamp">Fine City</div></div>`);
   const flash = el('div', 'vc-camflash');
   ui._fx.append(flash, t);
-  const what = t.querySelector('.what'), amt = t.querySelector('.amt'), det = t.querySelector('.det'), stamp = t.querySelector('.stamp');
+  const hd = t.querySelector('.hd'), what = t.querySelector('.what'), amt = t.querySelector('.amt'), det = t.querySelector('.det'), stamp = t.querySelector('.stamp');
   let timer = 0;
   flash.addEventListener('animationend', () => flash.classList.remove('go'));
-  return ({ what: w, amount, detail = '', flash: camera = false, warning = false }) => {
-    what.textContent = w; amt.textContent = fmtMoney(amount); det.innerHTML = detail;
+  return ({ what: w, amount, detail = '', flash: camera = false, warning = false, by = 'Traffic Police' }) => {
+    hd.textContent = `${by} · Notice of Offence`; what.textContent = w; amt.textContent = fmtMoney(amount); det.innerHTML = detail;
     t.classList.toggle('warn', warning); stamp.textContent = warning ? 'Warning' : 'Fine City';
     if (camera) restartClass(flash, 'go');
     t.classList.remove('out');

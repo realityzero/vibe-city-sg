@@ -110,6 +110,8 @@ export class Hud {
     if ('wantedFlash' in s && !!s.wantedFlash !== p.wantedFlash) { p.wantedFlash = !!s.wantedFlash; this.stars.classList.toggle('search', p.wantedFlash); }
     const icon = s.weaponIcon || p.weaponIcon || 'fist';
     if (icon !== p.weaponIcon) { this.weapon.innerHTML = ICONS[icon] || ICONS.fist; p.weaponIcon = icon; }
+    const n = s.weaponCount || 0; // (durians in hand)
+    if (n !== p.weaponCount) { p.weaponCount = n; if (n) this.weapon.dataset.n = `×${n}`; else delete this.weapon.dataset.n; }
     if ('inVehicle' in s || 'speedKmh' in s) {
       const show = !!s.inVehicle && s.speedKmh != null && this.visible;
       this.speedo.classList.toggle('off', !show);

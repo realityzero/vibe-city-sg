@@ -8,7 +8,7 @@ const VIRAL = ['went viral on TikTok', 'is trending on Rednote', 'made the front
 const BAD = ['made the Straits Times (not in a good way)', 'is being discussed in a very long Reddit thread', 'was screenshotted by a VC'];
 // what a clip of each kind pulls per person filming it (views), and its hashtag
 const CLIP = { stunt: [9000, '#sendit'], explosion: [7000, '#breaking'], crash: [3500, '#onlyinsg'], drift: [3000, '#driftking'], supercar: [2500, '#carspotting'],
-  splash: [2200, '#kenasplash'], nearmiss: [1800, '#closecall'], hit: [1200, '#kenasaman'] };
+  splash: [2200, '#kenasplash'], nearmiss: [1800, '#closecall'], hit: [1200, '#kenasaman'], durian: [2600, '#durianattack'] };
 
 export class Hype {
   constructor(game) {

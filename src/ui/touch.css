@@ -45,6 +45,9 @@
 .vc-touch .b-brake { background: rgba(200,40,60,.4); }
 .vc-touch .b-enter, .vc-touch .b-board, .vc-touch .b-exit { border-color: var(--cyan); color: var(--cyan-hi, #9ff6ff); }
 .vc-touch .b-enter, .vc-touch .b-board, .vc-touch .b-nitro { display: none; }
+.vc-touch .b-durian { display: none; border-color: #b8c94a; color: #e4f07a; line-height: 1; }
+.vc-touch .b-durian small { font-size: .7em; }
+.vc-touch.durian .b-durian { display: grid; }
 .vc-touch .b-flash { display: none; border-color: var(--cyan); color: var(--cyan-hi, #9ff6ff); }
 .vc-touch.near .b-enter, .vc-touch.near .b-board, .vc-touch.kopi .b-nitro, .vc-touch.race .b-flash { display: grid; }
 .vc-touch.near .b-enter, .vc-touch.near .b-board, .vc-touch.race .b-flash { animation: vc-touch-pulse 1.2s ease-in-out infinite; }

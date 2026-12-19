@@ -29,6 +29,7 @@ const COMMENTS = {
   explosion: ['siao liao', 'run first, film later', 'this one confirm on the news'],
   splash: ['my shoes!!', 'kena splash', 'walao my office pants', 'whole kerb become river'],
   hit: ['wah lau eh', 'call police lah', 'confirm kena saman'],
+  durian: ['the smell reach my office already', 'king of fruits, king of crimes', 'Musang King or Musang Kena?', 'can smell through the screen sia', 'this one need NEA'],
   any: ['walao', 'confirm kena saman', 'this one sure go viral', 'steady lah bro', 'only in SG', 'who is this guy', 'first!', 'ownself film ownself', 'shiok sia', 'sibei power'],
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
