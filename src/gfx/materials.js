@@ -1526,7 +1526,8 @@ const THIN_VBODY = /* glsl */`
     vThin = 1.0;
   }
 `;
-// A vertex colour of 2n + albedo (n = 1, 2, ...) marks a face lit at night by its piece's own lamps, n how strongly:
+// A piece's vertex colour of 2n + albedo (n = 1, 2, ...) marks a face lit at night by its own lamps, n how strongly
+// (packed by city.js cityColors as albedo in rgb and n in alpha):
 // a night market stall's bulbs (n 7: a lamp, n over 4) and the canopy over them (4), its cloth and wares (1)
 // (world/streetpieces.js). It glows albedo x n: no light objects, no program of its own. A lamp fades out as it
 // shrinks under a pixel (it would flicker on and off under TAA's jitter) and leaves its light to the lit faces round it.
@@ -1541,8 +1542,12 @@ export function createStructMaterial() {
       { vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (vThin > 0.5) normal = faceN; }
     `,
     fragAfterMetal: /* glsl */`
-      selfLit = floor(vColor.r * 0.5);
-      diffuseColor.rgb -= 2.0 * selfLit;   // (the material colour is white: diffuseColor is the vertex colour)
+      #ifdef USE_COLOR_ALPHA
+        selfLit = floor((1.0 - vColor.a) * 16.0 + 0.5);   // (city.js cityColors: k in alpha as 1 - k/16)
+        diffuseColor.a = 1.0;
+      #else
+        selfLit = 0.0;
+      #endif
       vec3 albedo = diffuseColor.rgb * (0.8 + 0.35 * fbm3(vWPos.xz * 0.3 + vWPos.y * 0.5));
       albedo *= mix(0.55, 1.0, smoothstep(-1.5, -0.6, vWPos.y));  // algae line at the waterline
       albedo *= 1.0 - uWet * 0.3;

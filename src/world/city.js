@@ -35,8 +35,11 @@ function toGeometry(g, freeOnUpload = true) {
 export function cityColors(rgb) {
   const n = rgb.length / 3, a = new Uint16Array(n * 4);
   for (let i = 0; i < n; i++) {
-    for (let c = 0; c < 3; c++) { const x = rgb[i * 3 + c]; a[i * 4 + c] = Math.round(x <= 0 ? 0 : x >= 1 ? 65535 : x * 65535); }
-    a[i * 4 + 3] = 65535;
+    // a self-lit face comes in as 2k + albedo (materials.js, createStructMaterial): its albedo goes in rgb and k in
+    // alpha, as 1 - k/16, so it survives the 0..1 normalized format
+    const k = Math.floor(rgb[i * 3] * 0.5);
+    for (let c = 0; c < 3; c++) { const x = rgb[i * 3 + c] - 2 * k; a[i * 4 + c] = Math.round(x <= 0 ? 0 : x >= 1 ? 65535 : x * 65535); }
+    a[i * 4 + 3] = Math.round(65535 * (1 - Math.min(k, 15) / 16));
   }
   return new THREE.BufferAttribute(a, 4, true);
 }
