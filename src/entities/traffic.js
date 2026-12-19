@@ -71,7 +71,8 @@ function pathsMeet(A, B) {
 }
 
 // a car whose box comes within LENS_IN m of the follow camera's lens is hidden, and shown again once it is LENS_OUT off;
-// so is one within SIGHT_NEAR m that the lens's sight of the subject passes through (for LENS_HOLD s after it last did)
+// so is one within SIGHT_NEAR m lying between the lens and the subject, seen from above (under the boom or across the
+// sight of the subject), for LENS_HOLD s after it last did
 const LENS_IN = 1.2, LENS_OUT = 1.6, SIGHT_NEAR = 3, LENS_HOLD = 0.3;
 const _T = [0, 1];
 // clips the segment's [t0, t1] (in T) to the slab lo < p + t d < hi: is any of it left?
@@ -83,10 +84,10 @@ function clipSlab(p, d, lo, hi, T) {
   if (b < T[1]) T[1] = b;
   return T[0] < T[1];
 }
-/** does the segment p -> q pass through the box |x| < hx, 0 < y < h, |z| < hz? */
-function segmentHitsBox(px, py, pz, qx, qy, qz, hx, h, hz) {
+/** does the segment p -> q (on the ground plane) cross the rectangle |x| < hx, |z| < hz? */
+function crossesRect(px, pz, qx, qz, hx, hz) {
   _T[0] = 0; _T[1] = 1;
-  return clipSlab(px, qx - px, -hx, hx, _T) && clipSlab(py, qy - py, 0, h, _T) && clipSlab(pz, qz - pz, -hz, hz, _T);
+  return clipSlab(px, qx - px, -hx, hx, _T) && clipSlab(pz, qz - pz, -hz, hz, _T);
 }
 
 let carIds = 0;
@@ -606,7 +607,7 @@ export class Traffic {
    * trunk there: one stopped behind the player's car, or parked by the kerb the player walks along, lay under the boom
    * and filled the bottom of the view (the near plane can't cut it away without cutting the road at the screen's foot).
    * The boom doesn't stop at traffic for the same reason. Run by CameraRig once the lens has moved (a cut or a teleport
-   * shows no frame of it) with the point it looks at; `look` null (a cutscene's shot) shows every car. */
+   * shows no frame of it) with the subject's position; `look` null (a cutscene's shot) shows every car. */
   lens(dt, cam, look) {
     let changed = false;
     for (const c of this.cars) {
@@ -619,7 +620,7 @@ export class Traffic {
         const d = Math.hypot(Math.max(0, Math.abs(lx) - s.width / 2), Math.max(0, ly - s.height, -ly), Math.max(0, Math.abs(lz) - s.length / 2));
         if (d < SIGHT_NEAR) {
           const bx = look.x - c.pos.x, bz = look.z - c.pos.z;
-          if (segmentHitsBox(lx, ly, lz, bx * cs - bz * sn, look.y - c.pos.y, bx * sn + bz * cs, s.width / 2, s.height, s.length / 2)) c.lensT = LENS_HOLD;
+          if (crossesRect(lx, lz, bx * cs - bz * sn, bx * sn + bz * cs, s.width / 2, s.length / 2)) c.lensT = LENS_HOLD;
           else c.lensT = (c.lensT || 0) - dt;
           hide = d < (c.lensHidden ? LENS_OUT : LENS_IN) || c.lensT > 0;
         } else c.lensT = 0;

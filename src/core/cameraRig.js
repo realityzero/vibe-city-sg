@@ -198,9 +198,8 @@ export class CameraRig {
     const occl = this.blend ? 0 : this.occluders.update(dt, cam.position, _f, _c, (veh || p).position.y,
       sub ? sub.width * 0.5 + 0.25 : 0.45, sub ? sub.length * 0.5 + 0.5 : 0.6, veh ? 3 : 2.2);
     this.setNear(this.nearRoom(cam, Math.max(occl, veh ? THREE.MathUtils.clamp(this.curDist * 0.18, 0.4, 1.8) : THREE.MathUtils.clamp(this.curDist * 0.14, 0.25, 0.7))));
-    // traffic at the lens or right in front of it, hiding the subject's body: hidden (Traffic.lens)
-    _t.copy((veh || p).position).y += veh ? veh.spec.height * 0.5 : 1;
-    this.game.traffic?.lens(dt, cam.position, this.blend ? null : _t);
+    // traffic at the lens or right in front of it, between it and the subject: hidden (Traffic.lens)
+    this.game.traffic?.lens(dt, cam.position, this.blend ? null : (veh || p).position);
   }
 
   /** A boom pinned short (a wall, a pillar, a stall at the player's back) while nobody steers the view swings round, as

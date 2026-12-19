@@ -336,7 +336,7 @@ for a while, so allocation *churn* during the load matters as well as what stays
   shelter left out (`StreetProps.cutShelters`), which works hard by a wall too, where the near plane must stay short of
   the wall; lamp posts and traffic-light poles are cut by pushing the near plane just past them — never into the
   subject or the ground at the screen's foot. Traffic is hidden instead of swept: a car whose box comes within 1.2 m of
-  the lens, or within 3 m with the lens's sight of the subject's body through it (`Traffic.lens`, run once the camera
+  the lens, or within 3 m and between the lens and the subject seen from above (`Traffic.lens`, run once the camera
   has moved). As colliders on the boom, a car parked behind pressed the lens into the player's back and one queued
   behind the player's car cramped the view down over it; under the boom, they filled the bottom of the view. A
   pedestrian the lens is pressed into (people aren't in the sweep) is hidden too. Cutscene shots show everything. On
