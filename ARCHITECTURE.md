@@ -206,8 +206,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   samples, each weighted by how close it fell to the canvas pixel (up to 1/8, 1/3 in fast motion; a pixel the history
   barely knows, uncovered or after a cut, averages its first samples in at full weight), so a still or slow view
   converges to the canvas resolution's detail; in motion and where there is no history the weights widen to most of a
-  rendered pixel (an anti-aliased spatial upscale, not so soft that the history resampled from it keeps a blur). The canvas gets the history sharpened (FSR 1
-  RCAS), never fed back.
+  rendered pixel (an anti-aliased spatial upscale, not so soft that the history resampled from it keeps a blur). The
+  canvas gets the history sharpened (FSR 1 RCAS), never fed back.
   Bloom and tone mapping see the jittered frame. The facade shader filters window grids, signboards and block numbers
   for the canvas pixel, not the rendered one (`U.pixelFoot`: `PIXEL_FOOT` in the AA helpers of `gfx/shaderlib.js`,
   the sign atlas gradients): the upscaler gathers the jittered samples into it. Whatever moves on its own has motion
