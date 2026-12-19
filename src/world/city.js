@@ -21,9 +21,16 @@ function emptyIndex() { freeNow(this.array); this.array = new this.array.constru
 // changes nothing the shader computes: each pass still culls and sorts the chunks, but its draw -> instance list goes
 // to the GPU once. three uploads it before every pass that draws the batch (shadow, main, reflection), and ANGLE on
 // Apple GPUs (Safari) writes a texture the GPU may still be reading only after flushing and waiting for the GPU to
-// finish: a CPU-GPU stall per batch and pass, about eight a frame.
+// finish: a CPU-GPU stall per batch and pass, about eight a frame. The frame still goes to the GPU in parts here, as
+// those uploads sent it (a flush commits without waiting): committed whole, it left ~40 MB more driver memory in the
+// GPU process.
 const cullChunks = THREE.BatchedMesh.prototype.onBeforeRender;
-function cullChunksKeepList(...a) { const t = this._indirectTexture, v = t.version; cullChunks.apply(this, a); if (v) t.version = v; }
+function cullChunksKeepList(renderer, ...a) {
+  renderer.getContext().flush();
+  const t = this._indirectTexture, v = t.version;
+  cullChunks.call(this, renderer, ...a);
+  if (v) t.version = v;
+}
 function toGeometry(g, freeOnUpload = true) {
   const geo = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
