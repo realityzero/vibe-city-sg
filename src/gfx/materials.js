@@ -564,7 +564,9 @@ ${SHOP_UNIT_SETUP}
           vec3 acc = hdbAccent(fAccent);
           // two-tone repaint scheme: a pastel of the block's accent colour over one or two of every few bays, full height
           float per = 3.0 + floor(fract(fSeed * 11.0) * 3.0);
-          float tone = step(mod(cid.x + floor(fract(fSeed * 19.0) * per), per), 0.5 + step(0.5, fract(fSeed * 29.0))) * step(1.0, cell.y);
+          // (fading to the scheme's share of bays where the bays go sub-pixel, like every other bay layer)
+          float toneN = 1.0 + step(0.5, fract(fSeed * 29.0));
+          float tone = mix(step(mod(cid.x + floor(fract(fSeed * 19.0) * per), per), toneN - 0.5), toneN / per, farA.x) * step(1.0, cell.y);
           vec3 pastel = mix(albedo, acc * 1.15 + 0.08, 0.4);
           if (ground) {
             // void deck back wall: tiled dado, and between the passages lift doors, banks of letterboxes, notice boards
@@ -621,20 +623,26 @@ ${SHOP_UNIT_SETUP}
             float ledge = 1.0 - aaStep(0.09, cf.y);
             albedo = mix(albedo, albedo * 1.08, ledge);
             albedo *= 1.0 - 0.28 * aaBand(cf.y, 0.09, 0.16) * (1.0 - far);
-            float core = step(abs(cid.x - floor(nCols * (0.3 + 0.4 * fract(fSeed * 7.0)))), 0.5) * step(22.0, wallLen) * step(0.5, cell.y);
+            // (the core and shelter columns fade to their share of the pixel where the bays go sub-pixel: box-filtered on
+            // the continuous bay coordinate, as the window grid is)
+            float coreK = floor(nCols * (0.3 + 0.4 * fract(fSeed * 7.0))), coreOn = step(22.0, wallLen) * step(0.5, cell.y);
+            float core = step(abs(cid.x - coreK), 0.5) * coreOn;
+            float bw = max(fw.x, 1e-3), cx = cell.x - coreK;
+            float coreM = mix(core, clamp((min(cx + 0.5 * bw, 1.0) - max(cx - 0.5 * bw, 0.0)) / bw, 0.0, 1.0) * coreOn, farA.x);
             // tall blocks: every third bay is the flats' windowless household-shelter column, in the block's pastel. 40
             // storeys of identical windows edge to edge read as Hong Kong's estates, not Toa Payoh's
-            if (fTop > 45.0 && core < 0.5 && cell.y > 1.0 && mod(cid.x + floor(fract(fSeed * 31.0) * 3.0), 3.0) < 0.5) {
-              albedo = mix(albedo, pastel, 0.75);
-              albedo *= 1.0 - 0.12 * aaBand(cf.x, 0.0, 0.04) - 0.12 * aaBand(cf.x, 0.96, 1.0);   // (its reveals)
-              win = 0.0;
+            if (fTop > 45.0 && core < 0.5 && cell.y > 1.0) {
+              float shel = mix(step(mod(cid.x + floor(fract(fSeed * 31.0) * 3.0), 3.0), 0.5), 1.0 / 3.0, farA.x);
+              vec3 sAlb = mix(albedo, pastel, 0.75) * (1.0 - 0.12 * aaBand(cf.x, 0.0, 0.04) - 0.12 * aaBand(cf.x, 0.96, 1.0));   // (its reveals)
+              albedo = mix(albedo, sAlb, shel);
+              win *= 1.0 - shel;
             }
-            if (core > 0.5) {
+            if (coreM > 0.001) {
               // stair core: accent panel with a column of breeze-block vents
               vec2 bq = fract(vec2(cf.x * cw, cf.y * fh) / 0.3);
               float hole = aaBand(bq.x, 0.25, 0.75) * aaBand(bq.y, 0.25, 0.75) * aaBand(cf.x, 0.3, 0.7) * aaBand(cf.y, 0.25, 0.85) * (1.0 - far);
-              albedo = mix(mix(albedo, acc, 0.55), albedo * 0.25, hole * 0.8);
-              win = 0.0;
+              albedo = mix(albedo, mix(mix(albedo, acc, 0.55), albedo * 0.25, hole * 0.8), coreM);
+              win *= 1.0 - coreM;
             }
             if (cell.y > nFloors - 1.0) albedo = mix(albedo, acc, 0.85);
             // outdoor aircon condensers on the ledge under most windows (0.85 x 0.6 m, fan grille, drip stain)
@@ -662,6 +670,7 @@ ${SHOP_UNIT_SETUP}
           float pil2 = mod(cid.x, 2.0) < 0.5 && !shopFront && !terr ? (1.0 - aaStep(0.09, cf.x)) * step(0.5, cell.y) : 0.0;
           vec3 trim = mix(vec3(0.9, 0.88, 0.82), wallCol * 1.15, 0.25);
           albedo = mix(albedo, trim, max(pil, pil2 * 0.75));
+          win *= 1.0 - max(pil, pil2);   // (the pilaster is solid: no shutter of the next bay through it)
           albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * step(0.5, cell.y);          // pilaster side shadow
           // capitals: the pilaster steps out under each floor's cornice
           float capM = (1.0 - aaStep(0.52, ex)) * step(0.5, cell.y) * (1.0 - far);
