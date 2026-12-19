@@ -1216,7 +1216,7 @@ export function createRoofMaterial() {
           float path = aaBand(q.x, -0.04, 0.04) + aaBand(q.y, -0.04, 0.04);
           albedo = mix(albedo, vec3(0.6, 0.57, 0.5), clamp(path, 0.0, 1.0));
           rgh = 0.95;
-        } else {
+        } else if (rs < 23.5) {
           // photovoltaic array: tilted rows of dark blue cells in silver frames, maintenance gaps
           vec2 cell = vec2(q.x * 14.0, q.y * 6.0);
           vec2 cf = fract(cell);
@@ -1226,6 +1226,16 @@ export function createRoofMaterial() {
           vec3 pv = mix(vec3(0.55, 0.57, 0.6), vec3(0.02, 0.04, 0.1) * (0.8 + 0.4 * hash12(floor(cell))), grid);
           albedo = mix(albedo * 0.8, pv, gap);
           rgh = mix(rgh, 0.18, gap * grid); mtl = gap * 0.4;
+        } else {
+          // a cooling tower's fan deck: its casing (the vertex colour), the fan's dark well under a pale shroud ring, six
+          // blades turning over it (their mean, a grey haze, once they're too fine to follow)
+          float r = length(q) * 2.0;
+          float blades = aaPulse(atan(q.y, q.x) * 0.955 + uTime * 1.5, 0.22);
+          vec3 well = mix(vec3(0.02, 0.022, 0.025), vec3(0.14, 0.145, 0.15), max(blades, 1.0 - aaStep(0.16, r)));
+          albedo *= 0.9 + 0.2 * n;
+          albedo = mix(albedo, well, 1.0 - aaStep(0.78, r));
+          albedo = mix(albedo, vec3(0.72, 0.74, 0.74), aaBand(r, 0.78, 0.88));
+          rgh = 0.6;
         }
       } else if (vRoof.z > 1.5) {
         // a terrace's plastered firewall, streaked with grime
