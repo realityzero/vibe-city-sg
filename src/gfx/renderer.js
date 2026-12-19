@@ -41,7 +41,7 @@ export const QUALITY = {
   // 1.5 x CSS pixels (taa.js: a still view converges to that resolution's detail) instead of the browser's blurry
   // ~3.75x stretch; lite water reflections (quarter-res, amortised); no film grain (at that magnification it reads as
   // noise, not film)
-  low: { pixelRatio: 0.8, upscale: 1.5, taa: true, shadows: 1024, shadowRadius: 110, reflections: 'lite', bloom: true, smaa: false, sharpen: 0.5, grain: false, ao: false, treeDist: 600, treeNear: 90, drawDist: 2600 },
+  low: { pixelRatio: 0.8, upscale: 1.5, taa: true, shadows: 1024, shadowRadius: 110, reflections: 'lite', bloom: true, smaa: false, sharpen: 0.5, grain: false, ao: false, treeDist: 600, treeNear: 90, crownShell: true, drawDist: 2600 },
   medium: { pixelRatio: 1.0, shadows: 2048, shadowRadius: 150, reflections: true, bloom: true, smaa: true, ao: false, treeDist: 900, treeNear: 170, drawDist: 3500 },
   high: { pixelRatio: 1.25, shadows: 2048, shadowRadius: 170, reflections: true, bloom: true, smaa: true, ao: true, godrays: true, treeDist: 1300, treeNear: 230, drawDist: 5000 },
   ultra: { pixelRatio: 2.0, shadows: 4096, shadowRadius: 220, reflections: true, bloom: true, smaa: true, ao: true, godrays: true, treeDist: 1800, treeNear: 320, drawDist: 7000 },
