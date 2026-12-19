@@ -1,16 +1,19 @@
-// Interior back walls for the facade shader's interior mapping: thirteen shop/lobby scenes painted procedurally at
-// load (7 x 2 cells of 256 px), and a last cell of signage (hospital name board over the block plaques). Unlit albedo
-// with mild baked shading; the shader lights it with the room's lamp colour. Families (a shop's comes from its
-// signboard, signAtlas.js SIGN_TRADE):
+// Interior back walls for the facade shader's interior mapping: fourteen shop/lobby scenes painted procedurally at
+// load (8 x 2 cells of 256 px), a cell of the void-deck shops' boards, and a last cell of signage (hospital name board
+// over the block plaques). Unlit albedo with mild baked shading; the shader lights it with the room's lamp colour.
+// Families (a shop's comes from its signboard, signAtlas.js SIGN_TRADE):
 //   0 provision shop  1 kopitiam    2 office tower lobby (lifts)  3 clinic / hospital reception
-//   4 goldsmith       5 bakery      6 hardware                    7 pharmacy / beauty
+//   4 goldsmith       5 bakery      6 hardware                    7 pharmacy / beauty (and the void decks' minimarts)
 //   8 medical hall    9 hair salon  10 bar                        11 textiles, sarees and garlands
 //   12 banking hall / front office (a bank's, an agency's or a start-up's shop unit: no lifts in a shophouse)
+//   13 Singapore Pools outlet (a void deck's)
 import * as THREE from 'three';
 
-// atlas layout: COLS x ROWS cells of CELL px from the top left, the signage in the last (SIGNS): the board on its top
-// half, drawn squeezed to half its width (the shader stretches it back), the plaques 4 x 2 below
-export const INTERIOR = { W: 1792, H: 512, CELL: 256, COLS: 7, ROWS: 2, SIGNS: 13 };
+// atlas layout: COLS x ROWS cells of CELL px from the top left; the void-deck shops' boards in BOARDS (four 4:1 boards
+// down it: the Singapore Pools outlet's, two minimarts', a provision shop's), the signage in the last (SIGNS): the
+// hospital board on its top half, drawn squeezed to half its width (the shader stretches it back), the plaques 4 x 2
+// below
+export const INTERIOR = { W: 2048, H: 512, CELL: 256, COLS: 8, ROWS: 2, BOARDS: 14, SIGNS: 15 };
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
@@ -39,6 +42,12 @@ export function makeInteriorAtlas() {
       rect(x, sy + rh - 4, w, 4, wood);
       rect(x, sy + rh - 4, w, 1, 'rgba(255,255,255,0.3)');
     }
+  };
+  // the Pools logo: a white disc round a red and a blue half
+  const poolsLogo = (x, y, r) => {
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    g.fillStyle = '#d42a2a'; g.beginPath(); g.arc(x, y, r * 0.76, Math.PI, 0); g.fill();
+    g.fillStyle = '#163f8f'; g.beginPath(); g.arc(x, y, r * 0.76, 0, Math.PI); g.fill();
   };
   const cell = (i, draw) => { const x = (i % INTERIOR.COLS) * C, y = Math.floor(i / INTERIOR.COLS) * C; g.save(); g.beginPath(); g.rect(x, y, C, C); g.clip(); g.translate(x, y); draw(); g.restore(); };
   const ceilingBand = (col = '#d8d4c8') => { rect(0, 0, C, 20, col); for (let i = 0; i < 4; i++) rect(20 + i * 62, 6, 34, 6, '#fffbe8'); };
@@ -205,6 +214,48 @@ export function makeInteriorAtlas() {
     }
     floor('#cfcac0');
   });
+  // 13 Singapore Pools outlet: results on the screens over the counter's three windows, the logo, the rack of betting
+  // slips, the queue's rail
+  cell(13, () => {
+    rect(0, 0, C, C, '#e4eaf0'); ceilingBand('#f0f2f4');
+    rect(0, 20, C, 14, '#163f8f'); rect(0, 34, C, 3, '#d42a2a');
+    poolsLogo(28, 62, 17);
+    for (let k = 0; k < 3; k++) {
+      const x = 56 + k * 66;
+      rect(x, 44, 58, 38, '#1a1a1a'); rect(x + 2, 46, 54, 34, '#05070a');
+      text(['4D', 'TOTO', '4D'][k], x + 29, 53, 8, '#ffd23a');
+      text(['3 8 1 6', '7 12 26 31', '0 9 4 2'][k], x + 29, 67, k === 1 ? 7 : 10, '#ff4a3a');
+    }
+    rect(10, 128, 236, 92, '#163f8f'); rect(10, 124, 236, 6, '#f4f4f2');
+    for (let k = 0; k < 3; k++) {
+      const x = 22 + k * 76;
+      rect(x, 90, 64, 34, 'rgba(210,228,236,0.45)'); rect(x, 90, 64, 2, '#9aa8b4');
+      g.fillStyle = '#2a2420'; g.beginPath(); g.arc(x + 32, 108, 8, 0, 7); g.fill(); rect(x + 22, 114, 20, 10, '#f2f2f0');
+      rect(x + 26, 140, 12, 9, '#f4f4f2'); text(String(k + 1), x + 32, 145, 7, '#163f8f');
+    }
+    rect(214, 150, 30, 70, '#d8dde2'); for (let k = 0; k < 4; k++) rect(217, 154 + k * 16, 24, 10, ['#f4f4f2', '#f8c8d8', '#c8ecc8', '#f8f0b0'][k]);
+    rect(0, 196, 210, 3, '#a8b0b8');
+    floor('#b8bcc0');
+  });
+  // the void-deck shops' boards (cell BOARDS, four 256 x 64 down it)
+  {
+    const x0 = (INTERIOR.BOARDS % INTERIOR.COLS) * C, y0 = Math.floor(INTERIOR.BOARDS / INTERIOR.COLS) * C;
+    const board = (k, bg, frame) => { rect(x0, y0 + k * 64, C, 64, frame); rect(x0 + 3, y0 + k * 64 + 3, C - 6, 58, bg); };
+    const squeezed = (s, x, y, size, col, sx) => { g.save(); g.translate(x, y); g.scale(sx, 1); text(s, 0, 0, size, col, 'Helvetica, Arial, sans-serif', 'bold'); g.restore(); };
+    board(0, '#163f8f', '#0c2a66');
+    poolsLogo(x0 + 30, y0 + 32, 21);
+    squeezed('SINGAPORE POOLS', x0 + 148, y0 + 25, 30, '#ffffff', 0.6);
+    squeezed('4D · TOTO · SINGAPORE SWEEP', x0 + 148, y0 + 49, 15, '#ffd23a', 0.7);
+    board(1, '#f2c230', '#a07a10');
+    squeezed('HUAT HUAT MINIMART', x0 + 128, y0 + 88, 26, '#c0161c', 0.7);
+    text('發發迷你超市 · 24小時', x0 + 128, y0 + 112, 14, '#2a2a2a');
+    board(2, '#1d7a3e', '#0f4a24');
+    squeezed('KAMPONG MINIMART', x0 + 128, y0 + 152, 26, '#ffffff', 0.7);
+    text('甘榜便利店 · OPEN DAILY', x0 + 128, y0 + 176, 13, '#fdf6c3');
+    board(3, '#f3efe4', '#7a7a70');
+    text('合興雜貨', x0 + 128, y0 + 214, 24, '#b3151b', 'serif');
+    squeezed('HUP HENG PROVISION', x0 + 128, y0 + 241, 14, '#1c1c1c', 0.9);
+  }
   // signage (the last cell; drawn at half width): the hospital name board on its top half, block plaques 1..8 (4 x 2)
   // on its bottom half
   {

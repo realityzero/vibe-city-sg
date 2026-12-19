@@ -1,15 +1,16 @@
 // Everyday Singapore at street level, placed while the city is built: kopitiam tables, beer-brand umbrellas, planters,
 // benches, shared bikes and pushcarts on open paving; potted plants along the five-foot-ways and aircon condensers on
 // shophouse back walls; HDB estates get covered linkways between blocks and out to the bus stop or the road, mature
-// trees on their greens, a playground, a fitness corner and now and then a wake's or a wedding's tent (the builder
-// dresses void decks and hawker halls itself); big paved squares get trees every 13 m in grates or raised beds, paired
-// benches, bins, planters, a bike rack, shelters, bollards along the kerb and, in the largest, a night market's stalls.
-// The pieces are instanced on the main thread (world/streetfurniture.js: one draw call, near the camera only); this
-// returns where they go. Linkways, one of a kind each, are written straight into the chunk's near-detail structure
-// geometry. Placement is hash-seeded (the builder's sequential rand() would move every tree placed after it) and keeps
-// clear of buildings, carriageways and the sidewalk lines beside them, footways, trees and landmark plazas. Every piece
-// people would walk into is listed (x, z, radius, solid): pedestrians step round them and the solid ones get colliders
-// near the player (world/treecolliders.js).
+// trees on their greens, a playground and a fitness corner per precinct and now and then a wake's or a wedding's tent
+// (the builder dresses void decks and hawker halls itself); big paved squares get trees every 13 m in grates or raised
+// beds, paired benches, bins, planters, a bike rack, shelters, bollards along the kerb and, in the largest, a night
+// market's stalls; small squares and building aprons a tree in a raised bed, bollards, and a bike rack, the blue
+// recycling bin or a delivery rider's bicycle by their edge. The pieces are instanced on the main thread
+// (world/streetfurniture.js: one draw call, near the camera only); this returns where they go. Linkways, one of a kind
+// each, are written straight into the chunk's near-detail structure geometry. Placement is hash-seeded (the builder's
+// sequential rand() would move every tree placed after it) and keeps clear of buildings, carriageways and the sidewalk
+// lines beside them, footways, trees and landmark plazas. Every piece people would walk into is listed (x, z, radius,
+// solid): pedestrians step round them and the solid ones get colliders near the player (world/treecolliders.js).
 import { Kit, C, KINDS, hash, pick, linkway, PASAR } from '../streetpieces.js';
 
 const KIND = Object.fromEntries(KINDS.map((k, i) => [k, i]));
@@ -191,7 +192,7 @@ export function buildStreetscape(ctx) {
     }
   }
 
-  // ---- HDB estates: void-deck tables, linkways between neighbouring blocks, one playground + fitness corner each
+  // ---- HDB estates: void-deck tables, linkways between neighbouring blocks, a playground + fitness corner per precinct
   // (the builder's own pieces: void-deck tables, bikes and benches; a hawker hall's fixed tables with their stool colour
   // and chope, its stalls, fans and tray returns, which have colliders of their own or hang overhead)
   for (const [x, z, yaw, kind, h, y] of ctx.colonnade) put(kind, x, z, yaw, h ?? hash(x, z), HALL_FITTINGS.has(kind) ? 0 : 1.0, kind !== 'kopitiam', y);
@@ -272,16 +273,25 @@ export function buildStreetscape(ctx) {
   for (const g of groups.values()) {
     if (g.length < 2) continue;
     let cx = 0, cz = 0; for (const b of g) { cx += b.cx / g.length; cz += b.cz / g.length; }
-    const yaw = Math.atan2(g[0].ux, g[0].uz), h = hash(cx, cz);
-    const pg = spot(cx, cz, yaw, 7.2, 5.7);
-    if (pg) {
-      put('playground', pg[0], pg[1], yaw, h, 0, false); occMark(pg[0], pg[1], 7.5);
-      obstacle(pg[0], pg[1], yaw, 0, 0, 1.7, true); obstacle(pg[0], pg[1], yaw, 2.4, 0, 1.0, false); obstacle(pg[0], pg[1], yaw, -3.6, 2.8, 1.6, false);
-    }
-    const fc = spot(pg ? pg[0] : cx, pg ? pg[1] : cz, yaw, 4.3, 2.8);
-    if (fc) {
-      put('fitness', fc[0], fc[1], yaw, hash(cz, cx), 0, false); occMark(fc[0], fc[1], 4.5);
-      obstacle(fc[0], fc[1], yaw, -2.3, -1.2, 0.9, false); obstacle(fc[0], fc[1], yaw, 0.1, 0.5, 1.0, false); obstacle(fc[0], fc[1], yaw, 2.4, -0.4, 1.0, false);
+    const yaw = Math.atan2(g[0].ux, g[0].uz);
+    // each precinct (the estate's blocks by 150 m cell, two or more; else the estate) its own playground and fitness
+    // corner near its middle
+    const cells = new Map();
+    for (const b of g) { const k = Math.floor(b.cx / 150) * 100003 + Math.floor(b.cz / 150); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); }
+    const precincts = [...cells.values()].filter(p => p.length >= 2);
+    let fc = null;
+    for (const p of precincts.length ? precincts : [g]) {
+      let px = 0, pz = 0; for (const b of p) { px += b.cx / p.length; pz += b.cz / p.length; }
+      const pg = spot(px, pz, yaw, 7.2, 5.7);
+      if (pg) {
+        put('playground', pg[0], pg[1], yaw, hash(px, pz), 0, false); occMark(pg[0], pg[1], 7.5);
+        obstacle(pg[0], pg[1], yaw, 0, 0, 1.7, true); obstacle(pg[0], pg[1], yaw, 2.4, 0, 1.0, false); obstacle(pg[0], pg[1], yaw, -3.6, 2.8, 1.6, false);
+      }
+      fc = spot(pg ? pg[0] : px, pg ? pg[1] : pz, yaw, 4.3, 2.8);
+      if (fc) {
+        put('fitness', fc[0], fc[1], yaw, hash(pz, px), 0, false); occMark(fc[0], fc[1], 4.5);
+        obstacle(fc[0], fc[1], yaw, -2.3, -1.2, 0.9, false); obstacle(fc[0], fc[1], yaw, 0.1, 0.5, 1.0, false); obstacle(fc[0], fc[1], yaw, 2.4, -0.4, 1.0, false);
+      }
     }
     // now and then a tent beside a block: a wake (most evenings somewhere in the heartland) or a void-deck wedding
     const ht = hash(cx * 0.7, cz * 1.3);
@@ -307,6 +317,33 @@ export function buildStreetscape(ctx) {
     const inSq = (i, j) => i >= 0 && j >= 0 && i < NI && j < NJ && sq[j * NI + i] > 0;
     // (r m in from the edge of the paving, nothing built there)
     const inside = (x, z, r) => { for (let k = 0; k < 8; k++) { const px = x + Math.cos(k * Math.PI / 4) * r, pz = z + Math.sin(k * Math.PI / 4) * r; if (!paving(px, pz) || occAt(px, pz) === 255) return false; } return true; };
+    // a small square or a building's apron (~130-420 m²): a tree in a raised bed near its middle, and round its edge two
+    // or three of a rack of shared bikes, the blue recycling bin, a delivery rider's parked bicycle, a bench
+    const SMALL = ['bikes', 'recycle', 'delivery', 'bench', 'delivery'], SMALL_R = { bikes: 1.4, recycle: 0.6, delivery: 0.8, bench: 0.8 };
+    const dressSmall = cells => {
+      for (const c of cells) sq[c] |= 16;
+      const i0 = cells[0] % NI, j0 = (cells[0] - i0) / NI, hs = cellHash(i0, j0, 21);
+      let mx = 0, mz = 0;
+      for (const c of cells) { mx += cx0(c % NI) / cells.length; mz += cz0((c - c % NI) / NI) / cells.length; }
+      const byMiddle = cells.map(c => { const x = cx0(c % NI), z = cz0((c - c % NI) / NI); return [Math.hypot(x - mx, z - mz), x, z]; }).sort((a, b) => a[0] - b[0]);
+      for (let k = 0; k < Math.min(4, byMiddle.length); k++) {
+        const [, x, z] = byMiddle[k];
+        if (!inside(x, z, 1.8) || !offWalls(x, z, 2.6) || !free(x, z, 1.6)) continue;
+        ctx.plant(x, z, SQUARE_TREES[1 + Math.floor(hs * 2)], 0.42 + hs * 0.12, hs * 6.283);
+        put('treeBed', x, z, Math.floor(hs * 8) * Math.PI / 2, hs, 1.45, true);
+        break;
+      }
+      // (the rim: cells with a side out of the square, the farthest from the middle first)
+      let placed = 0, want = 2 + Math.floor(hs * 2), next = Math.floor(hs * 97);
+      for (let k = byMiddle.length - 1; k >= 0 && placed < want; k--) {
+        const [, x, z] = byMiddle[k], i = Math.floor((x - M.xmin) / S), j = Math.floor((z - M.zmin) / S);
+        if (inSq(i + 1, j) && inSq(i - 1, j) && inSq(i, j + 1) && inSq(i, j - 1)) continue;
+        const kind = SMALL[next % SMALL.length], r = SMALL_R[kind], yaw = Math.round(cellHash(i, j, 23) * 4) * Math.PI / 2;
+        if (!offWalls(x, z, 1.6) || !free(x, z, r + 0.3)) continue;
+        put(kind, x, z, yaw, cellHash(i, j, 24), r, true);
+        placed++; next++;
+      }
+    };
     for (let c0 = 0; c0 < sq.length; c0++) {
       if (!sq[c0] || sq[c0] & 2) continue;
       cells.length = 0; sq[c0] |= 2; cells.push(c0);
@@ -314,7 +351,7 @@ export function buildStreetscape(ctx) {
         const i = cells[k] % NI, j = (cells[k] - i) / NI;
         for (let d = 0; d < 4; d++) { const ni = i + DI[d], nj = j + DJ[d], n = nj * NI + ni; if (ni >= 0 && nj >= 0 && ni < NI && nj < NJ && sq[n] && !(sq[n] & 2)) { sq[n] |= 2; cells.push(n); } }
       }
-      if (cells.length < 10) continue;
+      if (cells.length < 10) { if (cells.length >= 3) dressSmall(cells); continue; }
       for (const c of cells) sq[c] |= 8;
       // one species, one kind of bed and one grid phase per square
       const i0 = cells[0] % NI, j0 = (cells[0] - i0) / NI, hs = cellHash(i0, j0, 7), oi = Math.floor(hs * 2), oj = Math.floor(hash(i0, j0) * 2);
@@ -381,7 +418,7 @@ export function buildStreetscape(ctx) {
   // ---- bollards along the kerb where a big square comes up to the carriageway (every 2.4 m, clear of junctions,
   // crossings and footpaths)
   {
-    const big = (x, z) => { const i = Math.floor((x - M.xmin) / S), j = Math.floor((z - M.zmin) / S); return i >= 0 && j >= 0 && i < NI && j < NJ && (sq[j * NI + i] & 8) > 0; };
+    const big = (x, z) => { const i = Math.floor((x - M.xmin) / S), j = Math.floor((z - M.zmin) / S); return i >= 0 && j >= 0 && i < NI && j < NJ && (sq[j * NI + i] & 24) > 0; };
     for (const r of city.roads) {
       if (r.c > 5 || r.b || r.y) continue;
       const hw = r.w / 2;

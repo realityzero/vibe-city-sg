@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U } from './globals.js';
 import { NOISE, AA } from './shaderlib.js';
-import { getSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL } from './signAtlas.js';
+import { getSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL, SIGN_TRADE } from './signAtlas.js';
 import { makeInteriorAtlas, INTERIOR } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
 import { RECEIVER_SHADOW_VERTEX } from './shadowfilter.js';
@@ -116,6 +116,20 @@ const SHOP_UNITS = /* glsl */`
         if (i < 10.5) return vec3(0.807, 0.392, 0.202);  // terracotta
         return vec3(0.658, 0.745, 0.328);                // lime
       }`;
+// the void decks' shops (facade shader, deckShop): their trades as interior families (interiorAtlas.js) — provision
+// shop, medical hall, minimart (the pharmacy's bright shelves), hair salon — and the boards that can hang over each: the
+// sign atlas's boards of that trade, or -1 - k for board k of the interior atlas's BOARDS cell (0 the Singapore Pools
+// outlet's, 1-2 minimarts', 3 a provision shop's)
+const DECK_TRADES = [[0, [-4]], [8, []], [7, [-2, -3]], [9, []]].map(([fam, own]) => [fam, own.concat(fam === 7 ? [] : SIGN_TRADE.flatMap((t, i) => (t === fam ? [i] : [])))]);
+const DECK_GLSL = (() => {
+  const start = []; let o = 0;
+  for (const [, b] of DECK_TRADES) { start.push(o); o += b.length; }
+  return /* glsl */`
+      const int DECK_FAM[4] = int[](${DECK_TRADES.map(d => d[0]).join(', ')});
+      const int DECK_START[4] = int[](${start.join(', ')});
+      const int DECK_N[4] = int[](${DECK_TRADES.map(d => d[1].length).join(', ')});
+      const int DECK_SIGN[${o}] = int[](${DECK_TRADES.flatMap(d => d[1]).join(', ')});`;
+})();
 const SHOP_UNIT_SETUP = /* glsl */`
       bool terr = fStyle > 3.5 && fStyle < 4.5 && fFlag < 2.5 && wallLen > 8.0;
       float unitN = max(1.0, floor(wallLen / 5.5 + 0.5)), unitW = wallLen / unitN;
@@ -223,6 +237,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
         return textureGrad(uInterior, uv, gx * vec2(CELL_U, CELL_V), gy * vec2(CELL_U, CELL_V)).rgb;
       }
       ${SIGN_GLSL}
+      ${DECK_GLSL}
       // the board over shop unit k of a wall (counted left to right seen from the street): the city builder deals each
       // shop wall a run through its district's pool (vF2.z, signAtlas.js signCode); a wall without one draws from all
       int shopSign(float code, float k, float seed, float wallId) {
@@ -245,6 +260,26 @@ export function createFacadeMaterial({ reflection = false } = {}) {
         if (i < 6.5) return vec3(0.76, 0.20, 0.05);
         return vec3(0.59, 0.07, 0.20);
       }
+      // a backlit ad poster (q: 0..1 across and up it): a colour field with the product in a ring of light (and a price
+      // burst), the headline and a line under it, the brand's strip with its name along the foot; palette, layout from h
+      vec3 adPoster(vec2 q, float h) {
+        float k = floor(h * 6.0);
+        vec3 bg = k < 1.0 ? vec3(0.75, 0.08, 0.1) : k < 2.0 ? vec3(0.05, 0.45, 0.5) : k < 3.0 ? vec3(0.08, 0.12, 0.35)
+                : k < 4.0 ? vec3(0.5, 0.15, 0.55) : k < 5.0 ? vec3(0.95, 0.6, 0.1) : vec3(0.1, 0.5, 0.2);
+        vec3 ink = k < 4.0 ? vec3(1.0, 0.85, 0.25) : vec3(1.0);
+        vec3 c = bg * mix(0.7, 1.1, q.y);
+        float yc = fract(h * 7.0) < 0.5 ? 0.62 : 0.45, r = length((q - vec2(0.5, yc)) * vec2(1.0, 2.0 / 1.3));
+        c = mix(c, ink, 0.35 * (1.0 - smoothstep(0.24, 0.3, r)));
+        c = mix(c, mix(vec3(0.95), bg.zxy, step(0.5, fract(h * 13.0))), 1.0 - smoothstep(0.17, 0.19, r));
+        float rb = length((q - vec2(0.78, yc + 0.13)) * vec2(1.0, 2.0 / 1.3));
+        c = mix(c, vec3(1.0, 0.85, 0.1), (1.0 - smoothstep(0.075, 0.09, rb)) * step(0.4, fract(h * 17.0)));
+        float yt = yc > 0.5 ? 0.28 : 0.8;
+        c = mix(c, vec3(1.0), aaBand(q.y, yt, yt + 0.06) * aaBand(q.x, 0.12, 0.88));
+        c = mix(c, ink, aaBand(q.y, yt - 0.06, yt - 0.03) * aaBand(q.x, 0.25, 0.75));
+        c = mix(c, vec3(0.95), aaBand(q.y, 0.0, 0.09));
+        c = mix(c, bg * 0.6, aaBand(q.y, 0.03, 0.06) * aaBand(q.x, 0.3, 0.7));
+        return c;
+      }
       vec3 shutterCol(float h) {
         if (h < 0.25) return vec3(0.05, 0.22, 0.12);
         if (h < 0.5) return vec3(0.04, 0.13, 0.28);
@@ -263,7 +298,9 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       float wallLen = vF2.x; float fTop = vF2.y;
       float fAccent = mod(vF2.w, 16.0), fFlag = mod(floor(vF2.w / 16.0 + 0.01), 8.0);
       // building use (tools/building-uses.mjs): 0 unknown, 1 retail, 2 health, 3 edu, 4 civic, 5 religious, 6 resi, 7 office, 8 hotel, 9 industrial, 10 parking
-      float fUse = floor(vF2.w / 128.0 + 0.001);
+      float fUse = mod(floor(vF2.w / 128.0 + 0.001), 32.0);
+      // a long wall facing a street (city builder: + 4096): its ground floor is given shops if it has nothing else there
+      bool fFront = vF2.w > 4095.5;
       // only shops (and unknowns) get shopfronts and signboards; a shophouse tagged residential, office or hotel still
       // trades downstairs (Chinatown's boutique hotels and offices let their five-foot-way frontage as shops and cafes)
       bool shopUse = fUse < 1.5 || (fStyle > 3.5 && fStyle < 4.5 && fUse > 5.5 && fUse < 8.5);
@@ -475,6 +512,32 @@ ${SHOP_UNIT_SETUP}
         bool shopG = ground && shop && shopUse;
         float shopFam = shopWall ? float(SIGN_TRADE[shopSg]) : 0.0;
         if (fFlag > 5.5) { float famH = hash12(vec2(cid.x * 3.7 + wallId * 1.9, fSeed * 53.0)); shopFam = famH < 0.65 ? 1.0 : famH < 0.85 ? 5.0 : 0.0; }   // hawker stalls: food and drinks
+        // street frontage: a long wall facing a street with nothing else at its foot (no lobby, no shops) gets a shop unit
+        // in the middle of every ~12 m of it (its board over the door, its trade behind the glass, open by the shop clock,
+        // the boards a run through the district's pool) and a backlit ad panel where two meet. frX: m from the module's middle
+        bool front = ground && fFront && !lobby && !shopWall && !hdb && !shop;
+        float frW = wallLen / max(1.0, floor(wallLen / 12.0 + 0.5)), frU = (wallLen - vWall.x) / frW, frX = (fract(frU) - 0.5) * frW;
+        float frTop = min(3.1, fh - 0.8);
+        bool frUnit = front && abs(frX) < 2.8;
+        if (frUnit) { shopK = floor(frU); shopSg = shopSign(vF2.z, shopK, fSeed, wallId); shopFam = float(SIGN_TRADE[shopSg]); shopG = true; }
+        // void-deck shops (city builder: on a void deck's back wall facing a street, vF2.z = 1 + the unit of its Singapore
+        // Pools outlet + 16 x the row's turn through DECK_FAM): units on the ~5.5 m grid, each its trade behind a
+        // shopfront under its board (deckSg: a sign atlas board, or -1 - k for the interior atlas's board k), lit while
+        // it trades. So are a shop wall's units where it isn't a shophouse's (low-rise blocks, the foot of low offices:
+        // their boards hung over the window grid of a dark ground floor). unitX: m from the unit's middle
+        bool deckShop = ground && hdbVoid && vF2.z > 0.5, wallShop = ground && shopWall && !shop && !lobby;
+        float unitX = (fract(shopUk) - 0.5) * shopBw, unitTop = deckShop ? fh - 0.75 : min(3.0, fh * 0.78);
+        if (wallShop) shopG = true;
+        int deckSg = 0;
+        if (deckShop) {
+          float code = floor(vF2.z + 0.5) - 1.0, turn = floor(code / 16.0);
+          if (shopK == mod(code, 16.0)) { shopFam = 13.0; deckSg = -1; }
+          else {
+            int tr = int(mod(shopK + turn, 4.0));
+            shopFam = float(DECK_FAM[tr]); deckSg = DECK_SIGN[DECK_START[tr] + int(mod(shopK * 3.0 + turn, float(DECK_N[tr])))];
+          }
+          shopG = true;
+        }
         // air-conditioned behind glass: offices and banks, goldsmiths, bakeries, pharmacies, salons, bars
         bool shopOpen = false, glassFront = shopFam == 12.0 || shopFam == 4.0 || shopFam == 5.0 || shopFam == 7.0 || shopFam == 9.0 || shopFam == 10.0;
         if (shopG) {
@@ -517,6 +580,8 @@ ${SHOP_UNIT_SETUP}
           if (cf.y > archY) win *= inArch;
         }
         win = mix(win, winF.x * winF.y * step(cell.y, nFloors) * step(0.0, cell.y), far);
+        if (frUnit) win = (1.0 - aaStep(2.5, abs(frX))) * aaBand(fy0, 0.1, frTop);   // (one shopfront under its board)
+        if (deckShop || wallShop) win = (1.0 - aaStep(shopBw * 0.5 - 0.3, abs(unitX))) * aaBand(fy0, 0.12, unitTop);
 
         float h = hash13(vec3(cid, fSeed * 97.0 + wallId));
         float h2 = hash13(vec3(cid.yx + 17.0, fSeed * 31.0 + wallId * 3.0));
@@ -747,7 +812,7 @@ ${SHOP_UNIT_SETUP}
           } else {
             gAlb = vec3(0.02, 0.025, 0.03); gMetal = 0.08; gRough = 0.05 + 0.05 * h; transmit = 1.0;
           }
-          if (lobby) {
+          if (lobby || frUnit) {
             // clear low-iron glazing in slim mullions every 1.6 m
             gAlb = vec3(0.015, 0.02, 0.022); gMetal = 0.1; gRough = 0.03; transmit = 1.0;
             win *= 1.0 - aaPulse(vWall.x / 1.6 + 0.03, 0.06);
@@ -783,19 +848,24 @@ ${SHOP_UNIT_SETUP}
           // trading shops are lit day and night: fluorescent provision shops/kopitiams, warm goldsmiths and bakeries
           // shophouse ground floors that aren't shops (homes, offices, hotels) and civic halls keep a lit front room day
           // and night: unlit, their arched glazing in the shade read as a row of black holes. Both turn down after dark,
-          // when the exposure opens up 2-4x: at daytime strength the arches blew out to flat white
+          // when the exposure opens up 2-4x: at daytime strength the arches blew out to flat white. (Shops are half as
+          // bright again by day: seen from the sunlit street, a trading shop read as a black shutter)
           if (ground && ((shop && !shopUse) || (fStyle > 5.5 && fStyle < 6.5))) { lampI = (0.58 + 0.2 * h) * mix(1.0, 0.5, uNight); lampCol = vec3(1.0, 0.82, 0.6); }
-          if (shopG) { lampI = shopOpen ? (0.62 + 0.25 * h) * mix(1.0, 0.42, uNight) : 0.0; lampCol = shopFam == 10.0 ? vec3(1.0, 0.62, 0.34) : shopFam == 4.0 || shopFam == 5.0 || shopFam == 8.0 ? vec3(1.0, 0.8, 0.58) : mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 0.9, 0.76), step(0.7, h2)); roomBase = mix(vec3(0.55, 0.38, 0.22), vec3(0.42, 0.45, 0.4), h2); }
+          // an MRT station's glazed entrance hall: the escalators' hall lit cool white day and night
+          if (fStyle > 9.5 && fStyle < 10.5) { lampI = (0.55 + 0.2 * h) * mix(1.4, 0.5, uNight); lampCol = vec3(0.9, 0.96, 1.0); roomBase = vec3(0.68, 0.7, 0.72); }
+          if (shopG) { lampI = shopOpen ? (0.62 + 0.25 * h) * mix(1.5, 0.42, uNight) : 0.0; lampCol = shopFam == 10.0 ? vec3(1.0, 0.62, 0.34) : shopFam == 4.0 || shopFam == 5.0 || shopFam == 8.0 ? vec3(1.0, 0.8, 0.58) : mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 0.9, 0.76), step(0.7, h2)); roomBase = mix(vec3(0.55, 0.38, 0.22), vec3(0.42, 0.45, 0.4), h2); }
           vec3 interior;
-          if (camDist < uDetailDist && far < 0.5 && !(ground && hdb)) {
+          if (camDist < uDetailDist && far < 0.5 && !(ground && hdb && !deckShop)) {
             vec3 T = vec3(-N.z, 0.0, N.x);
             vec3 V = normalize(vWPos - cameraPosition);
             vec3 d = vec3(dot(V, T), V.y, -dot(V, N));
             d.z = max(d.z, 0.03);
             float roomW = cw, roomH = fh, roomD = cw * (0.9 + h * 0.9);
             vec3 p = vec3(cf.x * roomW, cf.y * roomH, 0.0);
-            // a lobby is one deep open hall behind the mullions, not a row of cells
+            // a lobby is one deep open hall behind the mullions, not a row of cells; a frontage unit one shop behind its front
             if (lobby) { roomW = 14.0; roomD = 16.0; p.x = mod(vWall.x + fSeed * 7.0, roomW); }
+            if (frUnit) { roomW = 5.0; roomH = frTop - 0.1; roomD = 5.5; p = vec3(2.5 - frX, fy0 - 0.1, 0.0); }
+            if (deckShop || wallShop) { roomW = shopBw - 0.6; roomH = unitTop - 0.12; roomD = 5.0; p = vec3(roomW * 0.5 - unitX, fy0 - 0.12, 0.0); }
             float tx = d.x > 0.0 ? (roomW - p.x) / max(d.x, 1e-4) : -p.x / min(d.x, -1e-4);
             float ty = d.y > 0.0 ? (roomH - p.y) / max(d.y, 1e-4) : -p.y / min(d.y, -1e-4);
             float tz = roomD / d.z;
@@ -846,7 +916,7 @@ ${SHOP_UNIT_SETUP}
             interior = bc * (lampCol * lampI * 0.35 + dayI * 1.5);
           }
           // TV flicker
-          if (resi && lit && h > 0.93) interior += vec3(0.15, 0.25, 0.6) * (0.6 + 0.4 * sin(uTime * 13.0 + h * 40.0)) * 0.8;
+          if (resi && lit && h > 0.93 && !shopG) interior += vec3(0.15, 0.25, 0.6) * (0.6 + 0.4 * sin(uTime * 13.0 + h * 40.0)) * 0.8;
           float wx = (cf.x - lo.x) / max(hi.x - lo.x, 0.01);
           if (shop && !ground && h < 0.75) {
             // louvred timber shutters: closed, or folded back to the jambs
@@ -865,7 +935,7 @@ ${SHOP_UNIT_SETUP}
             // the five-foot-way mirrors the dark street into them and the arches read as empty holes)
             vec3 rs = vec3(0.42, 0.43, 0.44) * (0.75 + 0.25 * aaPulse(fy0 * 14.0 + 0.5, 0.5));
             albedo = mix(albedo, rs, win); fMetal = mix(fMetal, 0.25, win); fRough = mix(fRough, 0.58, win);
-          } else if (ground && hdb) {
+          } else if (ground && hdb && !deckShop) {
             // a passage through the void deck: the deck runs on under the block (terrazzo, a row of tubes overhead,
             // pale walls), with daylight (or the lamp-lit night) at the far side
             vec3 T = vec3(-N.z, 0.0, N.x), Vd = normalize(vWPos - cameraPosition);
@@ -986,6 +1056,43 @@ ${SHOP_UNIT_SETUP}
             albedo = mix(albedo, sg, panel);
             fEmis += sg * panel * (0.05 + uNight * (lightbox < 0.4 ? 1.0 : 0.25));
             fRough = mix(fRough, 0.45, panel); fMetal = mix(fMetal, 0.0, panel);
+          }
+        }
+        // a frontage unit's board over its shopfront, and the ad panel (a backlit poster in a steel frame) beside it
+        if (frUnit && fy0 > frTop) {
+          float bh = min(fh - frTop - 0.12, 1.0), bwid = min(5.0, bh * 4.0);
+          vec2 g = vec2(frX / bwid, fy0 / bh), bp = vec2(frX / bwid + 0.5, (fy0 - frTop - 0.06) / bh);
+          float panel = aaBand(bp.x, 0.0, 1.0) * aaBand(bp.y, 0.0, 1.0);
+          if (panel > 0.0) {
+            vec3 sg = signBoard(float(shopSg), clamp(bp, 0.0, 1.0), dFdx(g), dFdy(g)).rgb;
+            albedo = mix(albedo, sg, panel); fRough = mix(fRough, 0.45, panel); fMetal = mix(fMetal, 0.0, panel);
+            fEmis += sg * panel * (0.05 + uNight * 0.9);
+          }
+        }
+        // a void-deck shop's board on the fascia over its shopfront (the fascia in the block's colour either side)
+        if (deckShop && fy0 > unitTop) {
+          float bh = min(fh - unitTop - 0.1, 0.62), bwid = bh * 4.0;
+          vec2 g = vec2(unitX / bwid, fy0 / bh), bp = vec2(unitX / bwid + 0.5, (fy0 - unitTop - 0.04) / bh);
+          albedo = mix(albedo, hdbAccent(fAccent) * 0.85 + 0.04, aaBand(fy0, unitTop, fh - 0.02));
+          float panel = aaBand(bp.x, 0.0, 1.0) * aaBand(bp.y, 0.0, 1.0);
+          if (panel > 0.0) {
+            vec2 gx = dFdx(g) * PIXEL_FOOT, gy = dFdy(g) * PIXEL_FOOT, cb = clamp(bp, 0.0, 1.0);
+            float k = float(-1 - deckSg);
+            vec3 sg = deckSg >= 0 ? signBoard(float(deckSg), cb, dFdx(g), dFdy(g)).rgb
+                                  : interiorCell(${INTERIOR.BOARDS}.0, vec2(cb.x, (3.0 - k + cb.y) * 0.25), gx, gy * 0.25);
+            albedo = mix(albedo, sg, panel); fRough = mix(fRough, 0.45, panel); fMetal = mix(fMetal, 0.0, panel);
+            fEmis += sg * panel * (0.05 + uNight * 0.9);
+          }
+        }
+        if (front && frW > 9.6) {
+          vec2 q = vec2((frX - frW * 0.5 + 1.95) / 1.3, (fy0 - 0.4) / 2.0);
+          float fr = aaBand(q.x, -0.05, 1.05) * aaBand(q.y, -0.03, 1.03);
+          if (fr > 0.0) {
+            float poster = aaBand(q.x, 0.0, 1.0) * aaBand(q.y, 0.0, 1.0);
+            vec3 ad = adPoster(q, hash12(vec2(floor(frU) * 7.3 + wallId, fSeed * 29.0)));
+            albedo = mix(albedo, mix(vec3(0.16, 0.17, 0.18), ad * 0.7, poster), fr);
+            fMetal = mix(fMetal, mix(0.6, 0.0, poster), fr); fRough = mix(fRough, mix(0.4, 0.15, poster), fr);
+            fEmis = mix(fEmis, ad * poster * (0.32 + uNight * 0.9), fr);
           }
         }
         // feature lighting at night: a few towers wash their crown with floodlights from its foot, in warm white or a

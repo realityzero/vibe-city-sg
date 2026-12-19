@@ -8,8 +8,12 @@ import { hallLayout } from './hawkerhall.js';
 import { FOOD_FIRST, FOOD_COUNT, TIAN_TIAN, SIGN_POOLS, DISTRICT_POOL, signCode, blockCode } from '../../gfx/signAtlas.js';
 import { districtAt } from '../../ui/districts.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from '../groundmask.js';
+import { TOWER_MAX_H } from '../../core/constants.js';
 
 const STYLE = { glass: 0, office: 1, resi: 2, hdb: 3, shophouse: 4, lowrise: 5, civic: 6, parking: 7, canopy: 8, industrial: 9, station: 10, plain: 11 };
+// what may get a street frontage of shops (towers, condos, low-rise and civic blocks; unknown, retail, health, resi,
+// office and hotel use: not schools, government, places of worship, industry or car parks)
+const FRONT_STYLES = new Set([STYLE.glass, STYLE.office, STYLE.resi, STYLE.lowrise, STYLE.civic]), FRONT_USES = new Set([0, 1, 2, 6, 7, 8]);
 const LANE_W = 3.3;
 
 // triangle counts per geometry category (build stats; TAG is set around each generator)
@@ -228,7 +232,8 @@ const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 
 // ---------- palettes ----------
 const PAL = {
-  glass: [0x5d7f8f, 0x34506b, 0x8d9aa3, 0x6a5d4f, 0x4f7466, 0x2d3640, 0x7894a8, 0x506a7c, 0x9fb3bd],
+  // (greys and grey-greens, a bronze, one faint blue: all-blue mirror glass drowned the skyline's icons)
+  glass: [0x6e7d7c, 0x3f4b4a, 0x8e9692, 0x6a5f52, 0x4f6e64, 0x30383a, 0x7b8a8c, 0x55625f, 0x9ea7a3],
   office: [0xd9d4c7, 0xc9c6bd, 0xb8b4aa, 0xe6e1d3, 0xa9a59b, 0xcfc4b0, 0x9c9a94],
   resi: [0xf1ede4, 0xe9e2d0, 0xdcd6cb, 0xf3e7d3, 0xe0e6e8, 0xd8cfc0],
   hdb: [0xf2efe6, 0xefe9da, 0xe8e4dc, 0xe9eef0, 0xf1e6d6, 0xe4ece0, 0xf3e3df, 0xe6e3ee, 0xf4ecd2],
@@ -246,9 +251,11 @@ const ROOF_CLAY = [0x9c5b36, 0x8f5a3a, 0xa86a42, 0x7f523a, 0x936147, 0x8a5a40, 0
 const pick = (arr, s) => arr[Math.floor(s * arr.length) % arr.length];
 const ROOF_CLAY_LIN = ROOF_CLAY.map(h => srgbToLin(c3(h))), FIREWALL_LIN = srgbToLin(c3(0xd6d0c3)); // (terrace roofs)
 // a tall tower's roof is a pale plant deck, ringed by pale aluminium plant screens (dark OSM roof colours, and the glass
-// tint on the screens' inner faces, read as a black hole from the air); spires in light metal
-const DECK = 0xc4c2bb, SCREEN_LIN = srgbToLin(c3(0xc9cdcf)), SPIRE_LIN = srgbToLin(c3(0xd3d6d8));
-const CROWNS = ['tiers', 'tiers', 'garden', 'spire', 'spire'];
+// tint on the screens' inner faces, read as a black hole from the air)
+const DECK = 0xc4c2bb, SCREEN_LIN = srgbToLin(c3(0xc9cdcf));
+// (no spires: the skyline's towers are flat-topped under the airport's height limit, and a needle on one read as a
+// building that isn't there; null keeps the plain hollow crown)
+const CROWNS = ['tiers', 'tiers', 'garden', null, null];
 
 async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], paint = [], crowned = [], placed = [], chunkSize = 300, quality = 'high' }) {
   const painted = new Map(paint); // [building id, wall colour]: landmarks that know a building's real colours
@@ -387,6 +394,12 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   const SG = 40, signGrid = new Map(), SIGN_STRIDES = [1, 5, 7, 11], MAXB = 64;
   const clash = new Float32Array(MAXB * SIGN_POOLS[0].length), bxz = new Float64Array(MAXB * 4);
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  // a street frontage's boards, 12 m apart, need no clash search: a run through the district's pool from the building's
+  // hash
+  const frontSigns = (pool, id) => {
+    const n = SIGN_POOLS[pool].length, st = SIGN_STRIDES.find(s => s > 1 && gcd(s, n) === 1) || 1;
+    return signCode(pool, Math.floor(hash1(id * 5.7) * n), st);
+  };
   const dealSigns = (ring, flags, pool, id) => {
     const P = SIGN_POOLS[pool], n = P.length, nE = ring.length, codes = new Array(nE).fill(0), NS = SIGN_POOLS[0].length;
     const run = wallRuns(ring, flags), u0 = Array.from(run.u0.subarray(0, nE)), rl = Array.from(run.len.subarray(0, nE));
@@ -460,7 +473,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   // nothing else may hang on their outlines (the night neon would float in the air)
   const rebuilt = [];
   // per stall: front-centre x, z, yaw (to its aisle), 1 for the famous one, its seed (when it trades: world/scenes.js)
-  const hawkerStalls = [];
+  const hawkerStalls = [], deckOutlets = [];
   const shopFronts = [], piers = [], shopGoods = [], shopBacks = [], hdbBlocks = [], colonnade = [], hawkerHalls = [];
   // hawker centres: low halls named as one, or holding one (OSM puts most as a POI inside a plain building)
   const HAWKER = /food cent(re|er)|hawker|cooked food/i, hawkerPois = city.pois.filter(p => HAWKER.test(p.n || ''));
@@ -505,8 +518,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   }
   // ---- crowns for the skyline's ~40 tallest towers: the flat-roofed glass and office ones, one per tower (OSM maps many
   // as building parts side by side; parts that are already a crown, a few floors over a lower part, keep theirs), each by
-  // its seed: setback tiers, a tier over a sky garden, or a spire up through the hollow crown (not where a landmark
-  // already crowns the tower)
+  // its seed: setback tiers, a tier over a sky garden, or just the hollow crown (not where a landmark already crowns
+  // the tower)
   const crownOf = new Map(), landmarkCrowned = new Set(crowned);
   {
     const tall = city.buildings.filter(b => (b.s === STYLE.glass || b.s === STYLE.office) && !b.r && b.h > 120 && b.h - (b.m || 0) > 60 && !landmarkCrowned.has(b.id)).sort((a, c) => c.h - a.h);
@@ -533,7 +546,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     // (Maxwell is the old market hall of 1928: cream, taller, its clerestory higher)
     const maxwell = hawker && /maxwell/i.test(b.n || '');
     // (a single-storey hall's OSM height is its roof's; the stalls stand under a 4.6 m colonnade below it)
-    const top = hawker ? Math.min(b.h, 4.5 * (b.l || 1) + 3) : b.h;
+    const top = hawker ? Math.min(b.h, 4.5 * (b.l || 1) + 3) : Math.min(b.h, TOWER_MAX_H);
     const base = b.m || 0;
     const ch = chunk(b.noPhys ? coarseKey(cx, cz) : chunkKey(cx, cz));
     // colours
@@ -566,7 +579,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     const wallTop = roofShape ? Math.max(base + 1, topAdj - roofH) : top;
     if (style === STYLE.shophouse) floorH = Math.max(2.9, (wallTop - Math.max(base, 0)) / Math.max(1, Math.round(b.l || 2)));
     // a procedural crown's setback tier is inset by 11% of the tower's width (20% over a sky garden)
-    const crown = crownOf.get(b.id), crownO = crown && crown !== 'spire' && flatParapet && !holes.length ? obb(outer) : null;
+    const crown = crownOf.get(b.id), crownO = crown && flatParapet && !holes.length ? obb(outer) : null;
     const tierD = crown === 'garden' ? 0.2 : 0.11, tierRing = crownO ? recessRing(outer, outer.map(() => Math.max(crown === 'garden' ? 4 : 2.5, crownO.Wd * tierD))) : null;
     const tiers = !!tierRing;
     // other tall towers get a hollow crown: the facade runs on past the roof slab (hides the plant, finishes the skyline)
@@ -608,7 +621,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         }
       }
     }
-    let hdbO = null, hdbSlab = false;
+    let hdbO = null, hdbSlab = false, deckCodes = null, deckShops = -1;
     if (isHdb) {
       hdbO = obb(outer);
       hdbSlab = !!hdbO && hdbO.L > hdbO.Wd * 1.8;
@@ -624,13 +637,50 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const r2 = recessRing(outer, new Array(nE).fill(3.0));
         if (r2) recess = { ring: r2, D: new Array(nE).fill(3.0), pw: 0.75, step: 6.5, first: false, flag: 3 };
       }
+      // void-deck shops: on about half the blocks with a void deck, its straight side best facing a street within 15 m
+      // is a row of ~5.5 m shop units, one of them a Singapore Pools outlet (its queue: world/scenes.js). The facade
+      // shader reads the row from its back wall's code, in place of the block number (vF2.z: 1 + the outlet's unit,
+      // counted left to right seen from outside, + 16 x the row's turn through the trades; 0 on the other walls)
+      if (recess) {
+        deckCodes = new Array(nE).fill(0);
+        const r = wallRuns(outer, eFlag), shops = hash1(b.id * 2.9) < 0.5;
+        let bs = 15;
+        for (let i = 0; shops && i < nE; i++) {
+          const [nx, nz, len] = edgeN(i), p = outer[i], q = outer[(i + 1) % nE];
+          if (len < 16 || r.u0[i] !== 0 || Math.abs(r.len[i] - len) > 0.05) continue;
+          const sc = roadScore((p[0] + q[0]) / 2 + nx * 1.5, (p[1] + q[1]) / 2 + nz * 1.5);
+          if (sc < bs) { bs = sc; deckShops = i; }
+        }
+        if (deckShops >= 0) {
+          const [nx, nz, len] = edgeN(deckShops), p = outer[deckShops], q = outer[(deckShops + 1) % nE];
+          const n = Math.max(1, Math.floor(len / 5.5 + 0.5)), pk = Math.min(n - 1, Math.floor(hash1(b.id * 4.1) * n));
+          deckCodes[deckShops] = 1 + pk + 16 * Math.floor(hash1(b.id * 6.7) * 4);
+          // the outlet's door, on the deck 0.7 m out from the shopfront, the way out of it, and the row: the outlet's unit,
+          // how many, how wide (unit k's door is k - outlet unit widths from it along (nz, -nx))
+          const t = 1 - (pk + 0.5) / n, D = recess.D[deckShops] - 0.7;
+          deckOutlets.push(p[0] + (q[0] - p[0]) * t - nx * D, p[1] + (q[1] - p[1]) * t - nz * D, Math.atan2(nx, nz), hash1(b.id * 8.3), pk, n, len / n);
+        }
+      }
       if (!b.noPhys && base < 0.5 && hdbO) hdbBlocks.push({ ring: outer, cx, cz, ux: hdbO.ux, uz: hdbO.uz });
     }
     // shop walls (the facade shader's shopWall: shophouses and low-rise shops, shops at the foot of low offices) are
     // dealt their signboards
     const shopUse = (b.u || 0) < 1.5 || (style === STYLE.shophouse && b.u > 5.5 && b.u < 8.5);
-    const signCodes = !b.noPhys && !hawker && gBase < 1 && shopUse && (style === STYLE.shophouse || style === STYLE.lowrise || (style === STYLE.office && top < 60))
-      ? dealSigns(outer, eFlag, DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id) : null;
+    // street frontage (aF2.w + 4096): a run of wall 25 m or more facing a street within 12 m. Where it has nothing else
+    // at its foot (no lobby, no shops) the facade shader gives it a shop unit every ~12 m with ad panels between, its
+    // boards a run through the district's pool (frontSigns)
+    const front = new Array(nE).fill(0);
+    if (!b.noPhys && !hawker && gBase < 1 && FRONT_STYLES.has(style) && FRONT_USES.has(b.u || 0)) {
+      const run = wallRuns(outer, eFlag);
+      for (let i = 0; i < nE; i++) {
+        const [nx, nz, len] = edgeN(i); if (eFlag[i] || len < 4 || run.len[i] < 25) continue;
+        const p = outer[i], q = outer[(i + 1) % nE];
+        if (roadScore((p[0] + q[0]) / 2 + nx * 1.5, (p[1] + q[1]) / 2 + nz * 1.5) < 12) front[i] = 1;
+      }
+    }
+    const shopFronted = !b.noPhys && !hawker && gBase < 1 && shopUse && (style === STYLE.shophouse || style === STYLE.lowrise || (style === STYLE.office && top < 60));
+    const signCodes = shopFronted ? dealSigns(outer, eFlag, DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id)
+      : !blockNo && front.includes(1) ? new Array(nE).fill(frontSigns(DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id)) : null;
     if (recess) H1 = gBase + floorH;
     if (hawker) H1 = gBase + hallH;
 
@@ -649,7 +699,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const ex = q[0] - p[0], ez = q[1] - p[1]; const len = Math.hypot(ex, ez); if (len < 0.05) continue;
         let nx = ez / len, nz = -ex / len;
         if (inward) { nx = -nx; nz = -nz; }
-        const f2 = [align ? alen[i] : run.len[i], fTop, codes ? codes[i] : blockNo, accent + 16 * (flags ? flags[i] : 0)];
+        const f2 = [align ? alen[i] : run.len[i], fTop, codes ? codes[i] : blockNo, accent + 16 * (flags ? flags[i] : 0) + (ring === outer ? 4096 * front[i] : 0)];
         const n = [nx, 0, nz], u0 = align ? au0[i] + (p[0] - align[i][0]) * ex / len + (p[1] - align[i][1]) * ez / len : run.u0[i];
         const W = ch.walls;
         const a = W.wv(p[0], yA, p[1], n, colour, u0, yA, f1x, f2);
@@ -773,7 +823,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       // upper floors stand on the original outline; the ground floor steps back behind a colonnade (its shopfronts
       // under the same shops' boards)
       addWalls(outer, H1, wallTop, f1, wallCol, false, eFlag, 'w.main', signCodes);
-      addWalls(recess.ring, y0, H1, f1, wallCol, false, recess.D.map((d, i) => d > 0 ? recess.flag : eFlag[i]), 'w.recess', signCodes, outer);
+      addWalls(recess.ring, y0, H1, f1, wallCol, false, recess.D.map((d, i) => d > 0 ? recess.flag : eFlag[i]), 'w.recess', deckCodes || signCodes, outer);
       const FLOOR_Y = 0.12, col0 = colonnade.length;
       for (let i = 0; i < nE; i++) {
         if (!(recess.D[i] > 0)) continue;
@@ -810,7 +860,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           colonnade.push([x, z, yaw, kind, undefined, FLOOR_Y]); // (on the bay's raised floor)
         };
         // stone (chess) tables mid-bay; residents' bicycles and benches against the back wall, facing out
-        if (!isShop && gBase < 0.5) for (let k = 1; k < nP; k++) {
+        if (!isShop && gBase < 0.5 && i !== deckShops) for (let k = 1; k < nP; k++) {
           const t = pw / 2 + (len - pw) * (k - 0.5) / (nP - 1), D = recess.D[i], hb = hash1(b.id * 1.9 + i * 7.3 + k * 3.1);
           if (len / (nP - 1) <= 4) continue;
           if (hb < 0.3) spot(p[0] + ux * t + inx * D / 2, p[1] + uz * t + inz * D / 2, 'stoneTable');
@@ -1105,7 +1155,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       else if (crown === 'garden') { // the sky garden round the crown's tier
         const k = [0.45, 0.4, 0.34].find(f => inside(0, 0, ro.L * f, ro.Wd * f));
         if (k) decal(22, 0, 0, ro.L * k, ro.Wd * k);
-      } else if (tiers || crown === 'spire') { /* the crown fills the roof */ }
+      } else if (tiers) { /* the crown fills the roof */ }
       else if ((style === STYLE.glass || style === STYLE.office) && top > 150 && ro.L > 26 && ro.Wd > 24 && inside(0, 0, 10, 10)) decal(20, 0, 0, 10, 10);
       else if (style === STYLE.resi && top > 30 && r0 < 0.45 && ro.L > 24 && ro.Wd > 14 && inside(0, 0, Math.min(14, ro.L * 0.3), Math.min(5, ro.Wd * 0.2))) decal(21, 0, 0, Math.min(14, ro.L * 0.3), Math.min(5, ro.Wd * 0.2));
       else if (isHdb && ro.L > 16 && ro.Wd > 9) { // SolarNova: PV arrays on HDB roofs
@@ -1128,19 +1178,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           boxGeo(S, x, roofY, z, ha, (big ? 2.2 : 0.9) + lrand(k + 70) * 0.8, hq, col);
         }
       }
-      // a spire from the deck up through the hollow crown: a slender square frustum on the roof's axes
-      if (crown === 'spire') {
-        TAG = 's.spire';
-        const H = Math.min(48, Math.max(24, top * 0.16)), w0 = Math.min(3.5, Math.max(1.6, ro.Wd * 0.09)), w1 = 0.35;
-        const k = (w0 - w1) / H, nl = Math.hypot(1, k);
-        for (const [a, q] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-          const nx = ux * a + vx * q, nz = uz * a + vz * q, tx = -nz, tz = nx;
-          const corner = (w, y, s) => [ro.cx + nx * w + tx * w * s, y, ro.cz + nz * w + tz * w * s];
-          quadGeo(S, corner(w0, roofY, -1), corner(w0, roofY, 1), corner(w1, roofY + H, 1), corner(w1, roofY + H, -1), [nx / nl, k / nl, nz / nl], SPIRE_LIN);
-        }
-      }
       // antenna masts / lightning spires on the tallest towers
-      else if (top > 160 && !b.noPhys && seed > 0.35 && !tiers && !landmarkCrowned.has(b.id)) {
+      if (top > 160 && !b.noPhys && seed > 0.35 && !tiers && !landmarkCrowned.has(b.id)) {
         TAG = 's.mast';
         const h = 8 + seed * 14, [x, z] = P(ro.L * 0.15, 0);
         boxGeo(S, x, roofY, z, 0.25, h + (top - roofY), 0.25, srgbToLin(c3(0xb0b4b8)));
@@ -1579,10 +1618,10 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   }
   const treeArr = new Float32Array(trees); transfer.push(treeArr.buffer);
   const binfo = new Float32Array(buildingInfo); transfer.push(binfo.buffer);
-  const stallArr = new Float32Array(hawkerStalls), railings = railBays.out();
-  transfer.push(furniture.pieces.buffer, furniture.obstacles.buffer, stallArr.buffer, railings.buffer);
+  const stallArr = new Float32Array(hawkerStalls), outletArr = new Float32Array(deckOutlets), railings = railBays.out();
+  transfer.push(furniture.pieces.buffer, furniture.obstacles.buffer, stallArr.buffer, outletArr.buffer, railings.buffer);
   const recs = REC.data.out(); transfer.push(recs.buffer); REC.f64.free(); REC.tab = null;
-  self.postMessage({ type: 'done', chunks: outChunks, trees: treeArr, buildingInfo: binfo, furniture: { pieces: furniture.pieces, obstacles: furniture.obstacles, stalls: stallArr }, rebuilt, railings, facadeRecords: recs, stats: { mem, buildings: nb, wallTris, roofTris, kerbPushed, tc: TC, trees: trees.length / 5, furniture: furniture.counts, ms: Math.round(performance.now() - t0) }, nCx, nCz }, transfer);
+  self.postMessage({ type: 'done', chunks: outChunks, trees: treeArr, buildingInfo: binfo, furniture: { pieces: furniture.pieces, obstacles: furniture.obstacles, stalls: stallArr, outlets: outletArr }, rebuilt, railings, facadeRecords: recs, stats: { mem, buildings: nb, wallTris, roofTris, kerbPushed, tc: TC, trees: trees.length / 5, furniture: furniture.counts, ms: Math.round(performance.now() - t0) }, nCx, nCz }, transfer);
 }
 
 function quadGeo(g, a, b, c, d, n, col, doubleSided = false) {

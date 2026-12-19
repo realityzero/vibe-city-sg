@@ -403,7 +403,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - The city builder places street furniture (`world/worker/streetscape.js`, hash-seeded, after the trees): kopitiam
   tables and umbrellas near food and shopfronts, planters, benches, shared bikes, pushcarts, potted plants by
   five-foot-way piers and wares in front of the shops, condensers on shophouse back walls, stone (xiangqi) tables,
-  bicycles and benches in HDB void decks, a playground and fitness corner per estate and now and then a wake's or a
+  bicycles and benches in HDB void decks, a playground and fitness corner per estate precinct (its blocks by 150 m
+  cell) and now and then a wake's or a
   wedding's tent. Squares of ~400 m² and more of plaza or forecourt paving get a tree every 13 m (rain tree, angsana
   or tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
   planters between, a shared-bike rack at the edge, a shelter in the larger ones, bollards along the kerb where they
@@ -416,7 +417,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   aisle's middle, and light its canopy, cloth and wares: their vertex colours are 2n + albedo, which the structure
   material reads as self-lit faces (no lights, no program of its own; furniture colours stay float for it: n over 4 is
   a lamp, which fades as it goes under a pixel), and `NightGlow` lays a warm pool round each stall while the market
-  trades. Estates get mature trees on a jittered ~12 m
+  trades. Smaller squares and building aprons (~130-420 m²) get a tree in a raised bed near the middle, bollards along
+  the kerb and two or three of a shared-bike rack, the blue recycling bin, a delivery rider's parked bicycle or a bench
+  by their edge. Estates get mature trees on a jittered ~12 m
   grid over the greens between the blocks and a covered linkway from each block to its bus stop or the road. Landmarks
   set out pieces on their own ground (Clarke Quay's bar terraces, Merlion Park's rain trees in raised beds and
   benches). It keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m),
@@ -451,7 +454,19 @@ for a while, so allocation *churn* during the load matters as well as what stays
   split on the same grid, a roof per unit with a plastered firewall between.
 - HDB blocks: gables (facade flag 5) colour-blocked under an accent band carrying the block's number in fat
   signwriting (OSM `hn`, else invented); tall blocks have wider bays with a windowless shelter column every third bay;
-  lift motor rooms over the lift cores and the water tank on the middle one (flag 7) crown the roof.
+  lift motor rooms over the lift cores and the water tank on the middle one (flag 7) crown the roof. On about half the
+  blocks with a void deck, its straight side best facing a street is a row of ~5.5 m shops (the back wall's record
+  carries the row in place of the block number: the unit of its Singapore Pools outlet and the row's turn through
+  provision shop, medical hall, minimart and salon), each its interior behind a shopfront under its board on the
+  fascia (the Pools' and the minimarts' boards are in the interior atlas), lit while it trades; the outlet's door goes
+  to `city.furniture.outlets`, where `Seating` queues people (a line down the deck before a draw).
+- Street frontage: a run of wall 25 m or more facing a street within 12 m (towers, condos, low-rise and civic blocks
+  of unknown, retail, health, resi, office or hotel use) is marked in its record (aF2.w + 4096); where its ground floor
+  has nothing else (no lobby, no shops) the facade shader gives it a shop unit in every ~12 m (board, interior and hours
+  as a shop wall's, the boards a run through the district's pool) and a backlit ad panel where two meet. A shop wall that
+  isn't a shophouse's (low-rise blocks, the foot of offices under 60 m) is shop units in the same way, each its trade
+  behind one shopfront under its board; open shops are half as bright again by day (seen from the sunlit street they
+  read as black shutters).
 - Chinatown's lantern strings (`world/streetprops.js`) are strung only where rays from the street find a facade on
   both sides, and never through a street tree's crown. Every building outline (and each landmark footprint) is stamped
   into the builder's occupancy grid before trees are planted, so no crown grows through a roof.
@@ -464,7 +479,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   or `Game.relocate` fills the new view at once. Scenes (`world/scenes.js`) also activate around the camera.
 - District x hour: on top of the hourly curve, 2.5x the people in Chinatown and the quays at night and in Raffles
   Place / the CBD at lunch (1.5x at the commutes, 1.6x Kampong Glam and Bugis at night), 2x within 120 m of a food
-  centre or an MRT exit at meal times; estates stay calm (`RUSH`, `_boost`). The street crowd takes at most 2x of it
+  centre or an MRT exit at meal times, 1.8x within 160 m of an estate's playground at the commutes (07-09, 17-21)
+  (`RUSH`, `ESTATE_RUSH`, `_boost`). The street crowd takes at most 2x of it
   (its people cost CPU), the far crowd all of it; paths take more walkers in a rush.
 - **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, 1.2x as many people again,
   walking the vetted walkways with no AI (one instanced draw of a ~300-triangle body with the crowd's material and
@@ -475,7 +491,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - `entities/walkways.js`: what's walkable — road sidewalks plus OSM footways / pedestrian streets, each line vetted
   lazily around the viewer (~0.35 ms a frame) with the parts inside buildings, in water or on a carriageway cut
   away (a divided road's sidewalk line runs down the other carriageway). Open paving (ground mask B ≥ 220, off the carriageway) gets
-  strollers and groups; `standable()` is the check for anyone placed off a line.
+  strollers and groups; `standable()` is the check for anyone placed off a line. Everyone walks on the left of their
+  walk (`keepLeft`), so people going opposite ways pass on opposite halves; each frame `Pedestrians._giveWay` sorts the
+  walkers of each walkway along it: one closing on someone slower in its lane steps out to pass on their right (if
+  the path is wide enough and nobody comes the other way there) or falls in behind, a metre back, at their pace.
 - People: district/hour mix (office crowds by day, nightlife districts at night, delivery riders at meal times,
   joggers on park/waterfront paths at dawn and dusk), own pace and habits (window shopping, phone, tourist photos),
   gatherings at hotspots (shopfronts, hawker centres, bars, MRT exits, bus-stop benches, tourist photo groups at
@@ -500,11 +519,15 @@ for a while, so allocation *churn* during the load matters as well as what stays
   Everything shares the crowd props' vertex-colour material or the signs' map + emissiveMap program.
   `tests/scratch/spicefest.mjs` frames each of them.
 - Seating (`world/scenes.js`): posed members of the crowd at the builder's tables around the camera (diners at hawker
-  centres and kopitiams by the hour, uncles over the void-deck xiangqi boards, wakes and weddings), the hawker behind
-  each trading stall and a queue at each centre's famous one; within a budget (70 people on the phone), filled out of
+  centres and kopitiams by the hour, uncles over one more kopi between meals, uncles over the void-deck xiangqi boards,
+  the old folk on the void-deck benches and aunties back from market chatting there with their trolleys, toddlers on
+  the playgrounds in the morning and children after school, wakes and weddings), the hawker behind each trading stall,
+  a queue at each centre's famous one and at each void-deck Singapore Pools outlet; within a budget (70 people on the phone), filled out of
   sight ahead of the camera and let go once behind it. Looks are never repeated within 30 m (same variant, print and
   colours) and a footpath gets at most a walker per 15 m of it at spawn, so sparse estates send out no processions.
-- `node tests/scratch/pedcount.mjs --url ...` counts visible people per gallery view and the crowd's CPU per frame.
+- `node tests/scratch/pedcount.mjs --url ...` counts visible people per gallery view and the crowd's CPU per frame;
+  `tests/scratch/crowdgap.mjs` counts walkers whose bodies overlap, `tests/scratch/deckshops.mjs` frames a void deck's
+  shops and its Pools queue.
 
 ## Voice-over
 - Every spoken line is a pre-rendered take in `public/vo/` (mp3 + `manifest.json`), rendered OFFLINE with Microsoft

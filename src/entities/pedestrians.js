@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { Crowd, randomLook, CROWD_ACC, CROWD_ANIM as A } from './humanoid/index.js';
 import { districtAt } from '../ui/index.js';
-import { Walkways } from './walkways.js';
+import { Walkways, keepLeft } from './walkways.js';
 import { FarCrowd } from './farcrowd.js';
 import { KINDS } from '../world/streetpieces.js';
 import { marketOpen } from '../world/streetfurniture.js';
@@ -38,8 +38,9 @@ const HOURLY = [0.22, 0.16, 0.12, 0.1, 0.1, 0.14, 0.3, 0.6, 0.85, 0.75, 0.75, 0.
 const inHours = (t, a, b) => (a <= b ? t >= a && t < b : t >= a || t < b);
 // ...and where it packs the streets, on top of that: [districts, from, to (hours), times as many people]. Chinatown and
 // the quays out at night, Raffles Place and the CBD at lunch, the town's food centres and MRT exits at meal times
-// (HOTSPOT_RUSH); the heartland estates stay calm. The far crowd (entities/farcrowd.js) is FAR_SHARE of the street's
-// and takes the whole rush; the street crowd (the CPU's share: AI, reactions) at most NEAR_RUSH of it.
+// (HOTSPOT_RUSH), the heartland estates as people leave for work and school and come home to dinner (ESTATE_RUSH,
+// within ESTATE_R of an estate's playground). The far crowd (entities/farcrowd.js) is FAR_SHARE of the street's and
+// takes the whole rush; the street crowd (the CPU's share: AI, reactions) at most NEAR_RUSH of it.
 const RUSH = [
   [new Set(['Chinatown', 'Clarke Quay', 'Boat Quay']), 19, 1, 2.5],
   [new Set(['Kampong Glam', 'Bugis']), 19, 23.5, 1.6],
@@ -48,6 +49,7 @@ const RUSH = [
   [new Set(['Raffles Place', 'Downtown Core', 'Tanjong Pagar']), 17.5, 19, 1.5],
 ];
 const MEALS = [[7, 9], [11.5, 14], [17.5, 20.5]], HOTSPOT_RUSH = 2, BOOST_MAX = 2.5, NEAR_RUSH = 2, FAR_SHARE = 1.2;
+const ESTATE_RUSH = [[7, 9, 1.8], [17, 21, 1.8]], ESTATE_R = 160;
 /** 0..1: how far into hours [a, b) t is, ramped over half an hour at each end */
 const ramp = (t, a, b) => {
   const span = (b - a + 24) % 24, u = (t - a + 24) % 24;
@@ -65,7 +67,11 @@ const HABITS = {
 };
 // ground covered per unit of gait cadence by a 1.78 m person (the crowd shader's walk / run cycles)
 const WALK_STRIDE = 1.25, RUN_STRIDE = 3.0, FLEE_SPEED = 5.2;
+// giving way on a walkway (Pedestrians._giveWay): one body's width across (m), how close behind someone counts and how
+// far ahead people meeting head on start keeping left (m along the walk), how fast someone steps across (m/s)
+const BODY = 0.5, CLOSE = 1.2, HEADON = 3, SIDESTEP = 0.8;
 const UMBRELLAS = [0x111111, 0x1f2a44, 0xc92a2a, 0x2b8a3e, 0xe9ecef, 0xf08c00, 0x7048e8, 0x1c7ed6, 0xe64980];
+const TROLLEYS = [0x7a1f2b, 0x1f2a44, 0x2b5a3a, 0x5c3d6e];
 
 // places people gather (POI kind -> hotspot type) and the hours they're busy
 const HOTSPOT_KIND = {
@@ -121,6 +127,9 @@ export class Pedestrians {
     for (const s of game.streetProps?.stops || []) this._addHotspot({ x: s.x, z: s.z, kind: 'bus', yaw: s.yaw });
     const F = game.city.furniture?.pieces || [], PASAR = KINDS.indexOf('pasar');
     for (let i = 0; i < F.length; i += 6) if (F[i] === PASAR) this._addHotspot({ x: F[i + 1], z: F[i + 3], kind: 'market', yaw: F[i + 4] });
+    // the estates: one playground each (worker/streetscape.js)
+    const PLAY = KINDS.indexOf('playground');
+    this.estates = []; for (let i = 0; i < F.length; i += 6) if (F[i] === PLAY) this.estates.push(F[i + 1], F[i + 3]);
     this.life = new StreetLife(game, this);
     const ev = game.events;
     ev.on('trafficWreck', car => this.spectacle(car.pos, 'crash'));
@@ -158,7 +167,7 @@ export class Pedestrians {
     let look = randomLook(Math.floor(Math.random() * 1e6), variant);
     for (let k = 0; k < 4 && this.twin(look, pos); k++) look = randomLook(Math.floor(Math.random() * 1e6), variant);
     const p = {
-      variant, look, pos: pos.clone(), yaw: 0, state: 'walk', sw: null, s: 0, dir: 1, lat: 0, target: null, slot: -1, phase: Math.random() * 10,
+      variant, look, pos: pos.clone(), yaw: 0, state: 'walk', sw: null, s: 0, dir: 1, lat: 0, lane: 0, want: 0, v: 0, target: null, slot: -1, phase: Math.random() * 10,
       idleT: 0, idleAnim: A.idle, knockT: 0, knockAt: 0, lastAnim: -1, fleeFrom: null, t: 0, anim: A.idle, sitting: false,
       ...this.traits(variant, look, (extra?.state ?? 'walk') === 'walk'), ...extra,
     };
@@ -174,15 +183,18 @@ export class Pedestrians {
     const t = { speed: rnd(H.pace[0], H.pace[1]), stops: H.stops * rnd(0.5, 1.5), walkAnim: variant === 'jogger' ? A.run : A.walk,
       umbrellaTh: variant === 'jogger' || variant === 'delivery' || Math.random() < 0.2 ? 2 : rnd(0.08, 0.35) }; // rain level that opens it
     if (variant !== 'jogger' && Math.random() < H.phone) { t.walkAnim = A.walk_phone; t.speed *= 0.85; }
-    if (variant === 'auntie' && walking && Math.random() < (inHours(this.game.sky.time, 7, 12) ? 0.6 : 0.35)) { look.acc |= CROWD_ACC.trolley; t.walkAnim = A.walk; t.speed = rnd(0.8, 0.95); look.colors.acc2 = [0x7a1f2b, 0x1f2a44, 0x2b5a3a, 0x5c3d6e][Math.floor(Math.random() * 4)]; }
+    if (variant === 'auntie' && walking && Math.random() < (inHours(this.game.sky.time, 7, 12) ? 0.6 : 0.35)) { this.trolley(look); t.walkAnim = A.walk; t.speed = rnd(0.8, 0.95); }
     if (t.umbrellaTh < 1) look.umbrellaColor = UMBRELLAS[Math.floor(Math.random() * UMBRELLAS.length)];
     return t;
   }
 
+  /** an auntie's shopping trolley, in one of the usual tartans' colours */
+  trolley(look) { look.acc |= CROWD_ACC.trolley; look.colors.acc2 = TROLLEYS[Math.floor(Math.random() * TROLLEYS.length)]; }
+
   /** a far-crowd walker coming within our view: one of ours now, if there's room — same look, pace and step */
   adopt(w) {
     if (this._ambient >= this._target || this.peds.length >= this.max - 6) return false;
-    const p = this.makePed(w.variant, _p.set(w.x, 0, w.z), { sw: w.w, s: w.s, dir: w.dir, lat: w.lat });
+    const p = this.makePed(w.variant, _p.set(w.x, 0, w.z), { sw: w.w, s: w.s, dir: w.dir, lat: w.lat, lane: w.lat });
     Object.assign(p, { look: w.look, hs: w.hs, yaw: w.yaw, speed: w.speed, phase: w.phase, walkAnim: w.walkAnim, umbrellaTh: w.umbrellaTh, umbrella: w.umbrella });
     if (w.target) { p.target = w.target; p.crossing = !p.sw.foot; }
     this._ambient++;
@@ -229,17 +241,20 @@ export class Pedestrians {
     const t = this.game.sky.time, park = w.foot && (this.game.city.maskAt(_p.x, _p.z, 1) > 150 || this.nearWater(_p.x, _p.z));
     const variant = park && (inHours(t, 6, 9.5) || inHours(t, 17, 20.5)) && Math.random() < 0.4 ? 'jogger' : this.pickVariant(_p.x, _p.z, t);
     const p = this.makePed(variant, _p, { sw: w, s, dir: Math.random() < 0.5 ? 1 : -1 });
-    p.lat = (Math.random() * 2 - 1) * w.half;
+    p.lat = p.lane = keepLeft(w);
     return p;
   }
 
   nearWater(x, z) { const c = this.game.city; return c.isWater(x + 12, z) || c.isWater(x - 12, z) || c.isWater(x, z + 12) || c.isWater(x, z - 12); }
 
-  // a stationary ped for scenes (seated diners, tourists taking photos...)
+  // a stationary ped for scenes (seated diners, tourists taking photos...): d.height for a child (no school bag at
+  // play), d.trolley for an auntie's shopping trolley
   addPose(d) {
     if (this.peds.length >= this.max) return null;
     const p = this.makePed(d.variant || 'male', _p.set(d.x, d.y || 0, d.z), { state: 'pose', pose: true, yaw: d.yaw });
     p.poseAnim = typeof d.anim === 'string' ? (A[d.anim] ?? 0) : d.anim;
+    if (d.height) { p.look.height = d.height; p.hs = d.height / 1.78; p.look.acc &= ~CROWD_ACC.backpack; }
+    if (d.trolley) this.trolley(p.look);
     return p;
   }
 
@@ -422,7 +437,7 @@ export class Pedestrians {
     const sn = this.walkways.snap(p.pos.x, p.pos.z, 25);
     p.state = 'walk';
     if (!sn) { p.sw = null; p.lost = true; return; }
-    p.sw = sn.w; p.s = sn.s; p.dir = Math.random() < 0.5 ? 1 : -1; p.lat = (Math.random() * 2 - 1) * sn.w.half;
+    p.sw = sn.w; p.s = sn.s; p.dir = Math.random() < 0.5 ? 1 : -1; p.lat = p.lane = keepLeft(sn.w);
     p.target = this.pathPoint(p, new THREE.Vector3());
   }
   pathPoint(p, out) {
@@ -526,6 +541,7 @@ export class Pedestrians {
     if (game.player) obstacles.push({ x: pp.x, z: pp.z, r: pv ? pv.spec.width * 0.6 : 0.5, player: true });
     this.updateClusters(dt);
     this.life.update(dt);
+    this._giveWay();
 
     let n = 0;
     const o = this._o;
@@ -571,9 +587,10 @@ export class Pedestrians {
             if (p.crossing) obstacles.push({ x: p.pos.x, z: p.pos.z, r: 0.4 });
           } else if (p.sw) {
             p.crossing = false;
-            p.s += p.dir * p.speed * dt;
+            p.s += p.dir * p.v * dt;
             if (p.s < 0 || p.s > p.sw.path.length) this.atEnd(p);
             else {
+              p.lat += Math.max(-SIDESTEP * dt, Math.min(SIDESTEP * dt, p.want - p.lat));
               p.sw.path.sample(p.s, _p, _d);
               const fx = _d.x * p.dir, fz = _d.z * p.dir;
               p.pos.set(_p.x - fz * p.lat, 0, _p.z + fx * p.lat);
@@ -582,8 +599,8 @@ export class Pedestrians {
               if (Math.random() < dt * p.stops) this.pause(p, fx, fz);
             }
           } else this.wander(p);
-          anim = p.walkAnim === A.walk_phone && p.umbrella ? A.walk : p.walkAnim;
-          speed = p.speed / ((anim === A.run ? RUN_STRIDE : WALK_STRIDE) * p.hs);
+          anim = p.v < 0.15 ? A.idle : p.walkAnim === A.walk_phone && p.umbrella ? A.walk : p.walkAnim;
+          speed = p.v / ((anim === A.run ? RUN_STRIDE : WALK_STRIDE) * p.hs);
           break;
         }
         case 'idle':
@@ -642,6 +659,8 @@ export class Pedestrians {
     // district lookups are point-in-polygon tests: refresh only when the viewer has moved on
     if (!this._dPos || this._dPos.distanceToSquared(V) > 400) {
       (this._dPos ||= new THREE.Vector3()).copy(V); this._dName = districtAt(V.x, V.z);
+      const E = this.estates; this._estate = false;
+      for (let i = 0; i < E.length && !this._estate; i += 2) this._estate = Math.hypot(E[i] - V.x, E[i + 1] - V.z) < ESTATE_R;
       this._food = false; // a food centre or an MRT exit within 120 m
       for (let gx = Math.floor((V.x - 120) / 60); gx <= Math.floor((V.x + 120) / 60) && !this._food; gx++)
         for (let gz = Math.floor((V.z - 120) / 60); gz <= Math.floor((V.z + 120) / 60) && !this._food; gz++)
@@ -650,10 +669,11 @@ export class Pedestrians {
     return this._dName;
   }
 
-  /** how many times the hourly crowd is out here now (RUSH; HOTSPOT_RUSH round food centres and MRT exits at meals) */
+  /** how many times the hourly crowd is out here now (RUSH, ESTATE_RUSH; HOTSPOT_RUSH round food centres and MRT exits at meals) */
   _boost(district, t) {
     let b = 1, meal = 0;
     for (const [where, a, e, k] of RUSH) if (where.has(district)) b = Math.max(b, 1 + (k - 1) * ramp(t, a, e));
+    if (this._estate) for (const [a, e, k] of ESTATE_RUSH) b = Math.max(b, 1 + (k - 1) * ramp(t, a, e));
     if (this._food) for (const [a, e] of MEALS) meal = Math.max(meal, ramp(t, a, e));
     return Math.min(BOOST_MAX, Math.max(b, 1 + (HOTSPOT_RUSH - 1) * meal));
   }
@@ -664,13 +684,56 @@ export class Pedestrians {
     for (const s of this.game.ambient.stations) this._addHotspot({ x: s.pos.x, z: s.pos.z, kind: 'mrt' });
   }
 
+  /** people on the same walkway give way, in order along it: one closing on someone slower ahead in its lane steps out
+   * to pass on their right where the path is wide enough and nobody comes the other way there, else falls in behind,
+   * a metre back, at their pace (stopped, if they stopped); people meeting head on in one line both keep left */
+  _giveWay() {
+    const L = this._onWalk || (this._onWalk = []); L.length = 0;
+    for (const p of this.peds) {
+      p.v = p.speed; p.want = p.lane;
+      if (p.sw && !p.target && !p.cluster && (p.state === 'walk' || p.state === 'idle')) L.push(p);
+    }
+    L.sort((a, b) => a.sw.id - b.sw.id || a.s - b.s);
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i], half = a.sw.half;
+      for (let j = i + 1; j < L.length; j++) {
+        const b = L[j], ds = b.s - a.s;
+        if (b.sw !== a.sw || ds > HEADON) break;
+        if (a.dir !== b.dir) {
+          // (lateral places compared on the walkway's own right: a walker's lat times its direction)
+          if (a.dir > 0 && Math.abs(a.lat + b.lat) < BODY) { a.want = -half; b.want = -half; }
+          continue;
+        }
+        if (ds > CLOSE) continue;
+        // (who is ahead along their way, who behind, and the place on the right of each that clears the other)
+        const lead = a.dir > 0 ? b : a, tail = lead === a ? b : a, lv = lead.state === 'walk' ? lead.speed : 0;
+        if (Math.abs(tail.lane - lead.lat) < BODY) {
+          const pass = lead.lat + BODY + 0.05;
+          if (tail.speed > lv + 0.1 && pass <= half && this._clearAhead(L, tail === a ? i : j, tail, pass)) tail.want = Math.max(tail.want, pass);
+          else if (ds < 1) tail.v = Math.min(tail.v, ds < 0.7 ? lv * 0.5 : lv);   // (dropping back a little when too close)
+        }
+        // one that has just passed stays out until it is clear ahead
+        if (lead.lat > lead.lane + 0.1 && Math.abs(lead.lane - tail.lat) < BODY) lead.want = Math.max(lead.want, Math.min(half, tail.lat + BODY + 0.05));
+      }
+    }
+  }
+  /** nobody coming the other way within a few metres of walker f (at index k of the sorted list) at its place `lat` */
+  _clearAhead(L, k, f, lat) {
+    for (let j = k + f.dir; j >= 0 && j < L.length; j += f.dir) {
+      const o = L[j];
+      if (o.sw !== f.sw || Math.abs(o.s - f.s) > HEADON + 1) return true;
+      if (o.dir !== f.dir && Math.abs(lat + o.lat) < BODY) return false;
+    }
+    return true;
+  }
+
   /** a path ran out: carry on along the next one (across the junction for sidewalks) or turn back */
   atEnd(p) {
     const w = p.sw, endX = p.s > 0 ? w.ends[1][0] : w.ends[0][0], endZ = p.s > 0 ? w.ends[1][1] : w.ends[0][1];
     p.s = Math.max(0, Math.min(w.path.length, p.s));
     const nx = this.walkways.next(w, endX, endZ);
-    if (!nx) { p.dir *= -1; return; }
-    p.lat = (Math.random() * 2 - 1) * nx.w.half;
+    if (!nx) { p.dir *= -1; p.target = this.pathPoint(p, p.target || new THREE.Vector3()); return; } // (back on its new left)
+    p.lat = p.lane = keepLeft(nx.w);
     // walk straight over to where the next path starts (for sidewalks that's crossing the street)
     p.sw = nx.w; p.s = nx.s; p.dir = nx.dir;
     p.target = this.pathPoint(p, p.target || new THREE.Vector3());
