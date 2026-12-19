@@ -2,12 +2,14 @@
 // frees. Frames are rendered back to back (60 per sample, synced with a 1-pixel readPixels) so the GPU runs at full
 // clock — vsync-paced timer queries on Apple GPUs just measure a downclocked GPU filling the 16.7 ms slot.
 // Prints ms per frame (max of CPU submission and GPU work) and an A14 estimate (x4.5).
-//   node tests/mobile/gpusplit.mjs [url]
+//   node tests/mobile/gpusplit.mjs [url] [--cam x,y,z@lx,ly,lz (a fixed camera, e.g. on the landmarks)]
 import { launch } from './lib.mjs';
-const url = process.argv[2] || 'http://127.0.0.1:4173/?skipTitle&newgame&freeroam=8&t=11&fixedres&q=low';
+const ci = process.argv.indexOf('--cam'), cam = ci > 0 ? process.argv[ci + 1].split('@').map(v => v.split(',').map(Number)) : null;
+const url = process.argv.slice(2).find(a => !a.startsWith('--') && (ci < 0 || a !== process.argv[ci + 1])) || 'http://127.0.0.1:4173/?skipTitle&newgame&freeroam=8&t=11&fixedres&q=low';
 const h = await launch('chromium', { exclusive: true });
 await h.page.goto(url, { waitUntil: 'load' });
 await h.page.waitForFunction(() => window.__game?.worldReady && __game.state === 'play', null, { timeout: 240000 });
+if (cam) await h.page.evaluate(([p, l]) => { const g = __game, V = g.camera.position.constructor; g.cameraRig.override = { position: new V(...p), lookAt: new V(...l), snap: true, fov: 62 }; }, cam);
 await h.page.waitForTimeout(3000);
 await h.page.evaluate(() => { __game.paused = true; });
 const gpu = async () => h.page.evaluate(() => {
