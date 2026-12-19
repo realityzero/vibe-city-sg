@@ -46,8 +46,10 @@ export const C = {
   bin: [0x2f6a3e, 0x6f7477].map(lin), bollard: lin(0x5c6166), band: lin(0xe8c22a), granite: lin(0xa8a49c), mulch: lin(0x4a3a2c),
   // the delivery platforms' insulated boxes (green, pink, teal); the blue recycling bin and its lid
   delivery: [0x1f9e4a, 0xd6246e, 0x18b8a8].map(lin), recycle: lin(0x1f5fb0), recycleLid: lin(0x163f80),
-  // night market canopies: red, blue, yellow and green, striped with white; warm white bulbs
+  // night market canopies: red, blue, yellow and green, striped with white; warm white bulbs. The counters' plastic
+  // tablecloths: red, blue, rose and sand (a white one, a bulb a metre over it, blew out to a bare white slab at night)
   pasar: [[0xc8202a, 0xf2f0ea], [0x1f56b8, 0xf2f0ea], [0xf2c230, 0xc8202a], [0x2b8f3e, 0xf2f0ea]].map(p => p.map(lin)),
+  tablecloth: [0xa82a30, 0x2f5f9e, 0xc4808c, 0xb8a27e].map(lin),
   tee: [0x2f4f7a, 0xc8c2b4, 0x8a2a2a, 0x3a6a4a, 0x1e1f22, 0xe8e4dc, 0xd8a23a, 0x6a4a8a].map(lin), peg: lin(0xc9c4b8),
   bulb: lin(0xffd9a0), hotplate: lin(0x5a2a14), foam: lin(0xf4f2ec), gas: [0xd8481e, 0x2f6fb0].map(lin),
 };
@@ -475,8 +477,9 @@ export const PIECE = {
     }
     for (const t of [0.4, 0.88]) { const z = s + half * t, y = wy - sag * t * (2 - t) - 0.06; K.prism(0.75, z, y, y + 0.06, 0.03, 0.045, 5, lit(C.bulb, 7)); K.discDown(0.75, z, y, 0.03, 5, lit(C.bulb, 7)); }
     // the counter (clothed, lit on top) and, on its left, a crate the stall's durian can sit on (world/durians.js)
-    K.box(0, 0, 0.75, 1.3, 0.76, 0.45, C.cloth);
-    K.quad(-1.3, 0.765, 1.2, 1.3, 0.765, 1.2, 1.3, 0.765, 0.3, -1.3, 0.765, 0.3, lit(C.cloth, 1));
+    const cloth = pick(C.tablecloth, h * 7);
+    K.box(0, 0, 0.75, 1.3, 0.76, 0.45, cloth);
+    K.quad(-1.3, 0.765, 1.2, 1.3, 0.765, 1.2, 1.3, 0.765, 0.3, -1.3, 0.765, 0.3, lit(cloth, 1));
     K.box(-0.32, 0.76, 0.75, 0.24, 0.12, 0.3, pick(C.crate, h)); K.box(-0.32, 0.88, 0.75, 0.2, 0.05, 0.26, lit(P(0), 1));
     if (food) {
       K.box(0.55, 0.76, 0.62, 0.42, 0.08, 0.28, C.wok); K.box(0.55, 0.84, 0.62, 0.38, 0.012, 0.24, lit(C.hotplate, 1));   // the hotplate
