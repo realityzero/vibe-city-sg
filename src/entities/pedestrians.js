@@ -642,8 +642,12 @@ export class Pedestrians {
         if (wantUmb) { p.look.acc |= CROWD_ACC.umbrella; p.look.colors.acc2 = p.look.umbrellaColor; } else p.look.acc &= ~CROWD_ACC.umbrella;
         p.slot = -1;
       }
-      // someone the follow camera's lens is pressed into (people aren't in the boom's sweep) steps out of the picture
-      if (lens) { const hx = p.pos.x - lens.x, hz = p.pos.z - lens.z, hy = lens.y - p.pos.y; if (hx * hx + hz * hz < 0.8 && hy > -0.3 && hy < 2.1) { p.slot = -1; continue; } }
+      // someone the follow camera's lens is pressed into or just over (people aren't in the boom's sweep) steps out of
+      // the picture; an umbrella's canopy reaches 1 m round and up to the lens
+      if (lens) {
+        const hx = p.pos.x - lens.x, hz = p.pos.z - lens.z, hy = lens.y - p.pos.y;
+        if (hx * hx + hz * hz < (p.umbrella ? 2 : 1.3) && hy > -0.3 && hy < (p.umbrella ? 2.9 : 2.6)) { p.slot = -1; continue; }
+      }
       o.x = p.pos.x; o.y = p.pos.y; o.z = p.pos.z; o.yaw = p.yaw; o.anim = anim; o.phase = p.phase; o.speed = speed;
       if (anim === A.knocked && p.lastAnim !== A.knocked) p.knockAt = crowd.time; // a fall starts now (also when knocked by a punch)
       p.lastAnim = anim;
