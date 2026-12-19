@@ -253,23 +253,24 @@ export class Renderer {
     D.bad = overloaded && !cpuBound ? D.bad + 1 : 0;
     D.good = ratio === 0 && (gpu90 === null || gpu90 < 12.5) ? D.good + 1 : 0;
     let step = { scale: this.dynScale, shed: !!this.shed };
-    // iOS Low Power Mode caps rAF at 30 Hz: every other 60 Hz slot is "missed" whatever the resolution. Signature: a
-    // drop in resolution that left the miss ratio at ~1/2 with callbacks ~33 ms apart -> undo the drop and pace the
-    // loop to 30 Hz slots (the game loop goes back to 60 once callbacks arrive at 60 Hz again)
+    // iOS Low Power Mode caps rAF at 30 Hz: every other 60 Hz slot is "missed" whatever the resolution. Signature: no
+    // drop on the way down to DYN_FLOOR brought the miss ratio under ~0.42, and there it is ~1/2 with callbacks ~33 ms
+    // apart (a GPU that takes 17-33 ms a frame looks the same after one step, and gets back under 16.7 ms on the way
+    // down) -> undo the drops and pace the loop to 30 Hz slots (the game loop goes back to 60 once callbacks arrive at
+    // 60 Hz again)
     if (D.preDrop && now - D.changed > 1500) {
-      const half = r => Math.abs(r - 0.5) < 0.08;
-      if (half(ratio) && half(D.preDrop.ratio) && this.rafMs > 28) {
+      if (ratio < 0.42 || this.rafMs <= 28) D.preDrop = null; // the drops helped: not the 30 Hz cap
+      else if (Math.abs(ratio - 0.5) < 0.08 && this.dynScale <= DYN_FLOOR + 0.01) {
         this.slotMs = 1000 / 30; step = D.preDrop.step; D.bad = D.good = 0; D.preDrop = null;
         if (this.setDynStep(step)) { D.changed = now; D.start = now + 1000; }
         return;
       }
-      D.preDrop = null;
     }
     const { scale, shed } = step, d = ratio > 0.2 ? 0.14 : 0.08;
     if (D.bad >= 2 && now - D.changed > 3000) {
       if (now - D.lastUp < 6000) { step = D.beforeUp; D.backoff = Math.min(64, D.backoff * 2); D.lastUp = -1e9; } // the probe up failed
       else {
-        D.preDrop = { step, ratio };
+        D.preDrop ??= { step }; // (where the ladder started)
         step = scale > DYN_FLOOR + 0.01 ? { scale: Math.max(DYN_FLOOR, scale - d), shed } : !shed && this.onShed ? { scale, shed: true } : { scale: Math.max(0.55, scale - d), shed };
       }
     } else if ((scale < 1 || shed) && D.good >= D.backoff && now - D.changed > 6000) {
