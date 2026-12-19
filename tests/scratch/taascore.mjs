@@ -63,7 +63,12 @@ const GHOST_SCENES = [
   { name: 'water', dt: 1 / 60, crops: [[0, 330, 1266, 255]], setup: (g, V) => stand(g, V, [652, 7, 62], [611, 7, 22]), pose: (g, V, s) => { g.cameraRig.override = s.o; } },
   // a downpour down the street at the new game's spawn: the streaks fall ~9 rendered px a frame (no motion vectors)
   { name: 'rain', dt: 1 / 60, crops: [[0, 0, 1266, 585]],
-    setup: (g, V) => { g.weather.force(1); g.weather.lightningStrike = () => { }; g.U.wet.value = 1; return stand(g, V, [-375, 1.7, 406], [-350, 1.5, 385]); },
+    setup: (g, V) => {
+      g.weather.force(1); g.weather.lightningStrike = () => { }; g.U.wet.value = 1;
+      // (the sim is paused: the weather's update, which hands the rain its strength and the camera, doesn't run)
+      const W = g.weather; W.mat.uniforms.uRain.value = 1; W.mat.uniforms.uCam.value.set(-375, 1.7, 406); W.mesh.visible = true;
+      return stand(g, V, [-375, 1.7, 406], [-350, 1.5, 385]);
+    },
     pose: (g, V, s) => { g.cameraRig.override = s.o; } },
 ];
 // (page-side helpers: stringified into the page with each scene)
