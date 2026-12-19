@@ -740,22 +740,26 @@ ${SHOP_UNIT_SETUP}
           }
         } else if (shop) {
           // pilasters at the party walls, moulded cornice at every floor, ventilation grilles over the windows
+          // (the pilasters stand proud of the wall from the first floor up to the eaves cornice: no floor's cornice, vent
+          // or shadow line is drawn across them, and a party wall's pilaster is the terrace's plaster, not either unit's tint)
           float ex = terr ? min(unitU, unitW - unitU) : min(vWall.x, wallLen - vWall.x);
-          float pil = (1.0 - aaStep(0.38, ex)) * step(0.5, cell.y);
-          float pil2 = mod(cid.x, 2.0) < 0.5 && !shopFront && !terr ? (1.0 - aaStep(0.09, cf.x)) * step(0.5, cell.y) : 0.0;
+          float pilY = step(0.5, cell.y) * step(cell.y, nFloors - 0.18);
+          float pil = (1.0 - aaStep(0.38, ex)) * pilY;
+          float pil2 = mod(cid.x, 2.0) < 0.5 && !shopFront && !terr ? (1.0 - aaStep(0.09, cf.x)) * pilY : 0.0;
+          float solid = 1.0 - max(pil, pil2);
           vec3 trim = mix(vec3(0.9, 0.88, 0.82), wallCol * 1.15, 0.25);
-          albedo = mix(albedo, trim, max(pil, pil2 * 0.75));
-          win *= 1.0 - max(pil, pil2);   // (the pilaster is solid: no shutter of the next bay through it)
-          albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * step(0.5, cell.y);          // pilaster side shadow
+          albedo = mix(albedo, vec3(0.9, 0.88, 0.82), max(pil, pil2 * 0.75));
+          win *= solid;   // (the pilaster is solid: no shutter of the next bay through it)
+          albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * pilY;          // pilaster side shadow
           // capitals: the pilaster steps out under each floor's cornice
           float capM = (1.0 - aaStep(0.52, ex)) * step(0.5, cell.y) * (1.0 - far);
           albedo = mix(albedo, trim * 1.05, aaBand(cf.y, 0.88, 0.95) * capM);
           albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.86, 0.88) * capM;
           if (!ground) {
-            float corn = 1.0 - aaStep(0.07, cf.y);
+            float corn = (1.0 - aaStep(0.07, cf.y)) * solid;
             albedo = mix(albedo, trim, corn * 0.85);
-            albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.07, 0.11) * (1.0 - far);
-            float vent = aaBand(cf.x, lo.x + 0.04, hi.x - 0.04) * aaBand(cf.y, hi.y + 0.03, hi.y + 0.1);
+            albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.07, 0.11) * (1.0 - far) * solid;
+            float vent = aaBand(cf.x, lo.x + 0.04, hi.x - 0.04) * aaBand(cf.y, hi.y + 0.03, hi.y + 0.1) * solid;
             if (terr && unitH > 0.3 && unitH <= 0.62) {
               // glazed fanlight over the shutters: dark glass in a painted frame, three glazing bars
               float bars = max(aaPulse((cf.x - lo.x) / (hi.x - lo.x) * 4.0, 0.12), 1.0 - aaBand(cf.y, hi.y + 0.045, hi.y + 0.085));
@@ -783,7 +787,7 @@ ${SHOP_UNIT_SETUP}
             } else if (ck < 2.5) albedo = mix(albedo, wallCol * 0.72, aaBand(ym, 0.08, 0.55));
             albedo *= 1.0 - 0.25 * (1.0 - far) * aaBand(ym, 0.6, 0.64);   // (the moulding's drip line)
           }
-          if (!ground) albedo *= 1.0 - 0.25 * aaBand(cf.y, hi.y, hi.y + 0.03);
+          if (!ground) albedo *= 1.0 - 0.25 * aaBand(cf.y, hi.y, hi.y + 0.03) * solid;
         } else if (fStyle > 5.5 && fStyle < 6.5) {
           if (ground) albedo *= 0.88 + 0.12 * (1.0 - aaPulse(vWall.y * 1.6, 0.12));
           albedo *= 1.0 - 0.2 * aaBand(cf.y, 0.0, 0.04);
