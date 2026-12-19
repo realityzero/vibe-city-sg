@@ -16,6 +16,14 @@ const NOBATCH = typeof location !== 'undefined' && new URLSearchParams(location.
 // (the builder's output, the batches'), so their memory goes at once (freeNow), not at the next collection.
 function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; freeNow(this.array); this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
 function emptyIndex() { freeNow(this.array); this.array = new this.array.constructor(0); }
+
+// Every chunk sits at its batch's origin (identity matrices, no instance colours), so which instance a draw maps to
+// changes nothing the shader computes: each pass still culls and sorts the chunks, but its draw -> instance list goes
+// to the GPU once. three uploads it before every pass that draws the batch (shadow, main, reflection), and ANGLE on
+// Apple GPUs (Safari) writes a texture the GPU may still be reading only after flushing and waiting for the GPU to
+// finish: a CPU-GPU stall per batch and pass, about eight a frame.
+const cullChunks = THREE.BatchedMesh.prototype.onBeforeRender;
+function cullChunksKeepList(...a) { const t = this._indirectTexture, v = t.version; cullChunks.apply(this, a); if (v) t.version = v; }
 function toGeometry(g, freeOnUpload = true) {
   const geo = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
@@ -207,6 +215,7 @@ export class City {
       const bm = new THREE.BatchedMesh(s.n, s.v, s.i, this.mats[name]);
       bm.name = `city_${name}`;
       bm.frustumCulled = false; // per-chunk culling happens inside
+      bm.onBeforeRender = cullChunksKeepList;
       bm.receiveShadow = true;
       bm.castShadow = name === 'walls' || name === 'roofs' || name === 'struct';
       if (bm.castShadow) bm.layers.enable(REFLECT_LAYER);
