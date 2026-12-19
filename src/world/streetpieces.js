@@ -441,7 +441,16 @@ export const SEATS = {
   kopitiam: ring4(0.64, Math.PI / 4), hawkerTable: ring4(0.66, Math.PI / 4), stoneTable: ring4(0.78, 0),
   // per variant, [x, z, and the point they face]: a wake's chairs face the front of the tent, a wedding's tables seat six
   tent: [TENT_CHAIRS.map(([x, z]) => [x, z, x, -9]), TENT_TABLES.flatMap(([x, z]) => [0, 1, 2, 3, 4, 5].map(k => [x + Math.cos(k * Math.PI / 3) * 0.95, z + Math.sin(k * Math.PI / 3) * 0.95, x, z]))],
+  // [x, z, and the point they face]: a bench seats two, facing out from its backrest
+  bench: [[-0.4, 0.05, -0.4, 2], [0.4, 0.05, 0.4, 2]],
 };
+// where children play on a playground: [x, z, height of what they stand or sit on, the way they face (x, z), pose]:
+// on the tower's deck, at the top of the slide and at its foot, on the swings and the spring riders, about the mat
+export const PLAY_SPOTS = [
+  [0.4, -0.35, 1.3, 1, 0, 'cheer'], [-0.35, 0.4, 1.3, 0, 1, 'wave'], [1.3, 0, 1.35, 1, 0, 'sit'], [4.2, 0.3, 0.04, -1, 0.3, 'cheer'],
+  [-4.2, 2.8, 0.49, 0, -1, 'sit'], [-3.0, 2.8, 0.49, 0, -1, 'sit'], [3.4, -2.8, 0.62, -1, 0, 'sit'], [2.0, -3.3, 0.62, -1, 0, 'sit'],
+  [-1.6, -2.5, 0.04, 0.6, 1, 'wave'], [1.9, 2.4, 0.04, -0.7, -1, 'clap'], [-2.6, 0.9, 0.04, 1, -0.2, 'cheer'],
+];
 
 // covered linkway along local +z from 0 to L: a slab roof on two rows of posts (under the void-deck soffit, 2.85 m up,
 // where it meets the blocks)

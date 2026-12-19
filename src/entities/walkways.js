@@ -9,6 +9,10 @@ import { Path } from '../world/roadnet.js';
 const CELL = 60, STEP = 2.5, MIN_RUN = 6;
 const cellKey = (gx, gz) => gx * 100003 + gz;
 
+/** where across walkway w someone walks, measured to the right of the way they go: everyone keeps left (as Singapore
+ * drives), at least a shoulder's width off the line, so people going opposite ways pass on opposite halves */
+export const keepLeft = w => -Math.min(w.half, 0.25 + Math.random() * Math.max(0, w.half - 0.25));
+
 /** squared distance from (x,z) to segment a-b and the segment parameter */
 function segDist2(x, z, ax, az, bx, bz, out) {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;

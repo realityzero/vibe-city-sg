@@ -6,11 +6,12 @@
 //  - Clarke Quay: diners on the bar terraces 18:00–02:00
 //  - Local spice (world/spice.js): durian-ban signs at the MRT exits, the Hungry Ghost getai, NDP rehearsals
 //  - Seating: people at the tables the city builder set out (hawker centres, kopitiams, void-deck chess tables, wakes and
-//    weddings) and behind the hawker stalls, with the queue at each centre's famous stall
+//    weddings) and behind the hawker stalls, with the queue at each centre's famous stall; the estates' locals (children
+//    on the playgrounds, the old folk on the void-deck benches, aunties back from market with their trolleys)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../gfx/globals.js';
-import { KINDS, SEATS, CHOPE } from './streetpieces.js';
+import { KINDS, SEATS, CHOPE, PLAY_SPOTS } from './streetpieces.js';
 import { LocalSpice } from './spice.js';
 
 const inWindow = (t, a, b) => (a <= b ? t >= a && t < b : t >= a || t < b);
@@ -169,14 +170,18 @@ const CELL = 24, NEAR = 14, HALL_FLOOR = 0.12;
 class Seating {
   constructor(game) {
     const fur = game.city.furniture || {}, F = this.F = fur.pieces || new Float32Array(0), S = this.S = fur.stalls || new Float32Array(0);
+    const O = this.O = fur.outlets || new Float32Array(0);
+    this.nS = S.length / 5;
     this.game = game;
     const kind = Object.fromEntries(KINDS.map((k, i) => [k, i]));
-    this.kind = { [kind.kopitiam]: 'kopitiam', [kind.hawkerTable]: 'hawkerTable', [kind.stoneTable]: 'stoneTable', [kind.tent]: 'tent' };
-    // tables (piece index) and stalls (-1 - stall index) by cell
+    this.kind = { [kind.kopitiam]: 'kopitiam', [kind.hawkerTable]: 'hawkerTable', [kind.stoneTable]: 'stoneTable', [kind.tent]: 'tent', [kind.playground]: 'playground', [kind.bench]: 'bench' };
+    // tables (piece index), stalls (-1 - stall index) and the void decks' shop rows by their Singapore Pools outlet (-1 -
+    // stalls - outlet index) by cell; of the benches, the void decks' (on the deck's raised floor)
     this.grid = new Map();
     const add = (x, z, id) => { const k = Math.floor(x / CELL) * 100003 + Math.floor(z / CELL); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(id); };
-    for (let i = 0; i < F.length / 6; i++) if (this.kind[F[i * 6]]) add(F[i * 6 + 1], F[i * 6 + 3], i);
+    for (let i = 0; i < F.length / 6; i++) if (this.kind[F[i * 6]] && (F[i * 6] !== kind.bench || F[i * 6 + 2] > 0.05)) add(F[i * 6 + 1], F[i * 6 + 3], i);
     for (let i = 0; i < S.length / 5; i++) add(S[i * 5], S[i * 5 + 1], -1 - i);
+    for (let i = 0; i < O.length / 7; i++) add(O[i * 7], O[i * 7 + 1], -1 - this.nS - i);
     this.active = new Map();   // id -> its people
     this.placed = 0;
     const phone = game.peds.maxWalkers < 100;
@@ -216,15 +221,15 @@ class Seating {
       const d = cand[k], id = cand[k + 1], x = this._x(id), z = this._z(id);
       if (!fresh && d < peds.popDist && peds.inView(x, 0, z, 1.6)) continue;
       if (this.placed >= this.budget && !this._evict(d, V, peds)) break;
-      const people = (id >= 0 ? this._table(id, t) : this._stall(-1 - id, t)).map(o => peds.addPose(o)).filter(Boolean);
+      const people = (id >= 0 ? this._table(id, t) : id >= -this.nS ? this._stall(-1 - id, t) : this._shops(-1 - this.nS - id, t)).map(o => peds.addPose(o)).filter(Boolean);
       this.active.set(id, people); this.placed += people.length;
     }
   }
 
   // whoever's about at that hour, though few delivery riders sit down to eat (they collect and go)
   _diner(x, z, t) { const v = this.game.peds.pickVariant(x, z, t); return v === 'delivery' && Math.random() < 0.8 ? 'male' : v; }
-  _x(id) { return id >= 0 ? this.F[id * 6 + 1] : this.S[(-1 - id) * 5]; }
-  _z(id) { return id >= 0 ? this.F[id * 6 + 3] : this.S[(-1 - id) * 5 + 1]; }
+  _x(id) { return id >= 0 ? this.F[id * 6 + 1] : id >= -this.nS ? this.S[(-1 - id) * 5] : this.O[(-1 - this.nS - id) * 7]; }
+  _z(id) { return id >= 0 ? this.F[id * 6 + 3] : id >= -this.nS ? this.S[(-1 - id) * 5 + 1] : this.O[(-1 - this.nS - id) * 7 + 1]; }
   _release(id) {
     const people = this.active.get(id);
     for (const p of people) this.game.peds.remove(p);
@@ -256,10 +261,15 @@ class Seating {
     const stand = (lx, lz, anim, variant) => { const [px, pz] = at(lx, lz), r = Math.hypot(lx, lz) || 1, [qx, qz] = at(lx * 0.2 / r, lz * 0.2 / r); out.push({ x: px, y, z: pz, yaw: yawTo(qx - px, qz - pz), anim, variant }); };
     if (kind === 'hawkerTable' || kind === 'kopitiam') {
       // hawker centres fill to 40-70% at meal times and never quite empty by day; coffee shops have their morning kopi
-      // crowd; both all but empty after closing
+      // crowd, and between meals the uncles who sit all afternoon over one more kopi; both all but empty after closing
       const busy = (kind === 'hawkerTable' ? 0.08 + 0.12 * bump(t, 8, 18) + 0.5 * meals(t) : 0.06 + 0.25 * bump(t, 6.5, 11) + 0.35 * meals(t)) * (1 - 0.85 * Math.min(1, late));
+      const uncles = kind === 'kopitiam' ? 0.3 * bump(t, 9.5, 18) * (1 - meals(t)) : 0;
       const chope = kind === 'hawkerTable' ? CHOPE[Math.floor(Math.min(11, h * 12) / 4)] : [];
-      SEATS[kind].forEach(([lx, lz], k) => { if (!chope.includes(k) && Math.random() < busy) seat(lx, lz, 0, 0, Math.random() < 0.8 ? 'sit_eat' : 'sit'); });
+      SEATS[kind].forEach(([lx, lz], k) => {
+        if (chope.includes(k) || Math.random() >= busy + uncles) return;
+        if (Math.random() * (busy + uncles) < uncles) seat(lx, lz, 0, 0, Math.random() < 0.6 ? 'sit' : 'talk', 'uncle');
+        else seat(lx, lz, 0, 0, Math.random() < 0.8 ? 'sit_eat' : 'sit');
+      });
     } else if (kind === 'stoneTable') {
       if (h >= 0.5 && t > 8 && t < 21.5 && Math.random() < 0.8) {
         // a game of xiangqi: two uncles at the board, a few more standing over them with opinions
@@ -268,10 +278,59 @@ class Seating {
         const n = 1 + Math.floor(Math.random() * 3);
         for (let k = 0; k < n; k++) { const a = Math.PI / 2 + (k - (n - 1) / 2) * 0.7 + (k % 2) * Math.PI, r = 1.25 + Math.random() * 0.3; stand(Math.cos(a) * r, Math.sin(a) * r, ['argue', 'talk', 'idle'][k % 3], 'uncle'); }
       } else if (Math.random() < 0.45 * (1 - late)) SEATS.stoneTable.forEach(([lx, lz], k) => { if (k % 2 === 0 && Math.random() < 0.6) seat(lx, lz, 0, 0, Math.random() < 0.5 ? 'sit' : 'sit_eat'); });
+    } else if (kind === 'playground') {
+      // toddlers with a grandparent or the helper in the morning; after school (still in uniform) the children, one or
+      // two grown-ups watching from the edge of the mat
+      const kids = Math.round(Math.max(1.5 * bump(t, 8.5, 11.5), (2 + 4 * h) * bump(t, 15.25, 19.25)) * (0.6 + 0.4 * Math.random()));
+      if (!kids) return out;
+      const small = t < 13, spots = PLAY_SPOTS.slice().sort(() => Math.random() - 0.5);
+      for (const [lx, lz, sy, fx, fz, anim] of spots.slice(0, kids)) {
+        const height = small ? 0.95 + 0.15 * Math.random() : 1.15 + 0.3 * Math.random(), [px, pz] = at(lx, lz), [qx, qz] = at(lx + fx, lz + fz);
+        out.push({ x: px, y: y + (anim === 'sit' ? sy - 0.47 * height / 1.78 : sy), z: pz, yaw: yawTo(qx - px, qz - pz), anim, variant: 'student', height });
+      }
+      for (let k = 0, n = small ? kids : Math.random() < 0.4 ? 2 : 1; k < n; k++) {
+        const a = Math.random() * 6.28, [px, pz] = at(Math.cos(a) * 6.4, Math.sin(a) * 4.9), [qx, qz] = at(0, 0);
+        out.push({ x: px, y, z: pz, yaw: yawTo(qx - px, qz - pz) + (Math.random() - 0.5) * 0.6, anim: Math.random() < 0.4 ? 'idle_phone' : 'idle', variant: ['auntie', 'uncle', 'female'][Math.floor(Math.random() * 3)] });
+      }
+    } else if (kind === 'bench') {
+      // a void deck's bench: the old folk sitting out the day; mornings, two aunties back from the market stopped for a
+      // chat in front of it with their trolleys
+      if (t > 7 && t < 11.5 && Math.random() < 0.5) {
+        const a = Math.random() < 0.5 ? 0.5 : -0.5;
+        stand(a, 1.05, 'talk', 'auntie'); stand(-a, 1.0, 'idle', 'auntie');
+        for (const o of out) { const [cx, cz] = at(0, 1.02); o.yaw = yawTo(cx - o.x, cz - o.z) + (Math.random() - 0.5) * 0.5; o.trolley = true; }
+      } else if (t > 7.5 && t < 21 && Math.random() < 0.55) for (const [lx, lz, fx, fz] of SEATS.bench) if (Math.random() < 0.6) seat(lx, lz, fx, fz, 'sit', Math.random() < 0.5 ? 'uncle' : 'auntie');
     } else if (kind === 'tent') {
       // a wake gathers in the evening, a wedding over lunch and dinner
       const wed = h >= 0.5, busy = wed ? 0.65 * Math.max(bump(t, 11.5, 15), bump(t, 18.5, 22)) : 0.15 + 0.35 * bump(t, 17, 23.5);
       for (const [lx, lz, fx, fz] of SEATS.tent[wed ? 1 : 0]) if (Math.random() < busy) seat(lx, lz, fx, fz, wed ? 'sit_eat' : 'sit', wed ? (Math.random() < 0.5 ? 'female' : 'male') : null);
+    }
+    return out;
+  }
+
+  /** a void deck's shop row, by its Singapore Pools outlet i: the outlet's queue while it is open (09:00-22:00), a
+   * few people most of the day and a line down the deck on a draw day (Wednesday, Saturday, Sunday) in the afternoon
+   * before the 18:30 draw, mostly uncles checking their numbers; at the other shops, while they trade, someone looking
+   * in at the door now and then (an auntie with her trolley at the provision shop) */
+  _shops(i, t) {
+    const O = this.O, o = i * 7, x = O[o], z = O[o + 1], yaw = O[o + 2], seed = O[o + 3], pk = O[o + 4], n = O[o + 5], bw = O[o + 6];
+    const nx = Math.sin(yaw), nz = Math.cos(yaw), out = [];
+    if (t > 9 && t < 22) {
+      const draw = [0, 1, 4].includes(this.game.scenes?.spice?.weekday ?? 0) && t > 14.5 && t < 18.5;
+      const q = Math.floor((draw ? 4 + 5 * Math.random() : 3.2 * Math.random()) * (0.6 + 0.4 * seed));
+      // (from the door along the shopfront, the side the seed picks; each faces the one ahead)
+      const side = seed < 0.5 ? 1 : -1, wx = nz * side, wz = -nx * side;
+      for (let k = 0; k < q; k++) {
+        const px = x + wx * k * 0.62 + (Math.random() - 0.5) * 0.12, pz = z + wz * k * 0.62 + (Math.random() - 0.5) * 0.12;
+        const r = Math.random(), variant = r < 0.6 ? 'uncle' : r < 0.85 ? 'auntie' : 'male';
+        out.push({ x: px, y: 0.12, z: pz, yaw: (k ? yawTo(-wx, -wz) : yawTo(-nx, -nz)) + (Math.random() - 0.5) * 0.4, anim: Math.random() < 0.55 ? 'idle_phone' : 'idle', variant });
+      }
+    }
+    if (t > 8 && t < 21.5) for (let k = 0; k < n; k++) {
+      if (k === pk || Math.random() > 0.35) continue;
+      const u = (k - pk) * bw + (Math.random() - 0.5) * bw * 0.5, px = x + nz * u - nx * 0.25, pz = z - nx * u - nz * 0.25;
+      const r = Math.random(), variant = r < 0.45 ? 'auntie' : r < 0.7 ? 'uncle' : r < 0.85 ? 'female' : 'student';
+      out.push({ x: px, y: 0.12, z: pz, yaw: yawTo(-nx, -nz) + (Math.random() - 0.5) * 0.9, anim: Math.random() < 0.3 ? 'idle_phone' : 'idle', variant, trolley: variant === 'auntie' && t < 12.5 && Math.random() < 0.6 });
     }
     return out;
   }
