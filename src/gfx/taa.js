@@ -324,10 +324,11 @@ void main() {
   // in and the tighter the box (a still view averages ~25 jittered frames; driving past foliage, ~4)
   float motion = clamp(length((hv - uv) * inSize) / 10.0, 0.0, 1.0);
   // the new samples' weights: a Gaussian on their distance to the pixel's centre, as wide as an output pixel while the
-  // history holds the detail (the pixel converges to the samples that fell on it), widening to an internal pixel in
-  // motion and wherever the new frame stands alone (the uncovered): an anti-aliased spatial upscale
+  // history holds the detail (the pixel converges to the samples that fell on it), widening in motion and wherever the
+  // new frame stands alone (the uncovered) to most of an internal pixel (sd 0.36): a spatial upscale, anti-aliased but
+  // not so soft that the history, resampled from it frame after frame, keeps a blur
   float wide = max(fresh, clamp(motion * 4.0, 0.0, 1.0));
-  float K = 2.29 / mix(scale.x * scale.x, 1.0, wide);
+  float K = 2.29 / mix(scale.x * scale.x, 0.6, wide);
   // the 3x3 neighbourhood: its colour moments (the clip box) and this frame resampled at the pixel's centre
   vec2 f = vec2(k0) + 0.5 - qj;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9), cur = vec3(0.0);
@@ -348,9 +349,10 @@ void main() {
     vec3 mu = m1 / 9.0, sigma = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
     float gamma = mix(1.25, 0.85, motion);
     // this frame's share in proportion to the samples' weight, so the pixel converges to their weighted average: up
-    // to ~1/8 for a sample right on a still pixel's centre, ~1/3 in fast motion. While the history holds less than
-    // that (uncovered, after a cut) the pixel keeps a running average: its first samples count in full
-    float alpha = max(mix(0.12, 0.35, motion) * min(1.0, wsum), wsum / (held + wsum));
+    // to ~1/8 for a sample right on a still pixel's centre, ~1/3 in fast motion (there against what the widened kernel
+    // gathers on average, pi / K). While the history holds less than that (uncovered, after a cut) the pixel keeps a
+    // running average: its first samples count in full
+    float alpha = max(mix(0.12, 0.35, motion) * min(1.0, wsum / mix(1.0, 3.1416 / K, wide)), wsum / (held + wsum));
     // clip the history toward the box centre (not a per-channel clamp: keeps its hue). A still view keeps a margin of
     // the samples' range: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter
     // phases, and a box from only those would clip away, phase after phase, the detail the others resolved
