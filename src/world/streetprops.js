@@ -119,9 +119,13 @@ export class StreetProps {
       const capT = new THREE.CylinderGeometry(0.16, 0.2, 0.08, 8, 1, true); capT.translate(0, 0.38, 0);
       const capB = capT.clone(); capB.translate(0, -0.76, 0);
       const tassel = new THREE.CylinderGeometry(0.03, 0.06, 0.35, 4, 1, true); tassel.translate(0, -0.6, 0);
-      const geo = mergeGeometries([colorGeo(body, 0xd4141a), colorGeo(capT, 0xd8a52a), colorGeo(capB, 0xd8a52a), colorGeo(tassel, 0xffcf40)]);
-      this.lanternMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, emissive: 0xff3a10, emissiveIntensity: 0.2 });
-      const im = new THREE.InstancedMesh(geo, this.lanternMat, lanterns.length / 3);
+      // two groups: the paper (lit from inside) and the gold caps and tassel (lit only from outside). Both materials are
+      // plain vertex-coloured standard ones: one shared program, the emissive is a uniform
+      const trim = mergeGeometries([colorGeo(capT, 0xd8a52a), colorGeo(capB, 0xd8a52a), colorGeo(tassel, 0xffcf40)]);
+      const geo = mergeGeometries([colorGeo(body, 0xd4141a), trim], true);
+      this.lanternMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, emissive: 0xff0805, emissiveIntensity: 0.12 });
+      const trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+      const im = new THREE.InstancedMesh(geo, [this.lanternMat, trimMat], lanterns.length / 3);
       // far lanterns (a few pixels): a plain low-poly red ball with the gold rim colour baked in
       const farGeo = colorGeo(new THREE.SphereGeometry(0.34, 5, 4).scale(1, 1.18, 1), 0xd4141a);
       const imFar = new THREE.InstancedMesh(farGeo, this.lanternMat, lanterns.length / 3);
@@ -311,8 +315,9 @@ export class StreetProps {
     if (this.lanterns) this.lanterns.ls.visible = this.lanterns.im.count + this.lanternFar.meshes[0].count > 0;
     const n = U.night.value;
     for (const m of this.signMats) m.emissiveIntensity = 0.05 + n * 0.5;
-    // lit from inside after dusk: bright enough for the bloom to pick up, not so bright the red paper blows out to yellow
-    if (this.lanternMat) this.lanternMat.emissiveIntensity = 0.12 + n * 0.75;
+    // lit from inside after dusk, in a red with no green in it: the filmic curve turns any bright red orange (and past
+    // ~1.0 at night's exposure, peach), so the paper sits at the top of red instead, brighter than anything round it
+    if (this.lanternMat) this.lanternMat.emissiveIntensity = 0.12 + n * 0.6;
     if (this.adMat) this.adMat.emissiveIntensity = 0.25 + n * 1.4;
   }
 }
