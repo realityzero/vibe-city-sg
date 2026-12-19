@@ -652,6 +652,59 @@ export function uplitMaterial(color, intensity = 1, { y0 = 0, y1 = 40, floor = 0
   return mat;
 }
 
+/** where a tower's red aviation lights stand on its roof at height y: the footprint's two corners furthest out along
+ * a diagonal of its oriented box, a little in from its edge (a round roof's own outline, not its box's corners)
+ * ([x, y, z, x, y, z]) */
+export function roofCorners(ring, y) {
+  const P = pca(ring), [ux, uz] = P.dir, dx = ux * P.len - uz * P.wid, dz = uz * P.len + ux * P.wid, out = [];
+  for (const s of [-1, 1]) {
+    let best = ring[0], bd = -Infinity;
+    for (const p of ring) { const d = s * ((p[0] - P.c[0]) * dx + (p[1] - P.c[1]) * dz); if (d > bd) { bd = d; best = p; } }
+    out.push(best[0] + (P.c[0] - best[0]) * 0.08, y, best[1] + (P.c[1] - best[1]) * 0.08);
+  }
+  return out;
+}
+
+/**
+ * Red aviation obstruction lights on the tall roofs (points: [x, y, z, ...]), all one Points draw: never under 3 px,
+ * so the far skyline keeps its red pinpricks, each flashing slowly out of step with the rest. Hidden by day.
+ */
+export function aviationLights(points) {
+  const n = points.length / 3, R = rng(91), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  g.setAttribute('phase', new THREE.Float32BufferAttribute(Float32Array.from({ length: n }, R), 1));
+  g.computeBoundingSphere();
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 } },
+    vertexShader: /* glsl */`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute float phase; uniform float uTime, uNight, uPxH; varying float vA;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = max(3.0, 1.2 * projectionMatrix[1][1] * 0.5 * uPxH / -mv.z);
+        vA = uNight * (0.5 + 0.5 * smoothstep(0.55, 0.85, 0.5 + 0.5 * sin(uTime * 1.9 + phase * 6.2832)));
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      #include <logdepthbuf_pars_fragment>
+      varying float vA;
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec2 c = gl_PointCoord - 0.5; float d = dot(c, c);
+        if (d > 0.25) discard;
+        gl_FragColor = vec4(vec3(7.0, 0.4, 0.22) * vA * (1.0 - 3.2 * d), 1.0);
+      }`,
+  });
+  const pts = new THREE.Points(g, mat);
+  pts.name = 'aviation_lights'; pts.matrixAutoUpdate = false;
+  const size = new THREE.Vector2();
+  pts.onBeforeRender = r => { const rt = r.getRenderTarget(); mat.uniforms.uPxH.value = rt ? rt.height : r.getDrawingBufferSize(size).y; };
+  return pts;
+}
+
 let _lib = null;
 export function materials() {
   if (_lib) return _lib;
