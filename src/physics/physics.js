@@ -17,8 +17,9 @@ export const FILTER = {
   // sight blockers nothing collides with (pitched roofs, ceilings...), and the line-of-sight rays that also see them
   sight: groups(G.SIGHT, G.SIGHT),
   sightRay: groups(G.STATIC | G.SIGHT, G.STATIC | G.SIGHT),
-  // the follow camera's boom: what a ray sees, plus traffic and other vehicles (a bus stopped behind would hold the lens)
-  cameraBoom: groups(G.STATIC | G.SIGHT | G.TRAFFIC, G.STATIC | G.SIGHT | G.TRAFFIC | G.VEHICLE),
+  // the follow camera's boom: what a ray sees, plus the vehicles one can take (traffic in the way is hidden instead:
+  // Traffic.lens)
+  cameraBoom: groups(G.STATIC | G.SIGHT, G.STATIC | G.SIGHT | G.VEHICLE),
 };
 
 export class Physics {

@@ -88,6 +88,7 @@ export class CameraRig {
       this.fovKick = this.fovKickOut = 0;
       this.hideSubject(false);
       this.occluders.clear();
+      this.game.traffic?.lens(dt, cam.position, null);
       return;
     }
     this._look = null;
@@ -140,10 +141,11 @@ export class CameraRig {
     const yaw = this.yaw + (this.lookBack ? Math.PI : 0);
     // camera offset direction (camera sits behind target): forward of camera = (-sin yaw, -cos yaw)
     _d.set(Math.sin(yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(yaw) * Math.cos(this.pitch));
-    // collision with the city, the landmarks, the sight blockers (roofs, five-foot-way ceilings) and other vehicles (a
-    // bus or van stopped behind held the lens inside it; a car's roof lies under the boom); not trees and poles, which
-    // occluders.js cuts away instead. The ball starts no bigger than the room round the subject (hard by a wall
-    // it would start stuck in it and collapse the boom).
+    // collision with the city, the landmarks, the sight blockers (roofs, five-foot-way ceilings) and the vehicles one can
+    // take; not trees and poles, which occluders.js cuts away instead, nor traffic, hidden where it is in the way
+    // (Traffic.lens: as a collider, a car parked behind pressed the lens into the player's back, one queued behind the
+    // player's car cramped the view down over it). The ball starts no bigger than the room round the subject (hard by a
+    // wall it would start stuck in it and collapse the boom).
     const P = this.game.physics;
     let reach = dist, r = 0;
     if (P) {
@@ -192,6 +194,9 @@ export class CameraRig {
     const occl = this.blend ? 0 : this.occluders.update(dt, cam.position, _f, _c, (veh || p).position.y,
       sub ? sub.width * 0.5 + 0.25 : 0.45, sub ? sub.length * 0.5 + 0.5 : 0.6, veh ? 3 : 2.2);
     this.setNear(this.nearRoom(cam, Math.max(occl, veh ? THREE.MathUtils.clamp(this.curDist * 0.18, 0.4, 1.8) : THREE.MathUtils.clamp(this.curDist * 0.14, 0.25, 0.7))));
+    // traffic at the lens or right in front of it, hiding the subject's body: hidden (Traffic.lens)
+    _t.copy((veh || p).position).y += veh ? veh.spec.height * 0.5 : 1;
+    this.game.traffic?.lens(dt, cam.position, this.blend ? null : _t);
   }
 
   /** A lens pulled in to the subject's head (a wall at their back, a low ceiling) would see the inside of it: the player
