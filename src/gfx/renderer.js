@@ -127,6 +127,19 @@ export class Renderer {
     { const lm = this.bloom.luminanceMaterial; lm.uniforms.bloomMax = new THREE.Uniform(1e4); lm.uniforms.bloomHue = new THREE.Uniform(0);
       lm.fragmentShader = 'uniform float bloomMax;\nuniform float bloomHue;\n' + lm.fragmentShader.replace('vec4 texel=texture2D(inputBuffer,vUv);', 'vec4 texel=texture2D(inputBuffer,vUv);texel.rgb*=min(1.0,bloomMax/max(max(texel.r,max(texel.g,texel.b)),1e-4));')
         .replace('float l=luminance(texel.rgb);', 'float l=mix(luminance(texel.rgb),max(texel.r,max(texel.g,texel.b)),bloomHue);'); }
+    // the glow is composited from that quarter-resolution chain: one bilinear tap magnifies each of its texels 4x into
+    // a square with creased edges round a small bright light (a phone's chain is ~170 px wide, then upscaled again).
+    // A cubic B-spline in 4 bilinear taps rounds it off.
+    { const b = this.bloom, texel = new THREE.Uniform(new THREE.Vector2(1, 1)), setSize = b.setSize.bind(b);
+      b.uniforms.set('bloomTexel', texel);
+      b.setSize = (w, h) => { setSize(w, h); const t = b.mipmapBlurPass.texture.image; texel.value.set(1 / t.width, 1 / t.height); };
+      b.fragmentShader = b.fragmentShader.replace('uniform float intensity;', `uniform float intensity;uniform vec2 bloomTexel;
+        vec4 bloomSpline(vec2 uv){
+          vec2 st=uv/bloomTexel-0.5,i=floor(st),f=st-i,f2=f*f,f3=f2*f;
+          vec2 w0=(1.0-3.0*f+3.0*f2-f3)/6.0,w1=(4.0-6.0*f2+3.0*f3)/6.0,w3=f3/6.0,g0=w0+w1,g1=1.0-g0;
+          vec2 p0=(i-0.5+w1/g0)*bloomTexel,p1=(i+1.5+w3/g1)*bloomTexel;
+          return g0.y*(g0.x*texture2D(map,p0)+g1.x*texture2D(map,vec2(p1.x,p0.y)))+g1.y*(g0.x*texture2D(map,vec2(p0.x,p1.y))+g1.x*texture2D(map,p1));
+        }`).replace('outputColor=texture2D(map,uv)*intensity;', 'outputColor=bloomSpline(uv)*intensity;'); }
     const tm = { aces: ToneMappingMode.ACES_FILMIC, agx: ToneMappingMode.AGX, neutral: ToneMappingMode.NEUTRAL }[new URLSearchParams(location.search).get('tm')] ?? ToneMappingMode.ACES_FILMIC;
     this.tone = new ToneMappingEffect({ mode: tm });
     const film = !new URLSearchParams(location.search).has('nofilm');
