@@ -207,9 +207,11 @@ for a while, so allocation *churn* during the load matters as well as what stays
   the sign atlas gradients): the upscaler gathers the jittered samples into it. Whatever moves on its own has motion
   vectors (`trackMotion`): each mover drawn in the frame that moved draws its motion since last frame into an RG8
   target at the internal resolution, kept to what the frame's depth buffer shows. Rigid movers draw a box: the traffic
-  and bumboats in one instanced draw (`trackBodies`; each car keeps last frame's matrix, 64 B), the duck and dragon
-  boats likewise (`trackInstances`), hero vehicles one each (`trackRigid`); each pixel whose surface (from the depth
-  buffer) lies in the box moves through the box's two poses — exact for a rigid body and its wheels, 36 vertices an
+  and bumboats in one instanced draw (`trackBodies`; each car keeps last frame's matrix, 64 B), each traffic wheel in
+  a box of its own around its rim in the same draw (the spokes reproject through their spin; in the car's box a
+  spinning rim smeared into brush strokes), the duck and dragon boats likewise (`trackInstances`), the NDP Chinook
+  with its flag in one box and each rotor in its own, hero vehicles one each (`trackRigid`); each pixel whose surface
+  (from the depth buffer) lies in the box moves through the box's two poses — exact for a rigid body, 36 vertices an
   object (redrawing the cars' geometry instead cost twice the GPU time on busy streets, in 2-3x the draws). The
   crowd draws a body-wide box per person too (`CROWD_MOTION`, from last frame's place and heading; the limbs' own
   motion, under a pixel for 99.8% of crowd pixels, is left to the clip; the far crowd moves a tenth of a pixel a frame
