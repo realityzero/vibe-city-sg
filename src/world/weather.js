@@ -31,6 +31,10 @@ export class Weather {
     g.instanceCount = N + SHEETS;
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
+      // blended as usual, and the rain's coverage taken out of the frame's alpha: the phone's TAA (gfx/taa.js) takes
+      // it as reactive (no motion vectors describe falling rain, which a still view's history averaged away)
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uTime: U.time, uCam: { value: new THREE.Vector3() }, uRain: { value: 0 }, uWind: { value: new THREE.Vector2(1.5, 0.6) }, uNight: U.night, uFlash: { value: 0 }, uPx: { value: 0.003 }, uHaze: U.fogColor },
       vertexShader: /* glsl */`
         attribute vec4 aOff; uniform float uTime; uniform vec3 uCam; uniform float uRain; uniform vec2 uWind; uniform float uPx;

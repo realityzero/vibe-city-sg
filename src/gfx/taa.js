@@ -20,6 +20,8 @@
 // the static world refuses the history there (the mover's trail), a mover takes only history a mover left. It also
 // keeps the weight of samples each pixel has gathered: one the history barely knows (uncovered behind a mover, after a
 // cut) averages its next samples in at full weight instead of an eighth each, so it sharpens within a few frames.
+// What no motion vector describes (falling rain, the water's ripples) takes alpha out of the frame it is drawn into:
+// those pixels are reactive, the history held loosely there (no smear of the rain or the ripples a frame ago).
 // Memory (iPhone 12): two RGBA8 histories at the canvas resolution (~3 MB each, read one / write the other) and the RG8
 // motion target at the internal resolution (~0.4 MB).
 import * as THREE from 'three';
@@ -332,31 +334,36 @@ void main() {
   // the 3x3 neighbourhood: its colour moments (the clip box) and this frame resampled at the pixel's centre
   vec2 f = vec2(k0) + 0.5 - qj;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9), cur = vec3(0.0);
-  float wsum = 0.0;
+  float wsum = 0.0, react = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 c = toYCoCg(sqrt(max(texelFetch(tColor, clamp(k0 + ivec2(x, y), ivec2(0), lim), 0).rgb, 0.0)));
+    vec4 t = texelFetch(tColor, clamp(k0 + ivec2(x, y), ivec2(0), lim), 0);
+    vec3 c = toYCoCg(sqrt(max(t.rgb, 0.0)));
     m1 += c; m2 += c * c; mn = min(mn, c); mx = max(mx, c);
     vec2 o = f + vec2(x, y);
     float w = exp(-K * dot(o, o));
-    cur += c * w; wsum += w;
+    cur += c * w; wsum += w; react += (1.0 - t.a) * w;
   }
   cur /= wsum;
+  // what the motion vectors don't describe marks itself by taking alpha out of the frame (the rain its coverage, the
+  // water half): reactive, it keeps no still margin, a tight box and at least half the new frame. Weighed as the new
+  // frame is (a streak's neighbours keep their history: the 3x3's max left a noisy fringe round all the rain crossed)
+  react = clamp(react / wsum * 4.0, 0.0, 1.0);
   vec3 res = cur;
   // the weight of samples the result holds: the new frame alone counts for half a frame's (its upscale is soft: the
   // next samples outweigh it)
   float holds = 0.5 * min(1.0, wsum);
   if (fresh < 1.0) {
     vec3 mu = m1 / 9.0, sigma = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
-    float gamma = mix(1.25, 0.85, motion);
+    float gamma = mix(mix(1.25, 0.85, motion), 0.75, react);
     // this frame's share in proportion to the samples' weight, so the pixel converges to their weighted average: up
     // to ~1/8 for a sample right on a still pixel's centre, ~1/3 in fast motion (there against what the widened kernel
     // gathers on average, pi / K). While the history holds less than that (uncovered, after a cut) the pixel keeps a
     // running average: its first samples count in full
-    float alpha = max(mix(0.12, 0.35, motion) * min(1.0, wsum / mix(1.0, 3.1416 / K, wide)), wsum / (held + wsum));
+    float alpha = max(max(mix(0.12, 0.35, motion) * min(1.0, wsum / mix(1.0, 3.1416 / K, wide)), wsum / (held + wsum)), 0.5 * react);
     // clip the history toward the box centre (not a per-channel clamp: keeps its hue). A still view keeps a margin of
     // the samples' range: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter
     // phases, and a box from only those would clip away, phase after phase, the detail the others resolved
-    float still = 1.0 - clamp(motion * 5.0, 0.0, 1.0);
+    float still = (1.0 - clamp(motion * 5.0, 0.0, 1.0)) * (1.0 - react);
     // (the history resampled sharper as the margin goes, a = -0.75 in motion: that cubic gains a little at low
     // frequencies, which under a margin compounds frame after frame)
     vec3 h = toYCoCg(historyAt(hv, mix(-0.75, -0.5, still)));

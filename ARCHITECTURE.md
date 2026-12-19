@@ -225,7 +225,11 @@ for a while, so allocation *churn* during the load matters as well as what stays
   are reprojected along the motion and accumulate like the static world (sharp edges, no stair-steps); the history's
   alpha remembers where a mover stood (its top bit; the rest, the weight of samples the pixel has gathered),
   so the static world refuses the history it left (no trail) and a mover takes only history a mover left (nothing
-  fades in like a ghost). What stands still draws nothing (the camera's reprojection is exact for it). Four small
+  fades in like a ghost). What stands still draws nothing (the camera's reprojection is exact for it). What no motion
+  vector describes takes alpha out of the frame it is drawn into (the rain its coverage, blended out of the alpha;
+  the water writes 7/8, the rest of the frame stays 1): those pixels are reactive, with no still margin, a tight box
+  and at least half the new frame, so falling rain stays streaks and the ripples don't smear into an oil painting
+  (additive light, which lifts the alpha over 1, is left out). Four small
   programs, compiled with the first frame (the warm-up). Memory: two RGBA8 histories (~3 MB each) and the RG8 motion
   target (~0.4 MB; the composer needs no stencil); the canvas has no depth buffer. `tests/scratch/motionvec.mjs`
   shows the motion target, `motioncost.mjs` times it. `?notaa` (FXAA and a spatial upscale) and `?noupscale` (canvas at the internal resolution) for A/B;
