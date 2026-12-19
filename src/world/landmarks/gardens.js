@@ -421,8 +421,10 @@ export function buildGardens(city, quality) {
     for (const m of showMeshes) m.instanceColor.needsUpdate = true;
   }
 
+  const beds = gardenBeds(city, trees, quality);
   return {
-    group, exclusions, colliders, update, furniture: gardenBeds(city, trees, quality),
+    group, exclusions, colliders, update, furniture: beds,
+    woods: beds.map(([, x, z]) => [x, z, 2.6]), // (dark understorey round and between the beds, not mown lawn)
     reflective: [...staticMeshes],
     // the grove stands in an open plaza (park trees around it buried the trunks); the garden outliers in small lawns,
     // kept on Low where the outliers aren't built (park trees there filled their spots: a different garden per preset)
@@ -439,7 +441,8 @@ export function buildGardens(city, quality) {
 /**
  * The grove's planting, as street furniture (world/streetpieces.js 'bed' and 'gardenPalm': instanced near the
  * camera with the city's furniture, no draw of its own): two rings of beds round every tree's granite apron with a
- * few palms among them, and island beds in the lawns between the paths. [kind, x, z, yaw, h]
+ * few palms among them, and between the paths beds massed edge to edge with palms standing out of them, a few small
+ * glades of lawn left open where long waves dip. [kind, x, z, yaw, h]
  */
 function gardenBeds(city, trees, quality) {
   const C = { x: 1666, z: 564, r: 100 }, hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -458,22 +461,22 @@ function gardenBeds(city, trees, quality) {
   };
   const aprons = trees.map(([x, z, h]) => { const k = h / ST_H; return [x, z, trunkR(0) * k + 6.5 * k + 2.5]; });
   const out = [], taken = [];
-  const free = (x, z, r) => aprons.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar + 0.4) && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > r) && pathDist(x, z) > 1.6;
+  const free = (x, z, r) => aprons.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar + 0.4) && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > r) && pathDist(x, z) > 2.1;
   const put = (kind, x, z) => { const h = hash(x, z); out.push([kind, x, z, h * 6.283, hash(z, x)]); taken.push([x, z]); };
-  for (const [x, z, rp] of aprons) for (const [dr, step] of [[1.7, 2.2], [4.2, 2.5]]) {
+  for (const [x, z, rp] of aprons) for (const [dr, step] of [[2.2, 2.4], [5.4, 2.7]]) {
     const R = rp + dr, n = Math.round(2 * Math.PI * R / step);
     for (let k = 0; k < n; k++) {
       const a = k / n * Math.PI * 2 + x, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R;
       if (free(px, pz, 1.9)) put(dr > 3 && hash(px * 0.7, pz) < 0.12 ? 'gardenPalm' : 'bed', px, pz);
     }
   }
-  // islands: where a few long waves add up, between the paths
-  const step = quality === 'low' ? 3.4 : 2.6;
+  // the planting between the paths (a little sparser on Low: fewer pieces near the camera)
+  const step = quality === 'low' ? 4.4 : 3.2;
   for (let gx = C.x - C.r; gx <= C.x + C.r; gx += step) for (let gz = C.z - C.r; gz <= C.z + C.r; gz += step) {
     const x = gx + (hash(gx, gz) - 0.5) * step * 0.6, z = gz + (hash(gz, gx) - 0.5) * step * 0.6;
     if (Math.hypot(x - C.x, z - C.z) > C.r) continue;
-    if (Math.sin(x * 0.07) + Math.sin(z * 0.06 + 1.3) + Math.sin((x + z) * 0.045 + 0.7) < 0.8 || !free(x, z, 2.2)) continue;
-    put(hash(z * 1.3, x) < 0.06 ? 'gardenPalm' : 'bed', x, z);
+    if (Math.sin(x * 0.07) + Math.sin(z * 0.06 + 1.3) + Math.sin((x + z) * 0.045 + 0.7) < -1.2 || !free(x, z, 2.4)) continue;
+    put(hash(z * 1.3, x) < 0.09 ? 'gardenPalm' : 'bed', x, z);
   }
   return out;
 }

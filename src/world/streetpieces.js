@@ -332,22 +332,22 @@ export const PIECE = {
       K.quad(qx, y0 - 0.16, qz, px, y0 - 0.16, pz, px, y0, pz, qx, y0, qz, col); // the valance
     }
   },
-  // a ~3 m patch of a planted garden bed (Gardens by the Bay): dark mulch, rounded mounds of ferns and shrubs, two
+  // a ~4 m patch of a planted garden bed (Gardens by the Bay): dark mulch, rounded mounds of ferns and shrubs, two
   // heliconia stands (broad paddle leaves, red and orange bracts) and bromeliad rosettes; patches overlap into beds
   bed(K, h) {
     const R = k => hash(h * 13.1 + k * 3.7, k * 1.3 + 0.5);
-    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, b = a + Math.PI / 3; K.tri(0, 0.04, 0, Math.cos(b) * 1.6, 0.04, Math.sin(b) * 1.6, Math.cos(a) * 1.6, 0.04, Math.sin(a) * 1.6, C.soil); }
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, b = a + Math.PI / 3; K.tri(0, 0.04, 0, Math.cos(b) * 2.1, 0.04, Math.sin(b) * 2.1, Math.cos(a) * 2.1, 0.04, Math.sin(a) * 2.1, C.soil); }
     for (let k = 0; k < 3; k++) {
-      const a = k * 2.1 + h * 6, d = 0.35 + 0.55 * R(k), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 0.55 + 0.35 * R(k + 4), t = 0.4 + 0.5 * R(k + 9), col = pick(C.fern, R(k + 2));
+      const a = k * 2.1 + h * 6, d = 0.45 + 0.8 * R(k), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 0.55 + 0.35 * R(k + 4), t = 0.4 + 0.5 * R(k + 9), col = pick(C.fern, R(k + 2));
       K.prism(x, z, 0, t * 0.45, r, r * 0.9, 6, col, false);
       K.prism(x, z, t * 0.45, t, r * 0.9, r * 0.4, 6, col.map(v => v * 1.12));
     }
     for (let k = 0; k < 2; k++) {
-      const a = k * Math.PI + h * 4, x = Math.cos(a) * 0.95, z = Math.sin(a) * 0.95, ht = 1.1 + 0.5 * R(k + 20);
+      const a = k * Math.PI + h * 4, x = Math.cos(a) * 1.15, z = Math.sin(a) * 1.15, ht = 1.1 + 0.5 * R(k + 20);
       for (let j = 0; j < 3; j++) leaf(K, x, z, a + j * 2.1, 0.2, ht * (0.85 + 0.12 * j), 0.4, pick(C.heliLeaf, R(k + j)));
       for (let j = 0; j < 2; j++) leaf(K, x + (j ? 0.07 : -0.07), z, a + j * 1.6, 0.07, ht * 0.75 + j * 0.15, 0.12, pick(C.bract, R(k + 30)), ht * 0.55 + j * 0.15);
     }
-    for (let k = 0; k < 2; k++) { const a = k * 3.3 + h * 9 + 1, x = Math.cos(a) * 1.25, z = Math.sin(a) * 1.25; K.prism(x, z, 0, 0.3, 0.05, 0.24, 6, pick(C.bromeliad, R(k + 40)), false); }
+    for (let k = 0; k < 2; k++) { const a = k * 3.3 + h * 9 + 1, x = Math.cos(a) * 1.6, z = Math.sin(a) * 1.6; K.prism(x, z, 0, 0.3, 0.05, 0.24, 6, pick(C.bromeliad, R(k + 40)), false); }
   },
   // a small garden palm (3-5 m): a slim ringed trunk and a crown of arching fronds, tapering to their tips
   gardenPalm(K, h) {
