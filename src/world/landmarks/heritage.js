@@ -212,6 +212,16 @@ function arch(x, z, n, w, y0, y1, off = 0.03) {
   if (nn[0] * n[0] + nn[2] * n[1] < 0) return flipped(g);
   return g;
 }
+/** the moulded surround of an arched opening (see arch): jambs fw wide either side of it and a ring round its head, as
+ * one band d deep standing proud of the wall */
+function archSurround(x, z, n, w, y0, y1, fw, d) {
+  const hw = w / 2, s = new THREE.Shape();
+  s.moveTo(-hw - fw, y0); s.lineTo(-hw - fw, y1); s.absarc(0, y1, hw + fw, Math.PI, 0, true); s.lineTo(hw + fw, y0);
+  s.lineTo(hw, y0); s.lineTo(hw, y1); s.absarc(0, y1, hw, 0, Math.PI, false); s.lineTo(-hw, y0); s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 4 }).applyMatrix4(onWall(x, 0, z, n));
+}
+/** a wall's frame at (x, y, z), `off` out from a wall facing n: x across the wall, y up, z out along n */
+const onWall = (x, y, z, n, off = 0) => new THREE.Matrix4().makeBasis(new THREE.Vector3(n[1], 0, -n[0]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n[0], 0, n[1])).setPosition(x + n[0] * off, y, z + n[1] * off);
 const trimesh = g => { const n = g.index ? g.toNonIndexed() : g; return { type: 'trimesh', vertices: new Float32Array(n.attributes.position.array), indices: new Uint32Array([...Array(n.attributes.position.count).keys()]) }; };
 
 // Masjid Jamae (Chulia), 1826-35: a white prayer hall under a green-tiled roof, tall arched windows in green, and on
@@ -221,10 +231,30 @@ function masjidJamae(B, city, P, out) {
   const body = city.buildings.find(b => b.id === JAMAE); if (!body) return;
   const r = ringOf(body), H = 7.2;
   B.add(P.white, extrudeFootprint(r, 0, H + 0.8));
+  // the base course and the cornice (its shadow line under it): bands round the walls, open on top (a cap at their
+  // height would show as a floor from a camera pressed through a wall)
+  B.add(P.plinth, extrudeFootprint(offsetRing(r, 0.12), 0, 0.7, { top: false }));
+  B.add(P.white, extrudeFootprint(offsetRing(r, 0.24), H - 0.1, H + 0.3, { top: false }));
   B.add(P.green, extrudeFootprint(offsetRing(r, 0.06), H + 0.45, H + 0.8, { top: false })); // (the coping)
+  // the walls in bays of tall arched windows between pilasters: each window's green louvred shutters under a dark
+  // fanlight, in a moulded surround standing proud of the wall over a projecting sill; pilasters, capped, between bays
   for (const e of edgesOf(r)) {
-    const n = Math.floor(e.l / 3.6);
-    for (let k = 0; k < n; k++) { const t = (k + 0.5) * e.l / n; B.add(P.green, arch(e.p[0] + e.d[0] * t, e.p[1] + e.d[1] * t, e.n, 1.3, 1.1, 4.4)); }
+    const n = Math.floor(e.l / 3.6), at = t => [e.p[0] + e.d[0] * t, e.p[1] + e.d[1] * t];
+    if (!n) continue;
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = at(k * e.l / n), yaw = Math.atan2(e.n[0], e.n[1]);
+      for (const [w, y0, y1, d] of [[0.55, 0.7, H - 0.1, 0.14], [0.75, H - 0.45, H - 0.1, 0.22]]) {
+        B.add(P.white, new THREE.BoxGeometry(w, y1 - y0, d * 2).rotateY(yaw).translate(x, (y0 + y1) / 2, z));
+      }
+    }
+    for (let k = 0; k < n; k++) {
+      const [x, z] = at((k + 0.5) * e.l / n), yaw = Math.atan2(e.n[0], e.n[1]);
+      B.add(P.green, arch(x, z, e.n, 1.3, 1.1, 4.4));
+      B.add(P.fanlight, new THREE.CircleGeometry(0.65, 8, 0, Math.PI).applyMatrix4(onWall(x, 4.4, z, e.n, 0.04)));
+      B.add(P.white, new THREE.BoxGeometry(1.3, 0.1, 0.1).rotateY(yaw).translate(x + e.n[0] * 0.05, 4.4, z + e.n[1] * 0.05)); // (the transom)
+      B.add(P.white, archSurround(x, z, e.n, 1.3, 1.1, 4.4, 0.22, 0.16));
+      B.add(P.white, new THREE.BoxGeometry(1.9, 0.14, 0.44).rotateY(yaw).translate(x + e.n[0] * 0.1, 1.03, z + e.n[1] * 0.1)); // (the sill)
+    }
   }
   const pc = pca(r), core = rectPoly(pc.c[0], pc.c[1], pc.len * 0.3, pc.wid * 0.3, Math.atan2(-pc.dir[1], pc.dir[0]));
   B.add(P.greenTile, hipRoof(core, H + 0.8, 3.2, 0.3, 1.0));
@@ -355,6 +385,7 @@ export function buildHeritage(city) {
   // plain colours of the temple and the mosque (folded into the landmark palette: no draw of their own)
   const P = {
     white: M.white, gold: M.gold, green: new THREE.MeshStandardMaterial({ color: 0x2f7a55, roughness: 0.55 }),
+    plinth: new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.75 }), fanlight: new THREE.MeshStandardMaterial({ color: 0x1d2a26, roughness: 0.3, metalness: 0.2 }),
     greenTile: new THREE.MeshStandardMaterial({ color: 0x3d6b56, roughness: 0.5, metalness: 0.1 }),
     granite: new THREE.MeshStandardMaterial({ color: 0x9d968a, roughness: 0.8 }), red: new THREE.MeshStandardMaterial({ color: 0x9c2a20, roughness: 0.55 }),
     glaze: new THREE.MeshStandardMaterial({ color: 0x2f6b4c, roughness: 0.35, metalness: 0.1 }),
