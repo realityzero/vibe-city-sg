@@ -87,6 +87,7 @@ export class CameraRig {
       this.pos.copy(cam.position);
       this.fovKick = this.fovKickOut = 0;
       this.hideSubject(false);
+      this.occluders.clear();
       return;
     }
     this._look = null;
@@ -184,9 +185,10 @@ export class CameraRig {
       if (k >= 1) this.blend = null;
     }
     this.pos.copy(cam.position);
-    // thin occluders (trunks, poles) between the lens and Tommy: cut away by the near plane
+    // thin occluders (trunks, poles) between the lens and the player: cut away (occluders.js)
     cam.getWorldDirection(_f);
     const sub = veh ? veh.spec : null;
+    if (this.blend) this.occluders.clear();
     const occl = this.blend ? 0 : this.occluders.update(dt, cam.position, _f, _c, (veh || p).position.y,
       sub ? sub.width * 0.5 + 0.25 : 0.45, sub ? sub.length * 0.5 + 0.5 : 0.6, veh ? 3 : 2.2);
     this.setNear(this.nearRoom(cam, Math.max(occl, veh ? THREE.MathUtils.clamp(this.curDist * 0.18, 0.4, 1.8) : THREE.MathUtils.clamp(this.curDist * 0.14, 0.25, 0.7))));
