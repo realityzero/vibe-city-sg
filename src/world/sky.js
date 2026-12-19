@@ -210,7 +210,8 @@ const CLOUDS = /* glsl */`
         if ( uTowers > 0.0 && dy < 0.35 && uCapture < 0.5 ) {
           vec2 ring = direction.xz / max( length( direction.xz ), 1e-4 ), sunH = normalize( vSunDirection.xz + vec2( 1e-4 ) );
           float az = atan( ring.y, ring.x ) * 3.8197186;   // (24 cells round the horizon)
-          float cluster = smoothstep( 0.35, 0.5, noise( ring * 1.6 + 3.1 ) * 0.5 + 0.5 ) * uTowers;
+          // (gone from an aerial view: looking down from there, the frame's top edge cuts their crowns off into blobs)
+          float cluster = smoothstep( 0.35, 0.5, noise( ring * 1.6 + 3.1 ) * 0.5 + 0.5 ) * uTowers * ( 1.0 - skyAloft() );
           float tE = 1.0, tH = 1.0; vec2 tN = vec2( 0.0, 1.0 );
           for ( int k = -1; k <= 1; k ++ ) {
             float c = floor( az ) + float( k ), cm = mod( c, 24.0 );
