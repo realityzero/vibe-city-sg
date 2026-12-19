@@ -451,7 +451,7 @@ export const PIECE = {
       K.quad(qx, y0 - 0.16, qz, px, y0 - 0.16, pz, px, y0, pz, qx, y0, qz, col); // the valance
     }
   },
-  // a ~5 m patch of a planted garden bed (Gardens by the Bay): low ground cover thinning out at its ragged edge (no rim
+  // a 4-5 m patch of a planted garden bed (Gardens by the Bay): low ground cover thinning out at its ragged edge (no rim
   // of bare mulch: patches overlap into one bed, and it fades into the darker ground round them) and on it one drift's
   // planting (BED_DRIFTS)
   bed(K, h) {

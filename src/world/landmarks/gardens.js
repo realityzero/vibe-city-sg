@@ -465,6 +465,7 @@ function gardenBeds(city, trees, quality) {
   // slow waves over the garden (-1..1): which kind a stretch of bed is planted with, and a drift's colour
   const wave = (x, z, k) => (Math.sin(x * 0.045 + k) + Math.sin(z * 0.052 + 2 * k) + Math.sin((x + z) * 0.031 + 3 * k)) / 3;
   const shade = (x, z) => Math.min(BED_KINDS - 1, Math.floor((wave(x, z, 4) * 0.5 + 0.5) * BED_KINDS));
+  // (the low kinds by the paths; the larger patches behind them, clear of the paving)
   const planted = (x, z) => pathDist(x, z) < BED_R + 0.3
     ? (wave(x, z, 1) > 0 ? bedVariant('flowers', shade(x, z)) : bedVariant('bromeliads', shade(x, z)))
     : bedVariant(wave(x, z, 2) > 0.1 ? 'tall' : 'foliage', Math.floor(hash(x * 1.7, z) * BED_KINDS));
