@@ -24,9 +24,9 @@ const TURN = [-680, -427]; // where the river taxis turn round, upstream of Robe
 // dragon boats: laps inside the inner loop (clear of every other boat's)
 const DRAGON = [[830, -5], [858, 10], [866, 50], [858, 90], [830, 105], [802, 90], [794, 50], [802, 10]];
 // river taxis lying at the steps and the bay's jetties: [a point on the quay, how many, the taxis' line past it]
-// (Clarke Quay's north bank, Boat Quay's south one; Merlion Park's jetty on the promontory's south side, the
-// Esplanade's below its promenade)
-const STEPS = [[-395, -338, 4, RIVER], [35, -126, 4, RIVER], [630, 60, 3, BAY], [815, -195, 3, BAY]];
+// (Clarke Quay's north bank and the bend's inner bank upstream of it, Boat Quay's south one; Merlion Park's jetty on
+// the promontory's south side, the Esplanade's below its promenade)
+const STEPS = [[-395, -338, 4, RIVER], [-485, -335, 3, RIVER], [35, -126, 4, RIVER], [630, 60, 3, BAY], [815, -195, 3, BAY]];
 const BARGE = [975, 280]; // the show barge, moored off the Event Plaza (Spectra: 20:00 and 21:00)
 const DAY = [6.5, 18.5], SHOW = [[20, 20.25], [21, 21.25]];
 const KEEP = 6; // m to starboard of the river's middle
