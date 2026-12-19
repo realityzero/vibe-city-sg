@@ -12,6 +12,7 @@ import { FILTER } from '../physics/physics.js';
 import { nextTask } from '../core/nextTask.js';
 import { PONTOON_DECK } from '../core/constants.js';
 import { bayPontoons } from './pontoons.js';
+import { otherDeckAt } from './deckoverlap.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -921,7 +922,8 @@ export class StreetDetail {
       blob(0.22, 1.0, 0.6, 1.5, 0.31, 1.0, -0.25, 0xc81d7e), blob(0.2, 0.9, 1.6, 1.2, 0.44, 0.48, 0.75, 0xd83a8f)];
     const geo = mergeGeometries(parts.map(g => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'color'].includes(k)) n.deleteAttribute(k); return n; }));
     this.planters = this.pool(geo, this.propMat, { cap: 420, radius: 160, name: 'viaductplanter' });
-    for (const r of this.game.city.data.roads) {
+    const roads = this.game.city.data.roads, onDeck = otherDeckAt(roads); // (none where the side runs onto another deck)
+    for (const r of roads) {
       if (r.c >= 8 || !r.b || !r.y || (r.n && /^(The Helix|OCBC Skyway)$/i.test(r.n))) continue;
       const hw = r.w / 2, n = r.p.length / 2;
       for (let i = 0; i + 1 < n; i++) {
@@ -934,8 +936,8 @@ export class StreetDetail {
           const x = ax + (bx - ax) * f, z = az + (bz - az) * f;
           // local +z along the road, local +x out of the parapet: the left side as built, the right side turned round
           const h1 = hash(x, z), h2 = hash(z, x);
-          this.planters.add(x + tz * hw, y + 0.05, z - tx * hw, yaw, 1, 0.85 + 0.3 * h1, 0.92 + 0.16 * h2);
-          this.planters.add(x - tz * hw, y + 0.05, z + tx * hw, yaw + Math.PI, 1, 0.85 + 0.3 * h2, 0.92 + 0.16 * h1);
+          if (!onDeck(x + tz * hw, z - tx * hw, y, r)) this.planters.add(x + tz * hw, y + 0.05, z - tx * hw, yaw, 1, 0.85 + 0.3 * h1, 0.92 + 0.16 * h2);
+          if (!onDeck(x - tz * hw, z + tx * hw, y, r)) this.planters.add(x - tz * hw, y + 0.05, z + tx * hw, yaw + Math.PI, 1, 0.85 + 0.3 * h2, 0.92 + 0.16 * h1);
         }
       }
     }

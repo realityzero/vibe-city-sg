@@ -9,6 +9,7 @@ import { FOOD_FIRST, FOOD_COUNT, TIAN_TIAN, SIGN_POOLS, DISTRICT_POOL, signCode,
 import { districtAt } from '../../ui/districts.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from '../groundmask.js';
 import { TOWER_MAX_H } from '../../core/constants.js';
+import { otherDeckAt } from '../deckoverlap.js';
 
 const STYLE = { glass: 0, office: 1, resi: 2, hdb: 3, shophouse: 4, lowrise: 5, civic: 6, parking: 7, canopy: 8, industrial: 9, station: 10, plain: 11 };
 // what may get a street frontage of shops (towers, condos, low-rise and civic blocks; unknown, retail, health, resi,
@@ -1551,6 +1552,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   // bridge structure: deck sides, parapets, pillars + physics decks
   TAG = 's.bridge';
   const concrete = srgbToLin(c3(0xb9b6ae)), concreteDark = srgbToLin(c3(0x8d8a83));
+  const onDeck = otherDeckAt(roads);
   for (const { r, info, ch, isDrive } of elevatedParts) {
     const { P, Y, hw } = info; const s = ch.struct;
     const maxY = Math.max(...Y);
@@ -1576,14 +1578,23 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       const A = d => [ax + MX[i] * d, az + MZ[i] * d], B = d => [bx + MX[i + 1] * d, bz + MZ[i + 1] * d];
       for (const side of [-1, 1]) {
         const [aox, aoz] = A(hw * side), [box, boz] = B(hw * side), [aix, aiz] = A((hw - 0.3) * side), [bix, biz] = B((hw - 0.3) * side);
-        // outer side face
-        quadGeo(s, [aox, bottomA, aoz], [box, bottomB, boz], [box, yb + parH, boz], [aox, ya + parH, aoz], [rx * side, 0, rz * side], concrete);
-        // inner parapet face
-        quadGeo(s, [bix, yb, biz], [aix, ya, aiz], [aix, ya + parH, aiz], [bix, yb + parH, biz], [-rx * side, 0, -rz * side], concrete);
-        // parapet top
-        quadGeo(s, [aix, ya + parH, aiz], [bix, yb + parH, biz], [box, yb + parH, boz], [aox, ya + parH, aoz], [0, 1, 0], concrete);
-        // physics: parapet walls
-        physQuad(ch, [aix, ya, aiz], [bix, yb, biz], [bix, yb + parH + 0.4, biz], [aix, ya + parH + 0.4, aiz]);
+        // the side in ~3 m pieces where it may run onto another deck (deckoverlap.js): walls only along the closed runs
+        const n = isDrive ? Math.max(1, Math.ceil(l / 3)) : 1, open = t => isDrive && onDeck(aox + (box - aox) * t, aoz + (boz - aoz) * t, ya + (yb - ya) * t, r);
+        for (let k0 = 0; k0 < n;) {
+          if (open((k0 + 0.5) / n)) { k0++; continue; }
+          let k1 = k0 + 1; while (k1 < n && !open((k1 + 0.5) / n)) k1++;
+          const t0 = k0 / n, t1 = k1 / n, at = (p, q, t) => p + (q - p) * t; k0 = k1;
+          const o0 = [at(aox, box, t0), at(aoz, boz, t0)], o1 = [at(aox, box, t1), at(aoz, boz, t1)], i0 = [at(aix, bix, t0), at(aiz, biz, t0)], i1 = [at(aix, bix, t1), at(aiz, biz, t1)];
+          const y0 = at(ya, yb, t0), y1 = at(ya, yb, t1), u0 = at(bottomA, bottomB, t0), u1 = at(bottomA, bottomB, t1);
+          // outer side face
+          quadGeo(s, [o0[0], u0, o0[1]], [o1[0], u1, o1[1]], [o1[0], y1 + parH, o1[1]], [o0[0], y0 + parH, o0[1]], [rx * side, 0, rz * side], concrete);
+          // inner parapet face
+          quadGeo(s, [i1[0], y1, i1[1]], [i0[0], y0, i0[1]], [i0[0], y0 + parH, i0[1]], [i1[0], y1 + parH, i1[1]], [-rx * side, 0, -rz * side], concrete);
+          // parapet top
+          quadGeo(s, [i0[0], y0 + parH, i0[1]], [i1[0], y1 + parH, i1[1]], [o1[0], y1 + parH, o1[1]], [o0[0], y0 + parH, o0[1]], [0, 1, 0], concrete);
+          // physics: parapet walls
+          physQuad(ch, [i0[0], y0, i0[1]], [i1[0], y1, i1[1]], [i1[0], y1 + parH + 0.4, i1[1]], [i0[0], y0 + parH + 0.4, i0[1]]);
+        }
       }
       const [aLx, aLz] = A(-hw), [aRx, aRz] = A(hw), [bLx, bLz] = B(-hw), [bRx, bRz] = B(hw);
       // underside
