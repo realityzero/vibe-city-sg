@@ -479,8 +479,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   away (a divided road's sidewalk line runs down the other carriageway). Open paving (ground mask B ≥ 220, off the carriageway) gets
   strollers and groups; `standable()` is the check for anyone placed off a line. Everyone walks on the left of their
   walk (`keepLeft`), so people going opposite ways pass on opposite halves; each frame `Pedestrians._giveWay` sorts the
-  walkers of each walkway along it: one closing within a metre on someone slower in its lane steps out to pass on
-  their right (if the path is wide enough and nobody comes the other way there) or falls in behind at their pace.
+  walkers of each walkway along it: one closing on someone slower in its lane steps out to pass on their right (if
+  the path is wide enough and nobody comes the other way there) or falls in behind, a metre back, at their pace.
 - People: district/hour mix (office crowds by day, nightlife districts at night, delivery riders at meal times,
   joggers on park/waterfront paths at dawn and dusk), own pace and habits (window shopping, phone, tourist photos),
   gatherings at hotspots (shopfronts, hawker centres, bars, MRT exits, bus-stop benches, tourist photo groups at

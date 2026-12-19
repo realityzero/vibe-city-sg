@@ -684,9 +684,9 @@ export class Pedestrians {
     for (const s of this.game.ambient.stations) this._addHotspot({ x: s.pos.x, z: s.pos.z, kind: 'mrt' });
   }
 
-  /** people on the same walkway give way, in order along it: one closing on someone slower within a metre ahead in its
-   * lane steps out to pass on their right where the path is wide enough and nobody comes the other way there, else
-   * falls in behind at their pace (stopped, if they stopped); people meeting head on in one line both keep left */
+  /** people on the same walkway give way, in order along it: one closing on someone slower ahead in its lane steps out
+   * to pass on their right where the path is wide enough and nobody comes the other way there, else falls in behind,
+   * a metre back, at their pace (stopped, if they stopped); people meeting head on in one line both keep left */
   _giveWay() {
     const L = this._onWalk || (this._onWalk = []); L.length = 0;
     for (const p of this.peds) {
