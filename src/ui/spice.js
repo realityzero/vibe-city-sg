@@ -30,7 +30,7 @@ export function makeTicket(ui) {
 
 /** a small amount drifting up off the cash counter: tone 'loss' (red), 'erp' (gantry amber) or 'gain' (green) */
 export function makeFloater(hud) {
-  const f = el('div', 'vc-floater vc-outline-thin');
+  const f = el('div', 'vc-floater vc-outline');
   hud.root.querySelector('.vc-hud-col').appendChild(f);
   return (text, tone = 'loss') => { f.textContent = text; f.dataset.tone = tone; restartClass(f, 'go'); };
 }
