@@ -70,7 +70,7 @@ export class Ambient {
     this.signMat = signMat;
     this.mrtBusy = false;
     // ---------------- fireworks + planes
-    this.fw = new Fireworks(game.scene, 6000);
+    this.fw = new Fireworks(game.scene, 6000, { big: game.R?.qualityName === 'low' });
     this.fwT = 0; this.fwDay = -1;
     const planeGeo = new THREE.CapsuleGeometry(1.8, 30, 4, 8); planeGeo.rotateX(Math.PI / 2);
     const wing = new THREE.BoxGeometry(34, 0.4, 5); const tail = new THREE.BoxGeometry(12, 0.3, 3); tail.translate(0, 0, 14); const fin = new THREE.BoxGeometry(0.3, 6, 4); fin.translate(0, 3, 15);
@@ -113,7 +113,7 @@ export class Ambient {
     const day = Math.floor((g.U.time.value * (g.timeScale || 1 / 60)) / 24);
     if (t >= 21 && t < 21.17 && !g.paused) {
       this.fwT -= dt;
-      if (this.fwT <= 0) { this.fwT = 0.25 + Math.random() * 0.5; this.fw.launch(new THREE.Vector3(950 + (Math.random() - 0.5) * 300, 110 + Math.random() * 90, 120 + (Math.random() - 0.5) * 200)); if (g.player.position.distanceTo(new THREE.Vector3(950, 0, 120)) < 1200) g.audio?.sfx?.('explosion', { position: new THREE.Vector3(950, 150, 120), volume: 0.25 }); }
+      if (this.fwT <= 0) { this.fwT = 0.25 + Math.random() * 0.5; if (this.fw.launch(new THREE.Vector3(950 + (Math.random() - 0.5) * 300, 110 + Math.random() * 90, 120 + (Math.random() - 0.5) * 200)) && g.player.position.distanceTo(new THREE.Vector3(950, 0, 120)) < 1200) g.audio?.sfx?.('explosion', { position: new THREE.Vector3(950, 150, 120), volume: 0.25 }); }
     }
     this.fw.update(dt);
     // planes heading east to Changi
