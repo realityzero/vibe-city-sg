@@ -55,11 +55,11 @@ export function buildSkyline(city, quality) {
   const has = id => byId.has(id);
 
   // ---- materials (shared across the cluster)
-  const finGlass = facadeMaterial({ wall: 0xe4e7e8, glass: 0x415a68, cell: [1.6, 4.2], frame: [0.17, 0.035, 0.02], lit: 0.55, seed: 71, litIntensity: 1.1, wallGlow: 0.08, glassRough: 0.05 });
+  const finGlass = facadeMaterial({ wall: 0xe4e7e8, glass: 0x415a68, cell: [1.6, 4.2], frame: [0.17, 0.035, 0.02], lit: 0.7, seed: 71, litIntensity: 1.1, wallGlow: 0.08, glassRough: 0.05 });
   const pickGlass = facadeMaterial({ wall: 0xf3f3ef, glass: 0x38545e, cell: [3.0, 3.6], frame: [0.04, 0.24, 0.1], lit: 0.6, seed: 72, warm: 0xffe2b0, litIntensity: 1.1, homes: true });
   const hdb = facadeMaterial({ wall: 0xd6d3cc, glass: 0x2f383d, cell: [2.6, 2.94], frame: [0.16, 0.28, 0.2], lit: 0.5, seed: 73, litIntensity: 1.1, wallRough: 0.85, glassMetal: 0.3, glassRough: 0.3, accent: 0.05, accentA: 0xaab8c4, accentB: 0xd9ccb2, warm: 0xfff0c8, cool: 0xe8f4ff, homes: true });
   const louvre = facadeMaterial({ wall: 0xf4f4f0, glass: 0x34444c, cell: [2.4, 3.3], frame: [0.05, 0.42, 0.05], lit: 0.5, seed: 74, litIntensity: 1.1, homes: true });
-  const louvreOffice = facadeMaterial({ wall: 0xf4f4f0, glass: 0x34444c, cell: [2.4, 4.2], frame: [0.05, 0.36, 0.05], lit: 0.55, seed: 75, litIntensity: 1.1 });
+  const louvreOffice = facadeMaterial({ wall: 0xf4f4f0, glass: 0x34444c, cell: [2.4, 4.2], frame: [0.05, 0.36, 0.05], lit: 0.7, seed: 75, litIntensity: 1.1 });
   const oTex = oasiaTexture();
   const oasiaMesh = new THREE.MeshStandardMaterial({ map: oTex, roughness: 0.75, metalness: 0.25, emissive: 0xff5a3c, emissiveMap: oTex });
   oasiaMesh.onBeforeCompile = sh => { sh.uniforms.uNight = U.night; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 0.22 * uNight;'); };
