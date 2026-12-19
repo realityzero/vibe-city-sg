@@ -121,20 +121,20 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
   sea plane and the farthest towers dissolve into the horizon at every time of day.
 - The grade aims at a humid tropical postcard by day and Singapore's light-polluted night. Day: a soft blue dome
   paling to the bright, faintly warm white of the haze low down, over a light blue-grey haze (`skyGain` dims
-  Preetham's white-paper horizon), towering cumulus standing on the horizon from early afternoon (`uTowers`: billowing
-  columns drawn in azimuth-elevation space in the cloud shader), a warm split grade. Golden hour (~17:30-19:15) and
-  dusk live in the sky shader (an apricot-to-peach dome held bright until sunset, gold-lit cumulus, sun-side glow and
-  glare, Belt of Venus, a deep blue twilight dome over a salmon band after sunset; the environment capture adds a gold
-  flare toward the low sun, so glass facing it glows), `SkySystem.update` (sun colour temperature, peach fill and warm
-  bounce, a little more haze) and `FilmGradeEffect` (`uGolden` warms the white balance of sunlit warm tones, `uNight`
-  a rose-warm neon grade over near-neutral shadows). Night: the urban sky glow (an orange-grey dome over the skyline,
-  a blue-grey zenith, sodium-lit cloud bases) is also the haze colour, so towers stand in it. Night light is emissive
-  only, no lights: `world/nightglow.js` (shop light pools on the pavements and neon on the shop fronts — framed
-  signboards, blade signs, eave lines — instanced near the camera, thick in the nightlife quarters), street-lamp
-  coronas (`Props`), and the baked street-light map (street lamps, lane and plaza lights), which lights roads,
-  pavements, people, cars, the facades' lower floors and tree crowns (these at a fraction, their green turned olive:
-  `LAMP_GAIN` in `lampfield.js`); facades also take the shop light from under their five-foot-ways, fading up the
-  wall, while the upper storeys see only the sky glow.
+  Preetham's white-paper horizon), towering cumulus standing on the horizon from early afternoon to dusk (`uTowers`:
+  billowing columns drawn in azimuth-elevation space in the cloud shader), a warm split grade. Golden hour
+  (~17:30-19:15) and dusk live in the sky shader (an apricot-to-peach dome held bright until sunset, gold-lit cumulus,
+  sun-side glow and glare, Belt of Venus, a deep blue twilight dome over a salmon band after sunset; the environment
+  capture adds a gold flare toward the low sun, so glass facing it glows), `SkySystem.update` (sun colour temperature,
+  peach fill and warm bounce, a little more haze) and `FilmGradeEffect` (`uGolden` warms the white balance of sunlit
+  warm tones, `uNight` a rose-warm neon grade over near-neutral shadows). Night: the urban sky glow (an orange-grey
+  dome over the skyline, a blue-grey zenith, sodium-lit cloud bases) is also the haze colour, so towers stand in it.
+  Night light is emissive only, no lights: `world/nightglow.js` (shop light pools on the pavements and neon on the
+  shop fronts — framed signboards, blade signs, eave lines — instanced near the camera, thick in the nightlife
+  quarters), street-lamp coronas (`Props`), and the baked street-light map (street lamps, lane and plaza lights),
+  which lights roads, pavements, people, cars, the facades' lower floors and tree crowns (these at a fraction, their
+  green turned olive: `LAMP_GAIN` in `lampfield.js`; lawns turn olive under the lamps too); facades also take the shop
+  light from under their five-foot-ways, fading up the wall, while the upper storeys see only the sky glow.
 - Budget at High, 1800x1125 on an M2: ~5-8 ms GPU for reflection + main render, 450-580 draw calls (incl. shadow and
   reflection passes), 2.5-3.3M triangles. `node tests/perf.mjs` drives Claudia's autopilot route Tanjong Pagar -> Marina
   Bay; `tests/gpuframe.mjs` measures per-feature render cost (interleaved A/B), `tests/gpuprof.mjs` per-draw GPU time,
