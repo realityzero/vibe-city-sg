@@ -693,7 +693,7 @@ export class Pedestrians {
       p.v = p.speed; p.want = p.lane;
       if (p.sw && !p.target && !p.cluster && (p.state === 'walk' || p.state === 'idle')) L.push(p);
     }
-    L.sort((a, b) => a.sw.path.o - b.sw.path.o || a.s - b.s);
+    L.sort((a, b) => a.sw.id - b.sw.id || a.s - b.s);
     for (let i = 0; i < L.length; i++) {
       const a = L[i], half = a.sw.half;
       for (let j = i + 1; j < L.length; j++) {
