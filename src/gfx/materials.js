@@ -581,10 +581,9 @@ ${SHOP_UNIT_SETUP}
         if (balc) { lo = vec2(0.03, 0.07); hi = vec2(0.97, 0.97); }
         // the window grid filtered per axis: each fades to its own average where its period goes sub-pixel, so a curtain
         // wall's floor bands (glazing between spandrels) outlast its columns by the floor-to-column ratio, 2-3x further
-        // (and floors a little later still: box-filtered bands hold up under the TAA's jitter). Fully averaged by ~2.2 px a
-        // bay, ~1.8 px a floor: a box filter one pixel wide still beats against a 2-3 px grid, as moire on the far blocks
+        // (and floors a little later still: box-filtered bands hold up under the TAA's jitter)
         vec2 fw = vec2(fwidth(vWall.x) / cw, fwidth(cell.y));   // (cell.x jumps between terrace units)
-        vec2 farA = smoothstep(vec2(0.18, 0.22), vec2(0.45, 0.55), fw);
+        vec2 farA = smoothstep(vec2(0.2, 0.25), vec2(0.6, 0.75), fw);
         float far = max(farA.x, farA.y);
         float farLit = smoothstep(0.3, 1.1, max(fw.x, fw.y));
         vec2 winA = vec2(aaPulse(cell.x - lo.x, hi.x - lo.x), aaPulse(cell.y - lo.y, hi.y - lo.y));
