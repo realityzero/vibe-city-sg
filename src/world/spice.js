@@ -352,7 +352,16 @@ export class LocalSpice {
     trackInstances(this.heli, body.boundingBox.clone().union(flagBox).expandByScalar(0.3));
     this.rotors.renderOrder = 1;
     trackInstances(this.rotors, blades.boundingBox.clone().expandByScalar(0.08));
-    this.ndp = new THREE.Group(); this.ndp.add(this.heli, this.rotors, this.discs, this.flag, this.canopies); this.ndp.visible = false; this.ndp.name = 'ndp';
+    // its navigation lights, red to port and green to starboard on the sponsons' noses, a white strobe on the aft pylon
+    // and a red beacon under the belly (what the street sees): at dusk the olive airframe is a dark shape against the
+    // sky, the lights what the eye finds. Unlit spheres (the airliners' strobes' program; no light objects), held at a
+    // few pixels however far off (updateNdp)
+    this.navLights = new THREE.Group(); this.navLights.name = 'chinookNavLights';
+    for (const [x, y, z, r, g, b] of [[-2.7, 1.6, -2.2, 5, 0.12, 0.08], [2.7, 1.6, -2.2, 0.1, 4, 0.9], [0, 6.42, 6.7, 8, 8, 8], [0, 0.6, 1.2, 6, 0.15, 0.1]]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) }));
+      m.position.set(x, y, z); this.navLights.add(m);
+    }
+    this.ndp = new THREE.Group(); this.ndp.add(this.heli, this.rotors, this.discs, this.flag, this.canopies, this.navLights); this.ndp.visible = false; this.ndp.name = 'ndp';
     g.scene.add(this.ndp);
     this.jumpers = []; this.fwT = 0; this.rot = 0;
     // the flypast's line: east to west across the bay, over the Float, on past the Padang
@@ -371,10 +380,14 @@ export class LocalSpice {
     if (run > SHOW.end || g.missions?.active) { this.endNdp(); return; }
     // the Chinook along its line at 32 m/s, the flag streaming behind it
     const k = this.at(run * 32);
-    this.heli.visible = this.rotors.visible = this.discs.visible = this.flag.visible = !!k;
+    this.heli.visible = this.rotors.visible = this.discs.visible = this.flag.visible = this.navLights.visible = !!k;
     if (k) {
       const { p, yaw } = k;
       this.heli.setMatrixAt(0, _m.compose(p, _q.setFromEuler(_e.set(0.05, yaw, 0, 'YXZ')), _s.set(1, 1, 1))); this.heli.instanceMatrix.needsUpdate = true;
+      const L = this.navLights, grow = Math.max(1, p.distanceTo(g.camera.position) / 45);
+      L.position.copy(p); L.quaternion.copy(_q);
+      for (const m of L.children) m.scale.setScalar(grow);
+      L.children[2].visible = run % 1.3 < 0.08; L.children[3].visible = (run + 0.5) % 1 < 0.2; // (the strobe's flash, the beacon's)
       this.rot += dt * 22;
       for (const [i, z, y, dir] of ROTORS) { _v.set(0, y, z).applyEuler(_e.set(0.05, yaw, 0, 'YXZ')).add(p); _m.compose(_v, _q.setFromEuler(_e.set(0.05, yaw + this.rot * dir, 0, 'YXZ')), _s); this.rotors.setMatrixAt(i, _m); this.discs.setMatrixAt(i, _m); }
       this.rotors.instanceMatrix.needsUpdate = this.discs.instanceMatrix.needsUpdate = true;
