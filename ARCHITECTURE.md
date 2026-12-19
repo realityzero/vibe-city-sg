@@ -54,16 +54,24 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 - Transparent `DoubleSide` materials get `forceSinglePass` (three.js otherwise flips `side` and bumps `material.version` twice per draw → a full program lookup every frame).
 - A material drawn both batched or instanced and plain switches program at every draw that changes between the two, and three re-derives the program's parameters each time (megabytes of garbage a second): plain meshes beside a batch or a near pool get their own copy (`twinMaterial` for patched materials: same programs). The shadow pass draws every caster without a depth material of its own with one shared `MeshDepthMaterial`: batched, instanced and skinned casters get theirs (`depthTwin`, given in warm-up; same programs). `tests/scratch/matflip.mjs` lists offenders.
 - No layout reads in per-frame UI (`ResizeObserver`-cached sizes; `restartClass()` instead of the `offsetWidth` reflow trick). Dynamic resolution resizes at most every few seconds (median frame time, hysteresis, back-off) because each resize reallocates every post target.
+- No texture uploads in steady play beyond what changes every frame (the player's bones): ANGLE on Apple GPUs
+  (Safari) writes a texture the GPU may still be reading — sampled earlier in the frame or by a frame in flight — only
+  after flushing and waiting for the GPU (`waitUntilCompleted` in the GPU process). three re-uploads a BatchedMesh's
+  draw -> instance list before every pass; the city batches (identity matrices, no colours) keep their first one.
+  `tests/mobile/uploads.mjs` lists the uploads per frame with their callers.
 - Instanced pools upload only their live prefix (`addUpdateRange`); particle pools hide themselves when empty. Line-of-sight BVHs are built for mission locations during warm-up and the rest in idle time while menus are up.
 - Tools: `tests/hitch.mjs` (start flow + clicks/pause/map with long-task attribution), `tests/profspikes.mjs` (busy spans in a CPU profile), `tests/scratch/newprogs.mjs`, `tests/scratch/matflip.mjs` (materials forcing per-draw program switches), `dev/sky.html` (sky look-dev bench).
 
 ## Frame pacing, resolution and GPU budget
 - `Game.loop()` paces ticks to a 60 Hz deadline: on 120/144 Hz displays the in-between rAF callbacks are skipped (an
   M1/M2 can't draw the city at 120; steady 60 beats uneven 70-90). Each 60 Hz slot that passes without a tick counts as
-  *missed*; `Renderer.trackFrame()` steps resolution down after two one-second windows with >2% missed slots (unless the
+  *missed*; `Renderer.trackFrame()` steps resolution down after two one-second windows with >5% missed slots (unless the
   CPU is the limit) and probes back up with backoff — down to 0.75 of the preset's pixel ratio, then the water's
   mirror of the city goes (`onShed`), and only then lower. `gpuBegin/gpuEnd` time reflection + render with
-  `EXT_disjoint_timer_query_webgl2` (a headroom hint; it includes CPU-submission gaps).
+  `EXT_disjoint_timer_query_webgl2` (a headroom hint; it includes CPU-submission gaps). iOS Low Power Mode (rAF at
+  30 Hz) is assumed only when half the slots stay missed, with callbacks ~33 ms apart, all the way down to 0.75: a GPU
+  taking 17-33 ms a frame looks the same after one step (it used to lock itself at 30 Hz). `tests/mobile/pacing.mjs`
+  emulates both; `framerate.mjs` measures the frame rate end to end (fresh browser per run, median and range).
 - Base M1 / M2 GPUs (`Renderer.detectGpu()`) start with a lower pixel ratio cap (1.0 / 1.15); the user's resolution
   scale (`setResolutionPreference`) multiplies it.
 - The sky draws **after** the opaque city (`renderOrder 0.5`; the Sky shader sits on the far plane) — drawn first, its
