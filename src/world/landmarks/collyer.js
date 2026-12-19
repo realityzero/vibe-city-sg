@@ -8,13 +8,14 @@ import {
   capGeometry, exclusionsForBuildings, footprintClearing, pca, paramSurface, tubeAlong,
 } from './common.js';
 import { WATER_LEVEL, PONTOON_DECK } from '../../core/constants.js';
+import { bayPontoons } from '../pontoons.js';
 
 const CLIFFORD_PIER = 5839, PIER_DECK = 7245, BAY_HOTEL = 5798, CUSTOMS_SHAFT = 5799, CUSTOMS_CABIN = 7244;
 const DECK_Y = 0.45;
 
 const trimesh = g => ({ type: 'trimesh', vertices: new Float32Array(g.attributes.position.array), indices: new Uint32Array([...Array(g.attributes.position.count).keys()]) });
 
-export function buildCollyer(city) {
+export function buildCollyer(city, quality, renderer, env = {}) {
   const byId = new Map(city.buildings.map(b => [b.id, b]));
   const M = materials(), B = new Bucket(), colliders = [], ex = [], clear = [];
   const stucco = new THREE.MeshStandardMaterial({ color: 0xf0ebe0, roughness: 0.7 });
@@ -99,16 +100,17 @@ export function buildCollyer(city) {
     ex.push(shaft, cabin);
   }
 
-  // the bay's floating pontoons (river-taxi jetties, the light show's platforms): pale concrete floats riding half a
-  // metre out of the water, a deck of weathered timber on top and a black rubber fender along the edge just under it
-  // (StreetDetail rails the bigger ones round)
+  // the bay's floating pontoons (river-taxi jetties, the light show's platforms; world/pontoons.js): pale concrete floats
+  // riding half a metre out of the water, a deck of weathered timber on top and a black rubber fender along the edge
+  // just under it, each reached down a gangway from the quay or over a link span from its neighbour (StreetDetail rails
+  // them round)
   const float = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8 }), timber = new THREE.MeshStandardMaterial({ color: 0x9a8268, roughness: 0.75 });
-  const fender = new THREE.MeshStandardMaterial({ color: 0x232427, roughness: 0.9 });
-  for (const p of city.pontoons || []) {
-    const r = []; for (let i = 0; i < p.length; i += 2) r.push([p[i], p[i + 1]]);
+  const fender = new THREE.MeshStandardMaterial({ color: 0x232427, roughness: 0.9 }), rail = new THREE.MeshStandardMaterial({ color: 0x7d8587, roughness: 0.5, metalness: 0.6 });
+  for (const { ring: r, gangway: g } of bayPontoons(city.pontoons || [], env.isWater || (() => true))) {
     B.add(float, extrudeFootprint(r, WATER_LEVEL - 0.4, PONTOON_DECK));
     B.add(timber, capGeometry(offsetRing(r, -0.25), PONTOON_DECK + 0.01)); // (inside the float's concrete rim)
     B.add(fender, extrudeFootprint(offsetRing(r, 0.09), PONTOON_DECK - 0.32, PONTOON_DECK - 0.08, { top: false, bottom: true }));
+    if (g) for (const [geo, mat] of gangwayParts(g)) B.add(mat === 'deck' ? timber : rail, geo);
   }
 
   const meshes = B.build({ name: 'collyer' });
@@ -122,6 +124,24 @@ export function buildCollyer(city) {
       { id: 'customshouse', name: 'Customs House', x: 510, y: 0, z: 500 },
     ],
   };
+}
+
+/** a gangway from `from` to `to` ([x, y, z], their walking surface): a 1.4 m deck of planks on two steel stringers,
+ * a handrail and a mid rail each side on posts every ~1.5 m ([geometry, 'deck' | 'rail'] pairs) */
+function gangwayParts({ from, to }) {
+  const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), L = a.distanceTo(b), out = [];
+  // local frame: x across, y up off the slope, z back from b to a (the walkway runs from z = 0 at a to z = -L at b)
+  const m = new THREE.Matrix4().lookAt(a, b, new THREE.Vector3(0, 1, 0)).setPosition(a.x, a.y + 0.02, a.z);
+  const box = (w, h, d, x, y, z, kind) => out.push([new THREE.BoxGeometry(w, h, d).translate(x, y, z).applyMatrix4(m), kind]);
+  box(1.4, 0.08, L, 0, -0.04, -L / 2, 'deck');
+  const posts = Math.max(1, Math.round(L / 1.5));
+  for (const s of [-1, 1]) {
+    box(0.1, 0.32, L, s * 0.72, -0.16, -L / 2, 'rail');
+    box(0.05, 0.05, L, s * 0.7, 1.02, -L / 2, 'rail');
+    box(0.03, 0.03, L, s * 0.7, 0.5, -L / 2, 'rail');
+    for (let k = 0; k <= posts; k++) box(0.05, 1.04, 0.05, s * 0.7, 0.52, -L * k / posts, 'rail');
+  }
+  return out;
 }
 
 let _glass = null;

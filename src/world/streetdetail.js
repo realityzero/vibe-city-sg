@@ -11,6 +11,7 @@ import { STREET, createStructMaterial } from '../gfx/materials.js';
 import { FILTER } from '../physics/physics.js';
 import { nextTask } from '../core/nextTask.js';
 import { PONTOON_DECK } from '../core/constants.js';
+import { bayPontoons } from './pontoons.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -869,21 +870,30 @@ export class StreetDetail {
     const geo = mergeGeometries([box(0.05, 1.04, 0.05, 0, 0.52, 0, 0x7d8587), box(0.05, 1.04, 0.05, 0, 0.52, 2.4, 0x7d8587),
       box(0.06, 0.05, 2.4, 0, 1.015, 1.2, 0x8b9395), box(0.03, 0.03, 2.4, 0, 0.5, 1.2, 0x7d8587)]);
     this.railings = this.pool(geo, this.metalMat, { cap: 700, radius: 150, name: 'quayrail' });
-    for (let i = 0; i < R.length; i += 4) this.railings.add(R[i], 0, R[i + 1], R[i + 2], 1, 1, R[i + 3] / 2.4);
-    // and round the decks of the bay's bigger pontoons (landmarks/collyer.js), 0.3 m in from the edge, open for a
-    // gangway in the middle of the longest side (where the boats come alongside)
-    for (const p of this.game.city.data.pontoons || []) {
-      let area = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; area += p[i] * p[j + 1] - p[j] * p[i + 1]; }
-      if (Math.abs(area) / 2 < 60) continue; // (the small ones are buoys and fender stages nobody stands on)
-      let cx = 0, cz = 0; for (let i = 0; i < p.length; i += 2) { cx += p[i] * 2 / p.length; cz += p[i + 1] * 2 / p.length; }
-      const r = []; for (let i = 0; i < p.length; i += 2) { const dx = cx - p[i], dz = cz - p[i + 1], d = Math.hypot(dx, dz) || 1; r.push([p[i] + dx / d * 0.3, p[i + 1] + dz / d * 0.3]); }
+    // (open where a pontoon's gangway comes up onto the quay or a link span onto a deck, world/pontoons.js)
+    const city = this.game.city, pontoons = bayPontoons(city.data.pontoons || [], (x, z) => city.waterEdge(x, z) > 0);
+    const ends = pontoons.flatMap(({ gangway: g }) => g ? [[g.from[0], g.from[2]], g.edge] : []);
+    const open = (ax, az, bx, bz) => ends.some(([x, z]) => {
+      const vx = bx - ax, vz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
+      return Math.hypot(x - ax - vx * t, z - az - vz * t) < 1.1;
+    });
+    for (let i = 0; i < R.length; i += 4) {
+      const x = R[i], z = R[i + 1], yaw = R[i + 2], l = R[i + 3];
+      if (!open(x, z, x + Math.sin(yaw) * l, z + Math.cos(yaw) * l)) this.railings.add(x, 0, z, yaw, 1, 1, l / 2.4);
+    }
+    // and round the pontoons' decks, 0.3 m in from the edge, open for a gangway in the middle of the longest side
+    // (where the boats come alongside)
+    for (const { ring } of pontoons) {
+      let cx = 0, cz = 0; for (const [x, z] of ring) { cx += x / ring.length; cz += z / ring.length; }
+      const r = ring.map(([x, z]) => { const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1; return [x + dx / d * 0.3, z + dz / d * 0.3]; });
       const n = r.length, len = i => Math.hypot(r[(i + 1) % n][0] - r[i][0], r[(i + 1) % n][1] - r[i][1]);
       let longest = 0; for (let i = 1; i < n; i++) if (len(i) > len(longest)) longest = i;
       for (let i = 0; i < n; i++) {
         const [ax, az] = r[i], [bx, bz] = r[(i + 1) % n], L = Math.hypot(bx - ax, bz - az), bays = Math.max(1, Math.round(L / 2.4)), bl = L / bays, yaw = Math.atan2(bx - ax, bz - az);
         for (let k = 0; k < bays; k++) {
           if (i === longest && bays > 2 && Math.abs(k + 0.5 - bays / 2) < 1) continue;
-          this.railings.add(ax + (bx - ax) * k / bays, PONTOON_DECK, az + (bz - az) * k / bays, yaw, 1, 1, bl / 2.4);
+          const x0 = ax + (bx - ax) * k / bays, z0 = az + (bz - az) * k / bays;
+          if (!open(x0, z0, x0 + (bx - ax) / bays, z0 + (bz - az) / bays)) this.railings.add(x0, PONTOON_DECK, z0, yaw, 1, 1, bl / 2.4);
         }
       }
     }
