@@ -340,8 +340,7 @@ export class StreetDetail {
     for (const n of net.nodes) {
       if (!n.signal) continue;
       stamp(n.x, n.z, n.maxHalfW + 22, 0);
-      // yellow-box junctions: most signalised crossroads of four-lane roads and wider
-      if (n.degree >= 4 && n.maxHalfW >= 6 && hash(n.x, n.z) < 0.75) stamp(n.x, n.z, n.r + 1.5, 2);
+      if (n.box) stamp(n.x, n.z, n.r + 1.5, 2); // (yellow-box junctions: roadnet picks them)
     }
     for (const p of data.pois) if (p.k === 'traffic_signals') stamp(p.x, p.z, 26, 0);
     // bus lanes (G = bus lane, A = full-day, i.e. red line): the kerb lane of 3+ lane trunk/primary/secondary
