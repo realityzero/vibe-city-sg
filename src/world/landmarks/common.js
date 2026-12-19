@@ -683,25 +683,27 @@ export function roofCorners(ring, y) {
 
 /**
  * Red aviation obstruction lights on the tall roofs (points: [x, y, z, ...]), all one Points draw: never under 3 px,
- * so the far skyline keeps its red pinpricks, each flashing slowly out of step with the rest. Hidden by day.
+ * so the far skyline keeps its red pinpricks, each flashing slowly out of step with the rest. Hidden by day. On a
+ * phone (`low`) never under 2 px and half as bright: its frame is drawn at a fraction of the screen's resolution and
+ * upscaled, and at 3 px and full strength each light bloomed into a red ball on every roof corner.
  */
-export function aviationLights(points) {
+export function aviationLights(points, low = false) {
   const n = points.length / 3, R = rng(91), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   g.setAttribute('phase', new THREE.Float32BufferAttribute(Float32Array.from({ length: n }, R), 1));
   g.computeBoundingSphere();
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 } },
+    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 }, uMinPx: { value: low ? 2 : 3 }, uGain: { value: low ? 3.5 : 7 } },
     vertexShader: /* glsl */`
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      attribute float phase; uniform float uTime, uNight, uPxH; varying float vA;
+      attribute float phase; uniform float uTime, uNight, uPxH, uMinPx, uGain; varying float vA;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = max(3.0, 1.2 * projectionMatrix[1][1] * 0.5 * uPxH / -mv.z);
-        vA = uNight * (0.5 + 0.5 * smoothstep(0.55, 0.85, 0.5 + 0.5 * sin(uTime * 1.9 + phase * 6.2832)));
+        gl_PointSize = max(uMinPx, 1.2 * projectionMatrix[1][1] * 0.5 * uPxH / -mv.z);
+        vA = uGain * uNight * (0.5 + 0.5 * smoothstep(0.55, 0.85, 0.5 + 0.5 * sin(uTime * 1.9 + phase * 6.2832)));
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */`
@@ -711,7 +713,7 @@ export function aviationLights(points) {
         #include <logdepthbuf_fragment>
         vec2 c = gl_PointCoord - 0.5; float d = dot(c, c);
         if (d > 0.25) discard;
-        gl_FragColor = vec4(vec3(7.0, 0.4, 0.22) * vA * (1.0 - 3.2 * d), 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.057, 0.031) * vA * (1.0 - 3.2 * d), 1.0);
       }`,
   });
   const pts = new THREE.Points(g, mat);
