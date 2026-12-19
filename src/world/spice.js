@@ -272,6 +272,8 @@ export class LocalSpice {
     for (const p of this.people) P.remove(p);
     this.people = [];
     this.site = S; this.getai.visible = !!S;
+    // the stage, the chairs and the bins take over the car park: nobody parks among the red stools
+    g.traffic?.parking.keepClear('getai', S && { x: S.x, z: S.z, yaw: S.yaw, x0: -7.5, x1: 7.5, z0: -4, z1: 13.5 });
     if (!S) return;
     this.getai.position.set(S.x, 0, S.z); this.getai.rotation.y = S.yaw; this.getai.updateMatrixWorld(true);
     const c = Math.cos(S.yaw), s = Math.sin(S.yaw), w = (lx, lz) => [S.x + lx * c + lz * s, S.z - lx * s + lz * c];

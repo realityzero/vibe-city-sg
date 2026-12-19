@@ -479,6 +479,9 @@ export class Traffic {
           if (car.committed !== car.lane && !this.way?.conns.has(car.nextConn)) this._stop(remain - half - 1);
         }
         const node = this.net.nodes[car.lane.to];
+        // a yellow box: in only with room for the whole car past it, as the law has it (one held up inside blocks the
+        // cross traffic, and the junction locks up)
+        if (node.box && (canStop || car.speed < 1) && this._gs < 2 && this._gap < remain - half + car.nextConn.path.length + 1.5 + car.len + car.gap0) this._stop(remain - half - 1);
         if ((canStop || car.speed < 1) && car.wait < 8) {
           // unsignalised junction: yield if occupied by crossing traffic (unless already too close to stop)
           if (sig === 'none' && node.degree >= 3 && car.wait < 4) {

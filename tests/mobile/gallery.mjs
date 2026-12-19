@@ -344,6 +344,13 @@ async function shoot(set, list) {
         const at = new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25);
         g.player.teleport(g.safe.find(at) || at, 0); // (on land: one dropped in the bay swam in shot)
         g.cameraRig.override = { position: new V(...pos), lookAt: new V(...look), snap: true, fov: 62 };
+        // traffic kept off the lens: the Flyer's view stands on Sheares Avenue's deck, where a passing van filled it
+        const cam = g.cameraRig.override.position, keep = () => {
+          if (g.cameraRig.override?.position !== cam) return;
+          for (const c of [...g.traffic.cars]) if (c.state === 'drive' && c.pos.distanceTo(cam) < 14) g.traffic.despawn(c);
+          setTimeout(keep, 100);
+        };
+        keep();
       }
     }, [pos, look, hud]);
     await h.page.waitForTimeout(hud === 'drive' ? 9000 : 3500);
