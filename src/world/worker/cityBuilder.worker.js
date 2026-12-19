@@ -271,8 +271,9 @@ const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 
 // ---------- palettes ----------
 const PAL = {
-  // (greys and grey-greens, a bronze, one faint blue: all-blue mirror glass drowned the skyline's icons)
-  glass: [0x6e7d7c, 0x3f4b4a, 0x8e9692, 0x6a5f52, 0x4f6e64, 0x30383a, 0x7b8a8c, 0x55625f, 0x9ea7a3],
+  // (greys and grey-greens, bronzes, a teal and a blue-green, one faint blue: all-blue mirror glass drowned the
+  // skyline's icons)
+  glass: [0x6e7d7c, 0x3f4b4a, 0x8e9692, 0x6a5f52, 0x4f6e64, 0x30383a, 0x7b8a8c, 0x55625f, 0x9ea7a3, 0x46717a, 0x5a8480, 0x7d6a4e],
   office: [0xd9d4c7, 0xc9c6bd, 0xb8b4aa, 0xe6e1d3, 0xa9a59b, 0xcfc4b0, 0x9c9a94],
   resi: [0xf1ede4, 0xe9e2d0, 0xdcd6cb, 0xf3e7d3, 0xe0e6e8, 0xd8cfc0],
   hdb: [0xf2efe6, 0xefe9da, 0xe8e4dc, 0xe9eef0, 0xf1e6d6, 0xe4ece0, 0xf3e3df, 0xe6e3ee, 0xf4ecd2],
@@ -285,7 +286,13 @@ const PAL = {
   station: [0x8f9aa0],
   canopy: [0xc2c4c2, 0x9fa3a4],
 };
-const ROOF_DEFAULT = { flat: 0x9b9891, terracotta: 0xa4553a, dark: 0x5b5d60, green: 0x5e8a6e };
+// the older commercial blocks (1960s-80s slab offices and walk-ups in mosaic tile or painted render: cream, buff,
+// salmon, terracotta, the odd celadon): a third of the offices and low-rise blocks without an OSM colour
+const PAL_OLD = [0xe6d3ae, 0xd8bf96, 0xdcae92, 0xc08a6a, 0xb7917a, 0xe3c7b5, 0xcdb79a, 0xafbdb5];
+// flat roofs without an OSM colour: mostly bare concrete screed in its shades of weathering, some coated in green or
+// red-oxide waterproofing, a blue-grey membrane, the odd bitumen-dark one (HDB blocks: the concretes only)
+const ROOF_DEFAULT = { dark: 0x5b5d60, flat: [0x9b9891, 0x8f8c86, 0xa7a49d, 0x858079, 0x9e9a92, 0x7c7a75, 0x6f8b72, 0x86a08a, 0x98624e, 0x8a98a0, 0x66686a] };
+const FLAT_CONCRETES = 6;
 const ROOF_CLAY = [0x9c5b36, 0x8f5a3a, 0xa86a42, 0x7f523a, 0x936147, 0x8a5a40, 0xa07050, 0x6f5548, 0xb06a40, 0x80604e, 0x94603c, 0x7a4e34];
 const pick = (arr, s) => arr[Math.floor(s * arr.length) % arr.length];
 const ROOF_CLAY_LIN = ROOF_CLAY.map(h => srgbToLin(c3(h))), FIREWALL_LIN = srgbToLin(c3(0xd6d0c3)); // (terrace roofs)
@@ -593,7 +600,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     let wallHex = painted.get(b.id) ?? b.c;
     let palette = style === STYLE.glass ? PAL.glass : style === STYLE.office ? PAL.office : style === STYLE.resi ? PAL.resi : style === STYLE.hdb ? PAL.hdb : style === STYLE.shophouse ? PAL.shophouse : style === STYLE.civic ? PAL.civic : style === STYLE.industrial ? PAL.industrial : style === STYLE.parking ? PAL.parking : style === STYLE.station ? PAL.station : style === STYLE.canopy ? PAL.canopy : PAL.lowrise;
     if ((wallHex == null || wallHex < 0) && style === STYLE.shophouse && !b.noPhys) wallHex = shopColour(cx, cz, seed);
-    else if (wallHex == null || wallHex < 0) wallHex = pick(palette, seed);
+    else if (wallHex == null || wallHex < 0) wallHex = pick((style === STYLE.office || style === STYLE.lowrise) && hash1(b.id * 4.3) < 0.35 ? PAL_OLD : palette, seed);
     let wallCol = srgbToLin(c3(maxwell ? 0xe8dcbc : wallHex));
     if (style === STYLE.glass && b.c != null) wallCol = mixc(wallCol, srgbToLin(c3(pick(PAL.glass, seed))), 0.5);
     // accent colour packed into aF2.w as hue index for HDB/shophouse shutters, + 128 * building use (tools/building-uses.mjs:
@@ -941,7 +948,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       // weathered Marseille/clay tiles in many shades, the odd re-roofed grey one
       if (roofShape && (style === STYLE.shophouse || style === STYLE.civic || style === STYLE.lowrise)) roofHex = seed < 0.88 ? pick(ROOF_CLAY, hash1(b.id * 2.3)) : ROOF_DEFAULT.dark;
       else if (roofShape) roofHex = ROOF_DEFAULT.dark;
-      else roofHex = ROOF_DEFAULT.flat;
+      else roofHex = ROOF_DEFAULT.flat[Math.floor(hash1(b.id * 5.3) * (isHdb ? FLAT_CONCRETES : ROOF_DEFAULT.flat.length))];
     }
     let roofCol = srgbToLin(c3(roofHex));
     // OSM roof:colour "red" etc. reads as plastic: pull pitched heritage roofs towards weathered clay
