@@ -195,7 +195,7 @@ class Seating {
     this.active = new Map();   // id -> its people
     this.placed = 0;
     const phone = game.peds.maxWalkers < 100;
-    this.budget = phone ? 70 : 110; this.reach = phone ? 55 : 75;
+    this.budget = phone ? 100 : 110; this.reach = phone ? 55 : 75;
     this.t = 0; this._c = []; this.at = new THREE.Vector3(1e9, 0, 0); this.fresh = false;
   }
 
@@ -300,17 +300,18 @@ class Seating {
       // the cleaner at the trolley while the centre trades, clearing the tables next to it
       if (Math.random() < stallsOpen(t)) stand(0, 0.85, Math.random() < 0.5 ? 'talk' : 'idle', 'cleaner');
     } else if (kind === 'playground') {
-      // toddlers with a grandparent or the helper in the morning; after school (still in uniform) the children, one or
-      // two grown-ups watching from the edge of the mat
-      const kids = Math.round(Math.max(1.5 * bump(t, 8.5, 11.5), (3 + 4 * h) * bump(t, 15.25, 19.25)) * (0.7 + 0.3 * Math.random()));
+      // toddlers with a grandparent or the helper from mid-morning until school lets out, each minder at the edge of the
+      // mat on their child's side; after school (still in uniform) the children, one or two grown-ups watching
+      const kids = Math.round(Math.max((1.5 + 1.5 * h) * bump(t, 8.5, 15), (3 + 4 * h) * bump(t, 15.25, 19.25)) * (0.75 + 0.25 * Math.random()));
       if (!kids) return out;
-      const small = t < 13, spots = PLAY_SPOTS.slice().sort(() => Math.random() - 0.5);
-      for (const [lx, lz, sy, fx, fz, anim] of spots.slice(0, kids)) {
+      const small = t < 15, spots = PLAY_SPOTS.slice().sort(() => Math.random() - 0.5).slice(0, kids);
+      for (const [lx, lz, sy, fx, fz, anim] of spots) {
         const height = small ? 0.95 + 0.15 * Math.random() : 1.15 + 0.3 * Math.random(), [px, pz] = at(lx, lz), [qx, qz] = at(lx + fx, lz + fz);
         out.push({ x: px, y: y + (anim === 'sit' ? sy - 0.47 * height / 1.78 : sy), z: pz, yaw: yawTo(qx - px, qz - pz), anim, variant: 'student', height });
       }
       for (let k = 0, n = small ? kids : Math.random() < 0.4 ? 2 : 1; k < n; k++) {
-        const a = Math.random() * 6.28, [px, pz] = at(Math.cos(a) * 6.4, Math.sin(a) * 4.9), [qx, qz] = at(0, 0);
+        const a = small ? Math.atan2(spots[k][1] / 4.9, spots[k][0] / 6.4) + (Math.random() - 0.5) * 0.5 : Math.random() * 6.28;
+        const [px, pz] = at(Math.cos(a) * 6.4, Math.sin(a) * 4.9), [qx, qz] = small ? at(spots[k][0], spots[k][1]) : at(0, 0);
         out.push({ x: px, y, z: pz, yaw: yawTo(qx - px, qz - pz) + (Math.random() - 0.5) * 0.6, anim: Math.random() < 0.4 ? 'idle_phone' : 'idle', variant: ['auntie', 'uncle', 'female'][Math.floor(Math.random() * 3)] });
       }
     } else if (kind === 'bench') {

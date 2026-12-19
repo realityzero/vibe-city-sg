@@ -45,7 +45,9 @@ export const VIEWS = [
   // (hdb-estate above looks at River Valley's condos; these are Bukit Merah's HDB blocks, playground and hawker centre)
   ['hdb-blocks', 9, [-1745, 30, -13], [-1885, 10, -103]],
   ['hdb-voiddeck', 11, [-1866, 1.7, -74], [-1882, 1.4, -94]],
-  ['playground', 11, [-1914, 4.5, 1], [-1896, 0.8, 22]],   // (the estate's playground, fitness corner and courtyard)
+  // the estate's playground between the blocks (the view looks past it, so the player, set a quarter of the way back
+  // from where it looks, stands on the lawn beyond the mat rather than on it)
+  ['playground', 11, [-1866.7, 4.2, 83.2], [-1849.5, 0.8, 61.7]],
   ['hawker-centre', 11, [-2580, 3, 814], [-2559, 2.5, 790]],
   // (from the square west of the KADA shophouse: the camera stood inside it, its back wall's condensers hanging in view)
   ['hawker-maxwell', 11, [-434, 3, 731], [-470, 2.5, 748]],

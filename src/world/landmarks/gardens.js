@@ -3,6 +3,7 @@ import {
   THREE, U, Bucket, materials, canvasTexture, rng, lerp, smooth, ringOf, areaCentroid, resampleRing, exclusionsForBuildings,
   tubeAlong, circlePoly, signedArea, domeGeometry, strut, flipFaces, extrudeFootprint, offsetRing, capGeometry,
 } from './common.js';
+import { BED_KINDS, BED_PATH, BED_R, bedVariant } from '../streetpieces.js';
 
 // Supertree Grove trees (x, z, height): the OSM building:part stacks' positions; their heights 25-50 m as the real
 // grove's (OSM gives most of them the same 41 m), the two the Skyway rings round and its neighbours among the tallest
@@ -424,7 +425,7 @@ export function buildGardens(city, quality) {
   const beds = gardenBeds(city, trees, quality);
   return {
     group, exclusions, colliders, update, furniture: beds,
-    woods: beds.map(([, x, z]) => [x, z, 2.6]), // (dark understorey round and between the beds, not mown lawn)
+    woods: beds.map(([, x, z]) => [x, z, BED_R + 0.8]), // (dark understorey round and between the beds, not mown lawn)
     reflective: [...staticMeshes],
     // the grove stands in an open plaza (park trees around it buried the trunks); the garden outliers in small lawns,
     // kept on Low where the outliers aren't built (park trees there filled their spots: a different garden per preset)
@@ -442,7 +443,9 @@ export function buildGardens(city, quality) {
  * The grove's planting, as street furniture (world/streetpieces.js 'bed' and 'gardenPalm': instanced near the
  * camera with the city's furniture, no draw of its own): two rings of beds round every tree's granite apron with a
  * few palms among them, and between the paths beds massed edge to edge with palms standing out of them, a few small
- * glades of lawn left open where long waves dip. [kind, x, z, yaw, h]
+ * glades of lawn left open where long waves dip. The beds are planted in drifts: low ones along the paths (flowering
+ * shrubs, a stretch of one colour, or bromeliads among ferns), behind them the taller kinds (mounded foliage, heliconia
+ * stands) where slow waves over the garden say so; each tree's inner ring flowers in one colour. [kind, x, z, yaw, h]
  */
 function gardenBeds(city, trees, quality) {
   const C = { x: 1666, z: 564, r: 100 }, hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -459,15 +462,23 @@ function gardenBeds(city, trees, quality) {
     }
     return d;
   };
+  // slow waves over the garden (-1..1): which kind a stretch of bed is planted with, and a drift's colour
+  const wave = (x, z, k) => (Math.sin(x * 0.045 + k) + Math.sin(z * 0.052 + 2 * k) + Math.sin((x + z) * 0.031 + 3 * k)) / 3;
+  const shade = (x, z) => Math.min(BED_KINDS - 1, Math.floor((wave(x, z, 4) * 0.5 + 0.5) * BED_KINDS));
+  // (the low kinds by the paths; the larger patches behind them, clear of the paving)
+  const planted = (x, z) => pathDist(x, z) < BED_R + 0.3
+    ? (wave(x, z, 1) > 0 ? bedVariant('flowers', shade(x, z)) : bedVariant('bromeliads', shade(x, z)))
+    : bedVariant(wave(x, z, 2) > 0.1 ? 'tall' : 'foliage', Math.floor(hash(x * 1.7, z) * BED_KINDS));
   const aprons = trees.map(([x, z, h]) => { const k = h / ST_H; return [x, z, trunkR(0) * k + 6.5 * k + 2.5]; });
   const out = [], taken = [];
-  const free = (x, z, r) => aprons.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar + 0.4) && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > r) && pathDist(x, z) > 2.1;
-  const put = (kind, x, z) => { const h = hash(x, z); out.push([kind, x, z, h * 6.283, hash(z, x)]); taken.push([x, z]); };
-  for (const [x, z, rp] of aprons) for (const [dr, step] of [[2.2, 2.4], [5.4, 2.7]]) {
-    const R = rp + dr, n = Math.round(2 * Math.PI * R / step);
+  const free = (x, z, r) => aprons.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar + 0.4) && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > r) && pathDist(x, z) > BED_PATH;
+  const put = (kind, x, z, h = hash(z, x)) => { out.push([kind, x, z, hash(x, z) * 6.283, h]); taken.push([x, z]); };
+  for (const [x, z, rp] of aprons) for (const [dr, step] of [[BED_PATH + 0.1, 2.4], [BED_PATH + 3.3, 2.7]]) {
+    const R = rp + dr, n = Math.round(2 * Math.PI * R / step), ring = bedVariant('flowers', Math.floor(hash(x, z) * BED_KINDS));
     for (let k = 0; k < n; k++) {
       const a = k / n * Math.PI * 2 + x, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R;
-      if (free(px, pz, 1.9)) put(dr > 3 && hash(px * 0.7, pz) < 0.12 ? 'gardenPalm' : 'bed', px, pz);
+      if (!free(px, pz, 1.9)) continue;
+      if (dr > 3 && hash(px * 0.7, pz) < 0.12) put('gardenPalm', px, pz); else put('bed', px, pz, dr > 3 ? planted(px, pz) : ring);
     }
   }
   // the planting between the paths (a little sparser on Low: fewer pieces near the camera)
@@ -476,7 +487,7 @@ function gardenBeds(city, trees, quality) {
     const x = gx + (hash(gx, gz) - 0.5) * step * 0.6, z = gz + (hash(gz, gx) - 0.5) * step * 0.6;
     if (Math.hypot(x - C.x, z - C.z) > C.r) continue;
     if (Math.sin(x * 0.07) + Math.sin(z * 0.06 + 1.3) + Math.sin((x + z) * 0.045 + 0.7) < -1.2 || !free(x, z, 2.4)) continue;
-    put(hash(z * 1.3, x) < 0.09 ? 'gardenPalm' : 'bed', x, z);
+    if (hash(z * 1.3, x) < 0.09) put('gardenPalm', x, z); else put('bed', x, z, planted(x, z));
   }
   return out;
 }

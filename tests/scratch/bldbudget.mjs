@@ -1,7 +1,8 @@
 // City geometry budget: main-pass triangles of frustum-visible city chunk meshes per category, for the look/perf views,
-// plus whole-city totals and the frame's renderer.info. node tests/scratch/bldbudget.mjs [views]
+// plus whole-city totals and the frame's renderer.info. node tests/scratch/bldbudget.mjs [views] [--url http://127.0.0.1:5174/]
 import { chromium } from '../lib/browser.mjs';
-const [only] = process.argv.slice(2);
+const [only] = process.argv.slice(2).filter((a, i, A) => !a.startsWith('--') && A[i - 1] !== '--url');
+const URL0 = process.argv.includes('--url') ? process.argv[process.argv.indexOf('--url') + 1] : 'http://127.0.0.1:5174/';
 const VIEWS = {
   perf_drive: { t: 12, cam: [-60, 3.2, 1006], look: [-60, 2.5, 960] },
   street_noon: { t: 11.5, cam: [-405, 1.9, 416], look: [-392, 3, 360] },
@@ -17,7 +18,7 @@ const browser = await chromium.launch({ headless: true, args: ['--autoplay-polic
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', e => console.log('[pageerror]', e.message));
 page.on('console', m => { if (m.type() === 'error') console.log('[error]', m.text().slice(0, 300)); });
-await page.goto('http://127.0.0.1:5174/?skipTitle&newgame&freeroam=1&fixedres', { waitUntil: 'load' });
+await page.goto(URL0 + '?skipTitle&newgame&freeroam=1&fixedres', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__game?.worldReady, null, { timeout: 120000 });
 await page.waitForTimeout(1000);
 const tot = await page.evaluate(() => {

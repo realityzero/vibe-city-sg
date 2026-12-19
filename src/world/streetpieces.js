@@ -44,7 +44,8 @@ export const C = {
   grate: lin(0x3a3c3e), shelterRoof: lin(0x5f7a70),
   // garden beds: fern and shrub greens, heliconia leaves and bracts, bromeliads, palm trunks and fronds
   fern: [0x4f8f3a, 0x3c7a30, 0x6aa244].map(lin), heliLeaf: [0x2f6e2a, 0x3f8a34].map(lin), bract: [0xd8261e, 0xf07818, 0xf2c21e].map(lin),
-  bromeliad: [0xb8304a, 0x7a2e8a, 0xd85a2a].map(lin), palmTrunk: lin(0x8a7a66), frond: [0x3f7d34, 0x4d8e3a].map(lin), soil: lin(0x3e3226), cover: lin(0x2f5e26),
+  bromeliad: [0xb8304a, 0x7a2e8a, 0xd85a2a].map(lin), palmTrunk: lin(0x8a7a66), frond: [0x3f7d34, 0x4d8e3a].map(lin), soil: lin(0x3e3226), cover: lin(0x2f5e26), edge: lin(0x2e4a22),
+  leafy: [0x8fb83a, 0x2f5e2a, 0x5a8a2e, 0x6e9a3a].map(lin), accent: [0x8a2a3a, 0x5a2a5a, 0xd8a020].map(lin),
   bin: [0x2f6a3e, 0x6f7477].map(lin), bollard: lin(0x5c6166), band: lin(0xe8c22a), granite: lin(0xa8a49c), mulch: lin(0x4a3a2c),
   // the delivery platforms' insulated boxes (green, pink, teal); the blue recycling bin and its lid
   delivery: [0x1f9e4a, 0xd6246e, 0x18b8a8].map(lin), recycle: lin(0x1f5fb0), recycleLid: lin(0x163f80),
@@ -159,6 +160,62 @@ function leaf(K, x, z, yaw, w, h, lean, col, y0 = 0.1) {
   K.quad(x - wx, y0, z - wz, x + wx, y0, z + wz, tx + wx * 0.7, h, tz + wz * 0.7, tx - wx * 0.7, h, tz - wz * 0.7, col);
   K.quad(x + wx, y0, z + wz, x - wx, y0, z - wz, tx - wx * 0.7, h, tz - wz * 0.7, tx + wx * 0.7, h, tz + wz * 0.7, col);
 }
+
+/** a rounded mound of foliage r across and t tall, its crown (if given) another colour: a shrub, or one in flower */
+function mound(K, x, z, r, t, col, top = col.map(v => v * 1.15)) {
+  K.prism(x, z, 0.1, t * 0.45, r, r * 0.95, 6, col.map(v => v * 0.85), false);
+  K.prism(x, z, t * 0.45, t * 0.8, r * 0.95, r * 0.62, 6, top, false);
+  const crown = top.map(v => v * 1.1);
+  K.cone(x, z, t * 0.8, t, r * 0.62, 6, crown, crown);
+}
+/** a rosette of n strap leaves arching out from (x, z) to `reach`, `ht` tall (bromeliads, cordylines) */
+function rosette(K, x, z, n, reach, ht, w, col, a0) {
+  for (let k = 0; k < n; k++) leaf(K, x, z, a0 + k * Math.PI * 2 / n, w, ht * (0.8 + 0.2 * (k % 2)), reach, col, 0.12);
+}
+// what a garden bed's patch is planted with: a drift is one kind across neighbouring patches (landmarks/gardens.js
+// picks it from where the patch lies, low ones along the paths), each kind in BED_KINDS variants (k: a flower colour, a
+// height); r how far a patch reaches (the low ones' small enough to sit by a path, BED_PATH m off it), R(i) the
+// variant's own random numbers
+export const BED_KINDS = 3, BED_PATH = 2.1, BED_R = 2.7;
+const BED_DRIFTS = [
+  // flowering shrubs massed low along a path, all of a drift one colour (magenta, orange or yellow), a few still green
+  { name: 'flowers', r: BED_PATH, plant(K, k, R) {
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.898 + R(i) * 0.5, d = 0.35 + 1.15 * R(i + 5), b = 0.75 + 0.25 * R(i + 10), green = pick(C.fern, R(i + 25));
+      mound(K, Math.cos(a) * d, Math.sin(a) * d, 0.38 + 0.2 * R(i + 15), 0.35 + 0.2 * R(i + 20), green, R(i + 30) < 0.3 ? green : C.bloom[k].map(c => c * b));
+    }
+  } },
+  // bromeliad rosettes among ferns, a drift of one colour family
+  { name: 'bromeliads', r: BED_PATH, plant(K, k, R) {
+    mound(K, 0.3 - 0.6 * R(1), 0.3 - 0.6 * R(2), 0.7, 0.5, pick(C.fern, R(3)));
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.898 + R(i + 30), d = 0.6 + 1.0 * R(i + 35), b = 0.8 + 0.35 * R(i + 40);
+      rosette(K, Math.cos(a) * d, Math.sin(a) * d, 6, 0.28 + 0.1 * R(i + 45), 0.32 + 0.14 * R(i + 50), 0.065, C.bromeliad[k].map(c => c * b), R(i + 55) * 3);
+    }
+  } },
+  // mounds of shrubs and ferns in mixed greens, a red or golden cordyline standing out of them; taller by variant
+  { name: 'foliage', r: BED_R, plant(K, k, R) {
+    const tall = 0.75 + 0.25 * k;
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.571 + R(i + 60) * 0.8, d = 0.7 + 1.2 * R(i + 65);
+      mound(K, Math.cos(a) * d, Math.sin(a) * d, 0.6 + 0.4 * R(i + 70), (0.6 + 0.5 * R(i + 75)) * tall, pick(C.leafy, R(i + 80)));
+    }
+    rosette(K, 0.4 * R(85) - 0.2, 0.4 * R(86) - 0.2, 5, 0.32, 1.0 + 0.4 * tall, 0.06, pick(C.accent, R(87)), R(88) * 3);
+  } },
+  // heliconia and ginger: three clumps of tall paddle leaves with red, orange or yellow bracts over a fern skirt;
+  // 1.6, 2.1 or 2.6 m tall by variant
+  { name: 'tall', r: BED_R, plant(K, k, R) {
+    const H = 1.6 + 0.5 * k;
+    for (let i = 0; i < 2; i++) mound(K, (i ? 1 : -1) * (0.9 + 0.4 * R(i + 90)), 0.5 - R(i + 92), 0.65, 0.45, pick(C.fern, R(i + 94)));
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.094 + R(i + 100), x = Math.cos(a) * 0.95, z = Math.sin(a) * 0.95, ht = H * (0.85 + 0.2 * R(i + 105));
+      for (let j = 0; j < 5; j++) leaf(K, x, z, a + j * 1.257, 0.21, ht * (0.75 + 0.06 * j), 0.45, pick(C.heliLeaf, R(i + j + 110)));
+      for (let j = 0; j < 2; j++) leaf(K, x + (j ? 0.07 : -0.07), z, a + j * 1.6, 0.07, ht * 0.7 + j * 0.15, 0.12, pick(C.bract, R(i + 120)), ht * 0.5 + j * 0.15);
+    }
+  } },
+];
+/** the bed variant (its h) planted with the drift named, variant k (0..BED_KINDS - 1) */
+export const bedVariant = (name, k) => (BED_DRIFTS.findIndex(d => d.name === name) * BED_KINDS + k + 0.5) / (BED_DRIFTS.length * BED_KINDS);
 
 // ---------------------------------------------------------------- pieces (local +z is the front; origin on the ground)
 export const PIECE = {
@@ -394,24 +451,14 @@ export const PIECE = {
       K.quad(qx, y0 - 0.16, qz, px, y0 - 0.16, pz, px, y0, pz, qx, y0, qz, col); // the valance
     }
   },
-  // a ~4 m patch of a planted garden bed (Gardens by the Bay): an irregular spread of dark mulch mostly under low ground
-  // cover, rounded mounds of ferns and shrubs, two heliconia stands (broad paddle leaves, red and orange bracts) and
-  // bromeliad rosettes; patches overlap into beds
+  // a 4-5 m patch of a planted garden bed (Gardens by the Bay): low ground cover thinning out at its ragged edge (no rim
+  // of bare mulch: patches overlap into one bed, and it fades into the darker ground round them) and on it one drift's
+  // planting (BED_DRIFTS)
   bed(K, h) {
-    const R = k => hash(h * 13.1 + k * 3.7, k * 1.3 + 0.5), rim = k => 2.1 * (0.82 + 0.18 * R(k % 9 + 50));
-    for (let k = 0; k < 9; k++) { const a = k * Math.PI * 2 / 9, b = a + Math.PI * 2 / 9; K.tri(0, 0.04, 0, Math.cos(b) * rim(k + 1), 0.04, Math.sin(b) * rim(k + 1), Math.cos(a) * rim(k), 0.04, Math.sin(a) * rim(k), C.soil); }
-    for (let k = 0; k < 2; k++) { const a = h * 7 + k * Math.PI; K.prism(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.04, 0.2, 1.3, 1.05, 7, C.cover, true); }
-    for (let k = 0; k < 3; k++) {
-      const a = k * 2.1 + h * 6, d = 0.45 + 0.8 * R(k), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 0.55 + 0.35 * R(k + 4), t = 0.4 + 0.5 * R(k + 9), col = pick(C.fern, R(k + 2));
-      K.prism(x, z, 0, t * 0.45, r, r * 0.9, 6, col, false);
-      K.prism(x, z, t * 0.45, t, r * 0.9, r * 0.4, 6, col.map(v => v * 1.12));
-    }
-    for (let k = 0; k < 2; k++) {
-      const a = k * Math.PI + h * 4, x = Math.cos(a) * 1.15, z = Math.sin(a) * 1.15, ht = 1.1 + 0.5 * R(k + 20);
-      for (let j = 0; j < 3; j++) leaf(K, x, z, a + j * 2.1, 0.2, ht * (0.85 + 0.12 * j), 0.4, pick(C.heliLeaf, R(k + j)));
-      for (let j = 0; j < 2; j++) leaf(K, x + (j ? 0.07 : -0.07), z, a + j * 1.6, 0.07, ht * 0.75 + j * 0.15, 0.12, pick(C.bract, R(k + 30)), ht * 0.55 + j * 0.15);
-    }
-    for (let k = 0; k < 2; k++) { const a = k * 3.3 + h * 9 + 1, x = Math.cos(a) * 1.6, z = Math.sin(a) * 1.6; K.prism(x, z, 0, 0.3, 0.05, 0.24, 6, pick(C.bromeliad, R(k + 40)), false); }
+    const v = Math.floor(h * VARIANTS.bed), drift = BED_DRIFTS[Math.floor(v / BED_KINDS)], R = k => hash(v * 13.1 + k * 3.7, k * 1.3 + 0.5), rim = k => drift.r * (0.88 + 0.12 * R(k % 9 + 50));
+    for (let k = 0; k < 9; k++) { const a = k * Math.PI * 2 / 9, b = a + Math.PI * 2 / 9; K.tri(0, 0.04, 0, Math.cos(b) * rim(k + 1), 0.04, Math.sin(b) * rim(k + 1), Math.cos(a) * rim(k), 0.04, Math.sin(a) * rim(k), C.edge); }
+    K.prism(0, 0, 0.04, 0.1, drift.r * 0.87, drift.r * 0.81, 9, C.cover);
+    drift.plant(K, v % BED_KINDS, R);
   },
   // a small garden palm (3-5 m): a slim ringed trunk and a crown of arching fronds, tapering to their tips
   gardenPalm(K, h) {
@@ -607,7 +654,7 @@ export const PASAR_WARES = [
 ];
 // colour variants per kind (h = (v + 0.5) / n); the order is the kind's index in the placement records
 export const VARIANTS = { kopitiam: 10, umbrella: 4, planter: 6, bench: 1, bikes: 3, cart: 3, pot: 6, stoneTable: 2, condenser: 1, playground: 4, fitness: 3, goods: 6,
-  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 12, fan: 3, trays: 2, bed: 6, gardenPalm: 3,
+  barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 12, fan: 3, trays: 2, bed: BED_DRIFTS.length * BED_KINDS, gardenPalm: 3,
   bin: 2, bollard: 1, treeBed: 3, pasar: 8, delivery: 3, recycle: 1, cleanCart: 1 };
 export const KINDS = Object.keys(VARIANTS);
 

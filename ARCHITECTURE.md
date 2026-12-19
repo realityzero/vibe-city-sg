@@ -514,9 +514,18 @@ for a while, so allocation *churn* during the load matters as well as what stays
   India, the CBD): the city builder deals each shop wall a run through its pool (`signCode` in the facade record's
   third float) whose boards clash least with those already dealt within six units, and Clarke Quay's godowns deal
   theirs round each block. Shophouses let as hotels or offices still trade at street level. A terrace's gable roof is
-  split on the same grid, a roof per unit with a plastered firewall between.
-- HDB blocks: gables (facade flag 5) colour-blocked under an accent band carrying the block's number in fat
-  signwriting (OSM `hn`, else invented); tall blocks have wider bays with a windowless shelter column every third bay;
+  split on the same grid, a roof per unit with a plastered firewall between (0.45 m proud, closed over the street); its
+  front pitch rises ~5 m back from the eaves at 25-29° and the rest of the plot falls back gently, so a row's ridges
+  line up whatever the plots' depths. Relief: the eaves cornice is a real box 0.3 m proud along the front and any side
+  on a street (near detail, `wallsNear`; its face carries the wall's record, so the shader's crown is painted on it;
+  ends capped unless the next unit's cornice carries on; the night eave neon hangs on its face). In the shader the
+  upper windows sit 0.2 m back (the shutters slide in their openings with the view, the jambs and head show as faces of
+  their own), the pilasters stand 0.12 m proud (their sides turn to the light), and a street front's arched windows
+  have glazed fanlights with radiating bars.
+- HDB blocks: gables (facade flag 5: a slab's ends, a point block's one narrowest broad face; its other faces are
+  flats' windows) colour-blocked under an accent band carrying the block's number in fat signwriting (OSM `hn`, else
+  invented); up close a common-corridor face (flag 4) is a recess 1.8 m deep behind its parapet, ray-cast in the
+  shader (doors and grilled gates, kitchen windows, shoe racks, the ceiling's tubes, potted plants over the coping); tall blocks have wider bays with a windowless shelter column every third bay;
   lift motor rooms over the lift cores and the water tank on the middle one (flag 7) crown the roof. On about half the
   blocks with a void deck, its straight side best facing a street is a row of ~5.5 m shops (the back wall's record
   carries the row in place of the block number: the unit of its Singapore Pools outlet and the row's turn through
@@ -545,7 +554,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   centre or an MRT exit at meal times, 1.8x within 160 m of an estate's playground at the commutes (07-09, 17-21)
   (`RUSH`, `ESTATE_RUSH`, `_boost`). The street crowd takes at most 2x of it
   (its people cost CPU), the far crowd all of it; paths take more walkers in a rush.
-- **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, 1.2x as many people again,
+- **Far crowd** (`entities/farcrowd.js`): from the street crowd's view radius out to 250 m, the same people per m² on
+  every preset (180 on High, ~200 on Low, whose ring starts nearer),
   walking the vetted walkways with no AI (one instanced draw of a ~300-triangle body with the crowd's material and
   clock: no program of its own, no shadow, marked moving for TAA), placed where the camera sees them (a sight ray each)
   and let go once out of the picture or hidden (one re-test a frame). A walker coming in past the view radius becomes
