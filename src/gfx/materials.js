@@ -851,6 +851,8 @@ ${SHOP_UNIT_SETUP}
           // when the exposure opens up 2-4x: at daytime strength the arches blew out to flat white. (Shops are half as
           // bright again by day: seen from the sunlit street, a trading shop read as a black shutter)
           if (ground && ((shop && !shopUse) || (fStyle > 5.5 && fStyle < 6.5))) { lampI = (0.58 + 0.2 * h) * mix(1.0, 0.5, uNight); lampCol = vec3(1.0, 0.82, 0.6); }
+          // an MRT station's glazed entrance hall: the escalators' hall lit cool white day and night
+          if (fStyle > 9.5 && fStyle < 10.5) { lampI = (0.55 + 0.2 * h) * mix(1.4, 0.5, uNight); lampCol = vec3(0.9, 0.96, 1.0); roomBase = vec3(0.68, 0.7, 0.72); }
           if (shopG) { lampI = shopOpen ? (0.62 + 0.25 * h) * mix(1.5, 0.42, uNight) : 0.0; lampCol = shopFam == 10.0 ? vec3(1.0, 0.62, 0.34) : shopFam == 4.0 || shopFam == 5.0 || shopFam == 8.0 ? vec3(1.0, 0.8, 0.58) : mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 0.9, 0.76), step(0.7, h2)); roomBase = mix(vec3(0.55, 0.38, 0.22), vec3(0.42, 0.45, 0.4), h2); }
           vec3 interior;
           if (camDist < uDetailDist && far < 0.5 && !(ground && hdb && !deckShop)) {
