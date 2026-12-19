@@ -166,7 +166,7 @@ export class CityTalk {
     const g = this.game;
     while (this.pending.length && this.t - this.pending[0].t > STALE) this.pending.shift();
     if (!this.pending.length || this.t - this.lastT < GAP) return;
-    if (g.missions.active || g.activities?.busy || g.ui._sub || g.cameraRig.override || g.player.state === 'dead' || g.audio?.voice?.radioActive) return;
+    if (g.missions.active || g.activities?.busy || g.ui._sub || g.cameraRig.override || g.player.state === 'dead' || g.audio?.voice?.busy()) return;
     const m = this.pending.find(m => this.t - m.t >= m.wait);
     if (!m) return;
     this.pending.splice(this.pending.indexOf(m), 1);
