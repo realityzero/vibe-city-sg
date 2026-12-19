@@ -140,17 +140,19 @@ export class Wanted {
       if (!n.signal || !n.edges.some(e => e.c <= 3) || h(n.id) > 0.1) continue;
       const sw = net.nearestSidewalk(n.x + 4, n.z + 4, 30);
       if (!sw) continue;
-      cams.push({ x: sw.pos.x, z: sw.pos.z, r: 32 });
+      cams.push({ x: sw.pos.x, z: sw.pos.z, r: 32, yaw: Math.atan2(sw.pos.x - n.x, sw.pos.z - n.z) });
     }
     this.cameras = cams;
     if (!cams.length) return;
-    const pole = new THREE.CylinderGeometry(0.07, 0.09, 5.2, 6).translate(0, 2.6, 0);
-    const arm = new THREE.BoxGeometry(0.08, 0.08, 0.9).translate(0, 5.0, -0.4);
+    // a matte painted pole thick enough to read from below, the housing facing the junction: a thin pole with a
+    // metallic box mirrored the sky and read as a box hanging in the air
+    const pole = new THREE.CylinderGeometry(0.11, 0.13, 5.2, 6).translate(0, 2.6, 0);
+    const arm = new THREE.BoxGeometry(0.12, 0.12, 0.9).translate(0, 5.0, -0.4);
     const box = new THREE.BoxGeometry(0.34, 0.3, 0.62).translate(0, 4.85, -0.85);
     const geo = mergeGeometries([pole.toNonIndexed(), arm.toNonIndexed(), box.toNonIndexed()]);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x8f969c, roughness: 0.45, metalness: 0.6 }), cams.length);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x6f757a, roughness: 0.7, metalness: 0.1 }), cams.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion();
-    cams.forEach((c, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), h(i + 7) * Math.PI * 2); m.compose(new THREE.Vector3(c.x, 0, c.z), q, new THREE.Vector3(1, 1, 1)); mesh.setMatrixAt(i, m); });
+    cams.forEach((c, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw); m.compose(new THREE.Vector3(c.x, 0, c.z), q, new THREE.Vector3(1, 1, 1)); mesh.setMatrixAt(i, m); });
     mesh.name = 'enforcementCameras';
     this.game.scene.add(mesh);
   }
@@ -492,12 +494,14 @@ export class Wanted {
     if (lane.s1 - s < 10) return false;
     const p = lane.path.sample(s, _p, _f);
     if (T.seen(p) && Math.hypot(p.x - v.position.x, p.z - v.position.z) < 170) return false;
-    // across every lane of the carriageway, angled nose to nose; cars on the spot are let go (out of view)
-    const lanes = net.nodes[lane.from].out.filter(o => o.edge === lane.edge);
-    for (const c of [...T.cars]) if (c.state === 'drive' && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 14) T.despawn(c);
+    // across the carriageway, nose to nose: each car turned 0.8 rad off its lane and set 1.2 m ahead of or behind its
+    // neighbour, which leaves ~0.8 m between them (turned 1.15 rad side by side, neighbours spawned 1.5 m into each
+    // other and the physics threw them apart). Every car on the spot, queued or parked too, is let go (out of view).
+    const lanes = net.nodes[lane.from].out.filter(o => o.edge === lane.edge).sort((a, b) => a.idx - b.idx);
+    for (const c of [...T.cars]) if (Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 14) T.despawn(c);
     const rb = { x: p.x, z: p.z, fx: _f.x, fz: _f.z, t: 0, cars: [], obs: [], cops: [] };
     lanes.slice(0, 3).forEach((l, k) => {
-      const q = l.path.sample(Math.min(l.s1 - 2, s), new THREE.Vector3(), _a), yaw = Math.atan2(-_a.x, -_a.z) + (k % 2 ? 1.15 : -1.15);
+      const q = l.path.sample(clamp(s + (k % 2 ? -1.2 : 1.2), l.s0, l.s1 - 2), new THREE.Vector3(), _a), yaw = Math.atan2(-_a.x, -_a.z) + (k % 2 ? 0.8 : -0.8);
       const car = new Vehicle(g, 'police', { position: q, yaw });
       car.sirenOn = true; car.driver = 'ai'; car.locked = true;
       car.setDriverControls({ throttle: 0, brake: 1, steer: 0, handbrake: true }, 0.016);

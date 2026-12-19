@@ -7,8 +7,8 @@
 // are instances, refilled as it moves (like StreetDetail's near pools); playgrounds and fitness corners show from
 // further away than a stool.
 import * as THREE from 'three';
-import { Kit, PIECE, VARIANTS, KINDS, PASAR as STALL, hash } from './streetpieces.js';
-import { getSignAtlas, PASAR_FIRST, PASAR_FOOD, SIGN_COLS, SIGN_ROWS } from '../gfx/signAtlas.js';
+import { Kit, PIECE, VARIANTS, KINDS, PASAR as STALL, STALL_TYPES, STALL_COOKS } from './streetpieces.js';
+import { getSignAtlas, PASAR_FIRST, FOOD_FIRST, FOOD_SUGARCANE, SIGN_COLS, SIGN_ROWS } from '../gfx/signAtlas.js';
 import { cityColors } from './city.js';
 import { U } from '../gfx/globals.js';
 
@@ -19,9 +19,10 @@ const BIG = new Set(['playground', 'fitness', 'tent', 'stall', 'pasar'].map(k =>
 // them and queues people up)
 const PASAR = KINDS.indexOf('pasar');
 export const marketOpen = t => t >= 18.5 && t < 23.5;
-/** a market stall's banner (PASAR_FOOD index), -1 for a goods stall; every third food stall's hotplate smokes */
-export const stallFood = (x, z, h) => Math.floor(h * STALL.VARIANTS) < STALL.FOOD ? Math.floor(hash(x + 3.1, z - 1.7) * PASAR_FOOD.length) : -1;
-const smokes = (x, z) => hash(x - 7.3, z + 2.9) < 1 / 3;
+// the hawker cooks' pots steam while the centres trade, the nearest few to the camera
+const HAWKER = KINDS.indexOf('stall'), cooking = t => t >= 6 && t < 21.5, STEAM_N = 4, STEAM_R = 50;
+/** what a market stall sells (its variant: PASAR_FOOD index, or STALL.DRINKS), -1 for a goods stall */
+export const stallFood = (x, z, h) => { const v = Math.floor(h * STALL.VARIANTS); return v <= STALL.DRINKS ? v : -1; };
 
 /**
  * The night markets' banners and the dish cards standing on their counters: quads cut from the sign atlas
@@ -56,19 +57,27 @@ function marketBanners(F) {
       const x = F[i * 6 + 1], y = F[i * 6 + 2], z = F[i * 6 + 3], yaw = F[i * 6 + 4], food = stallFood(x, z, F[i * 6 + 5]);
       cx += x / m.list.length; cz += z / m.list.length;
       if (food < 0) continue;
-      const cell = PASAR_FIRST + (food >> 1), u0 = (cell % SIGN_COLS) * cw, v0 = (Math.floor(cell / SIGN_COLS) + (food & 1) * 0.5) * rh;
       const { BOARD_Y: by, BOARD_W: bw, BOARD_H: bh } = STALL;
-      quad(x, y, z, yaw, -bw / 2, bw / 2, by - bh / 2, by + bh / 2, 1.52, u0, u0 + cw, v0 + 0.02 * rh, v0 + 0.48 * rh);
-      // two cards of the dish (the banner's photo) propped on the counter's front edge
-      const pu = u0 + (6 / 512) * cw, pv = v0 + (6 / 128) * rh, pw = (52 / 512) * cw, ph = (52 / 128) * rh;
-      for (const lx of [0.25, 0.95]) quad(x, y, z, yaw, lx - 0.15, lx + 0.15, 0.77, 1.07, 1.16, pu, pu + pw, pv, pv + ph, 0.3);
+      let pu, pv, pw, ph;
+      if (food === STALL.DRINKS) {
+        // (the drinks stall hangs the hawker centres' sugarcane board, a whole 4:1 cell, inside the backing's frame)
+        const cell = FOOD_FIRST + FOOD_SUGARCANE, u0 = (cell % SIGN_COLS) * cw, v0 = Math.floor(cell / SIGN_COLS) * rh, w = (bh + 0.1) * 2;
+        quad(x, y, z, yaw, -w, w, by - w / 4, by + w / 4, 1.52, u0, u0 + cw, v0, v0 + rh);
+        pu = u0 + (9 / 512) * cw; pv = v0 + (9 / 128) * rh; pw = (110 / 512) * cw; ph = (110 / 128) * rh;
+      } else {
+        const cell = PASAR_FIRST + (food >> 1), u0 = (cell % SIGN_COLS) * cw, v0 = (Math.floor(cell / SIGN_COLS) + (food & 1) * 0.5) * rh;
+        quad(x, y, z, yaw, -bw / 2, bw / 2, by - bh / 2, by + bh / 2, 1.52, u0, u0 + cw, v0 + 0.02 * rh, v0 + 0.48 * rh);
+        pu = u0 + (6 / 512) * cw; pv = v0 + (6 / 128) * rh; pw = (52 / 512) * cw; ph = (52 / 128) * rh;
+      }
+      // two price cards of the dish (the banner's photo) pinned to the counter's skirt, clear of the wares on top
+      for (const lx of [-0.9, 0.9]) quad(x, y, z, yaw, lx - 0.15, lx + 0.15, 0.36, 0.66, 1.207, pu, pu + pw, pv, pv + ph);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, mat);
     mesh.name = 'marketBanners'; mesh.visible = false; mesh.matrixAutoUpdate = false;
-    const smoke = m.list.filter(i => stallFood(F[i * 6 + 1], F[i * 6 + 3], F[i * 6 + 5]) >= 0 && smokes(F[i * 6 + 1], F[i * 6 + 3]))
+    const smoke = m.list.filter(i => STALL.GRILLS.includes(stallFood(F[i * 6 + 1], F[i * 6 + 3], F[i * 6 + 5])))
       .map(i => { const c = Math.cos(F[i * 6 + 4]), s = Math.sin(F[i * 6 + 4]); return new THREE.Vector3(F[i * 6 + 1] + 0.55 * c + 0.62 * s, 1.0, F[i * 6 + 3] - 0.55 * s + 0.62 * c); });
     return { mesh, x: cx, z: cz, smoke };
   });
@@ -118,6 +127,15 @@ export class StreetFurniture {
       const k = Math.floor(F[i * 6 + 1] / CELL) * 100003 + Math.floor(F[i * 6 + 3] / CELL);
       let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(i);
     }
+    // every cook's pot (world x, y, z), and the nearest of them to the camera
+    const steam = [];
+    for (let i = 0; i < this.n; i++) {
+      const o = i * 6, t = Math.floor(F[o + 5] * VARIANTS.stall) % STALL_TYPES;
+      if (F[o] !== HAWKER || !STALL_COOKS[t]) continue;
+      const [lx, ly, lz] = STALL_COOKS[t], c = Math.cos(F[o + 4]), s = Math.sin(F[o + 4]);
+      steam.push(F[o + 1] + lx * c + lz * s, F[o + 2] + ly, F[o + 3] - lx * s + lz * c);
+    }
+    this.steam = new Float32Array(steam); this.steamNear = []; this.steamT = 0; this._steamP = new THREE.Vector3();
     this.markets = marketBanners(F);
     for (const m of this.markets) game.scene.add(m.mesh);
     this.smokeT = 0;
@@ -151,15 +169,25 @@ export class StreetFurniture {
     for (let s = n; s < this.live; s++) mesh.setVisibleAt(s, false);
     this.live = n; this.at.set(x, 0, z);
     for (const m of this.markets) m.mesh.visible = this.market && Math.hypot(m.x - x, m.z - z) < FAR - 20;
+    const S = this.steam, near = [];
+    for (let k = 0; k < S.length; k += 3) { const d = Math.hypot(S[k] - x, S[k + 2] - z); if (d < STEAM_R + 25) near.push([d, k]); }
+    this.steamNear = near.sort((a, b) => a[0] - b[0]).slice(0, STEAM_N).map(e => e[1]);
   }
 
   update() {
     const c = this.game.camera.position, market = marketOpen(this.game.sky.time);
     if (market !== this.market) { this.market = market; this.refresh(c.x, c.z); }
     else if (Math.hypot(c.x - this.at.x, c.z - this.at.z) > 25) this.refresh(c.x, c.z);
-    // smoke off every third food stall's hotplate, at the market the camera is at
     const fx = this.game.fx, now = U.time.value;
-    if (!market || !fx || now < this.smokeT) return;
+    if (!fx) return;
+    // a wisp off one of the nearest cooks' pots in turn
+    if (cooking(this.game.sky.time) && this.steamNear.length && now >= this.steamT) {
+      this.steamT = now + 0.03;
+      const k = this.steamNear[Math.floor(Math.random() * this.steamNear.length)], S = this.steam;
+      if (Math.hypot(S[k] - c.x, S[k + 2] - c.z) < STEAM_R) fx.steam(this._steamP.set(S[k], S[k + 1], S[k + 2]));
+    }
+    // smoke off the grills, at the market the camera is at
+    if (!market || now < this.smokeT) return;
     this.smokeT = now + 0.06;
     for (const m of this.markets) if (m.smoke.length && Math.hypot(m.x - c.x, m.z - c.z) < 120) fx.grillSmoke(m.smoke[Math.floor(Math.random() * m.smoke.length)]);
   }
