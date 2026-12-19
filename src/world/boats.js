@@ -23,8 +23,10 @@ const INNER = [[760, -70], [870, -80], [930, 0], [900, 110], [820, 190], [760, 2
 const TURN = [-680, -427]; // where the river taxis turn round, upstream of Robertson Quay
 // dragon boats: laps inside the inner loop (clear of every other boat's)
 const DRAGON = [[830, -5], [858, 10], [866, 50], [858, 90], [830, 105], [802, 90], [794, 50], [802, 10]];
-// river taxis lying at the steps: [a point on the quay, how many] (Clarke Quay's north bank, Boat Quay's south one)
-const STEPS = [[-395, -338, 4], [35, -126, 4]];
+// river taxis lying at the steps and the bay's jetties: [a point on the quay, how many, the taxis' line past it]
+// (Clarke Quay's north bank, Boat Quay's south one; Merlion Park's jetty on the promontory's south side, the
+// Esplanade's below its promenade)
+const STEPS = [[-395, -338, 4, RIVER], [35, -126, 4, RIVER], [630, 60, 3, BAY], [815, -195, 3, BAY]];
 const BARGE = [975, 280]; // the show barge, moored off the Event Plaza (Spectra: 20:00 and 21:00)
 const DAY = [6.5, 18.5], SHOW = [[20, 20.25], [21, 21.25]];
 const KEEP = 6; // m to starboard of the river's middle
@@ -231,7 +233,7 @@ export class Boats {
     this.dragonMesh.visible = day; this.barge.visible = !day;
     for (const b of this.list) if (b.kind === 'dragon') b.collider.setEnabled(day);
     this.moored = [];
-    for (const [qx, qz, n] of STEPS) for (const m of this._berths(qx, qz, n)) {
+    for (const [qx, qz, n, line] of STEPS) for (const m of this._berths(qx, qz, n, line)) {
       m.rid = R.add('bumboat', colours[this.moored.length % colours.length], { pool: false }); m.phase = Math.random() * 6.28;
       game.physics.world.createCollider(game.physics.R.ColliderDesc.cuboid(1.45, 1.2, 5.5).setTranslation(m.x, WATER_LEVEL + 0.7, m.z).setRotation({ x: 0, y: Math.sin(m.yaw / 2), z: 0, w: Math.cos(m.yaw / 2) }).setCollisionGroups(FILTER.static));
       this.moored.push(m);
@@ -246,13 +248,14 @@ export class Boats {
     game.physics.onStep(h => this.fixedStep(h));
   }
 
-  /** up to n berths alongside the quay nearest (qx, qz): every 14 m along the river's middle line from there, 2.5 m off
-   * the waterline, the hull all on the water and clear of the taxis' lanes; heading up- or downstream */
-  _berths(qx, qz, n) {
+  /** up to n berths alongside the quay nearest (qx, qz): every 14 m along the taxis' line (the river's middle, the bay
+   * loop) from there, 2.5 m off the waterline, the hull all on the water and clear of the taxis' lanes; heading either
+   * way along it */
+  _berths(qx, qz, n, line) {
     const water = (x, z) => this.game.city.isWater(x, z);
     let best = null;
-    for (let i = 0; i + 1 < RIVER.length; i++) {
-      const [ax, az] = RIVER[i], [bx, bz] = RIVER[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), t = Math.max(0, Math.min(L, ((qx - ax) * dx + (qz - az) * dz) / L));
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [ax, az] = line[i], [bx, bz] = line[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), t = Math.max(0, Math.min(L, ((qx - ax) * dx + (qz - az) * dz) / L));
       const d = Math.hypot(ax + dx * t / L - qx, az + dz * t / L - qz);
       if (!best || d < best.d) best = { ax, az, ux: dx / L, uz: dz / L, t, L, d };
     }
