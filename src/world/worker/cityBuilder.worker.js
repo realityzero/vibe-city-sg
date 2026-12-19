@@ -8,6 +8,7 @@ import { hallLayout } from './hawkerhall.js';
 import { FOOD_FIRST, FOOD_COUNT, SIGN_POOLS, DISTRICT_POOL, signCode, blockCode } from '../../gfx/signAtlas.js';
 import { districtAt } from '../../ui/districts.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from '../groundmask.js';
+import { TOWER_MAX_H } from '../../core/constants.js';
 
 const STYLE = { glass: 0, office: 1, resi: 2, hdb: 3, shophouse: 4, lowrise: 5, civic: 6, parking: 7, canopy: 8, industrial: 9, station: 10, plain: 11 };
 const LANE_W = 3.3;
@@ -228,7 +229,8 @@ const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 
 // ---------- palettes ----------
 const PAL = {
-  glass: [0x5d7f8f, 0x34506b, 0x8d9aa3, 0x6a5d4f, 0x4f7466, 0x2d3640, 0x7894a8, 0x506a7c, 0x9fb3bd],
+  // (greys and grey-greens, a bronze, one faint blue: all-blue mirror glass drowned the skyline's icons)
+  glass: [0x6e7d7c, 0x3f4b4a, 0x8e9692, 0x6a5f52, 0x4f6e64, 0x30383a, 0x7b8a8c, 0x55625f, 0x9ea7a3],
   office: [0xd9d4c7, 0xc9c6bd, 0xb8b4aa, 0xe6e1d3, 0xa9a59b, 0xcfc4b0, 0x9c9a94],
   resi: [0xf1ede4, 0xe9e2d0, 0xdcd6cb, 0xf3e7d3, 0xe0e6e8, 0xd8cfc0],
   hdb: [0xf2efe6, 0xefe9da, 0xe8e4dc, 0xe9eef0, 0xf1e6d6, 0xe4ece0, 0xf3e3df, 0xe6e3ee, 0xf4ecd2],
@@ -246,9 +248,11 @@ const ROOF_CLAY = [0x9c5b36, 0x8f5a3a, 0xa86a42, 0x7f523a, 0x936147, 0x8a5a40, 0
 const pick = (arr, s) => arr[Math.floor(s * arr.length) % arr.length];
 const ROOF_CLAY_LIN = ROOF_CLAY.map(h => srgbToLin(c3(h))), FIREWALL_LIN = srgbToLin(c3(0xd6d0c3)); // (terrace roofs)
 // a tall tower's roof is a pale plant deck, ringed by pale aluminium plant screens (dark OSM roof colours, and the glass
-// tint on the screens' inner faces, read as a black hole from the air); spires in light metal
-const DECK = 0xc4c2bb, SCREEN_LIN = srgbToLin(c3(0xc9cdcf)), SPIRE_LIN = srgbToLin(c3(0xd3d6d8));
-const CROWNS = ['tiers', 'tiers', 'garden', 'spire', 'spire'];
+// tint on the screens' inner faces, read as a black hole from the air)
+const DECK = 0xc4c2bb, SCREEN_LIN = srgbToLin(c3(0xc9cdcf));
+// (no spires: the skyline's towers are flat-topped under the airport's height limit, and a needle on one read as a
+// building that isn't there; null keeps the plain hollow crown)
+const CROWNS = ['tiers', 'tiers', 'garden', null, null];
 
 async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], paint = [], crowned = [], placed = [], chunkSize = 300, quality = 'high' }) {
   const painted = new Map(paint); // [building id, wall colour]: landmarks that know a building's real colours
@@ -505,8 +509,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   }
   // ---- crowns for the skyline's ~40 tallest towers: the flat-roofed glass and office ones, one per tower (OSM maps many
   // as building parts side by side; parts that are already a crown, a few floors over a lower part, keep theirs), each by
-  // its seed: setback tiers, a tier over a sky garden, or a spire up through the hollow crown (not where a landmark
-  // already crowns the tower)
+  // its seed: setback tiers, a tier over a sky garden, or just the hollow crown (not where a landmark already crowns
+  // the tower)
   const crownOf = new Map(), landmarkCrowned = new Set(crowned);
   {
     const tall = city.buildings.filter(b => (b.s === STYLE.glass || b.s === STYLE.office) && !b.r && b.h > 120 && b.h - (b.m || 0) > 60 && !landmarkCrowned.has(b.id)).sort((a, c) => c.h - a.h);
@@ -531,7 +535,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     const hawker = isHawkerHall(b, outer, Math.abs(area2(outer)) / 2);
     if (hawker) rebuilt.push(b.id);
     // (a single-storey hall's OSM height is its roof's; the stalls stand under a 4.6 m colonnade below it)
-    const top = hawker ? Math.min(b.h, 4.5 * (b.l || 1) + 3) : b.h;
+    const top = hawker ? Math.min(b.h, 4.5 * (b.l || 1) + 3) : Math.min(b.h, TOWER_MAX_H);
     const base = b.m || 0;
     const ch = chunk(b.noPhys ? coarseKey(cx, cz) : chunkKey(cx, cz));
     // colours
@@ -564,7 +568,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     const wallTop = roofShape ? Math.max(base + 1, topAdj - roofH) : top;
     if (style === STYLE.shophouse) floorH = Math.max(2.9, (wallTop - Math.max(base, 0)) / Math.max(1, Math.round(b.l || 2)));
     // a procedural crown's setback tier is inset by 11% of the tower's width (20% over a sky garden)
-    const crown = crownOf.get(b.id), crownO = crown && crown !== 'spire' && flatParapet && !holes.length ? obb(outer) : null;
+    const crown = crownOf.get(b.id), crownO = crown && flatParapet && !holes.length ? obb(outer) : null;
     const tierD = crown === 'garden' ? 0.2 : 0.11, tierRing = crownO ? recessRing(outer, outer.map(() => Math.max(crown === 'garden' ? 4 : 2.5, crownO.Wd * tierD))) : null;
     const tiers = !!tierRing;
     // other tall towers get a hollow crown: the facade runs on past the roof slab (hides the plant, finishes the skyline)
@@ -1061,7 +1065,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       else if (crown === 'garden') { // the sky garden round the crown's tier
         const k = [0.45, 0.4, 0.34].find(f => inside(0, 0, ro.L * f, ro.Wd * f));
         if (k) decal(22, 0, 0, ro.L * k, ro.Wd * k);
-      } else if (tiers || crown === 'spire') { /* the crown fills the roof */ }
+      } else if (tiers) { /* the crown fills the roof */ }
       else if ((style === STYLE.glass || style === STYLE.office) && top > 150 && ro.L > 26 && ro.Wd > 24 && inside(0, 0, 10, 10)) decal(20, 0, 0, 10, 10);
       else if (style === STYLE.resi && top > 30 && r0 < 0.45 && ro.L > 24 && ro.Wd > 14 && inside(0, 0, Math.min(14, ro.L * 0.3), Math.min(5, ro.Wd * 0.2))) decal(21, 0, 0, Math.min(14, ro.L * 0.3), Math.min(5, ro.Wd * 0.2));
       else if (isHdb && ro.L > 16 && ro.Wd > 9) { // SolarNova: PV arrays on HDB roofs
@@ -1084,19 +1088,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           boxGeo(S, x, roofY, z, ha, (big ? 2.2 : 0.9) + lrand(k + 70) * 0.8, hq, col);
         }
       }
-      // a spire from the deck up through the hollow crown: a slender square frustum on the roof's axes
-      if (crown === 'spire') {
-        TAG = 's.spire';
-        const H = Math.min(48, Math.max(24, top * 0.16)), w0 = Math.min(3.5, Math.max(1.6, ro.Wd * 0.09)), w1 = 0.35;
-        const k = (w0 - w1) / H, nl = Math.hypot(1, k);
-        for (const [a, q] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-          const nx = ux * a + vx * q, nz = uz * a + vz * q, tx = -nz, tz = nx;
-          const corner = (w, y, s) => [ro.cx + nx * w + tx * w * s, y, ro.cz + nz * w + tz * w * s];
-          quadGeo(S, corner(w0, roofY, -1), corner(w0, roofY, 1), corner(w1, roofY + H, 1), corner(w1, roofY + H, -1), [nx / nl, k / nl, nz / nl], SPIRE_LIN);
-        }
-      }
       // antenna masts / lightning spires on the tallest towers
-      else if (top > 160 && !b.noPhys && seed > 0.35 && !tiers && !landmarkCrowned.has(b.id)) {
+      if (top > 160 && !b.noPhys && seed > 0.35 && !tiers && !landmarkCrowned.has(b.id)) {
         TAG = 's.mast';
         const h = 8 + seed * 14, [x, z] = P(ro.L * 0.15, 0);
         boxGeo(S, x, roofY, z, 0.25, h + (top - roofY), 0.25, srgbToLin(c3(0xb0b4b8)));
