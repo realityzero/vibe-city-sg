@@ -639,13 +639,17 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       hdbO = obb(outer);
       hdbSlab = !!hdbO && hdbO.L > hdbO.Wd * 1.8;
       const corr = hash1(b.id * 5.3) < 0.5 ? 1 : -1;
+      // a point block has flats' windows on every face but one, its number painted up the narrowest broad face (half
+      // its faces blank was a tower of 20-30 m blind walls, which no HDB tower is)
+      let gi = -1, gLen = 1e9;
       for (let i = 0; i < nE; i++) {
         const [nx, nz, len] = edgeN(i);
         if (!hdbO) break;
         const du = nx * hdbO.ux + nz * hdbO.uz, dv = nx * -hdbO.uz + nz * hdbO.ux;
         if (hdbSlab) { if (Math.abs(du) > 0.8 && len > 6 && len < 26) eFlag[i] = 5; else if (dv * corr > 0.8 && len > 16) eFlag[i] = 4; }
-        else if (len > 10 && len < 34 && hash1(b.id + i * 1.7) < 0.5) eFlag[i] = 5;
+        else if (len > 10 && len < 34 && len < gLen) { gi = i; gLen = len; }
       }
+      if (gi >= 0) eFlag[gi] = 5;
       if (!b.noPhys && base < 0.5 && top > 14 && !holes.length) {
         const r2 = recessRing(outer, new Array(nE).fill(3.0));
         if (r2) recess = { ring: r2, D: new Array(nE).fill(3.0), pw: 0.75, step: 6.5, first: false, flag: 3 };
