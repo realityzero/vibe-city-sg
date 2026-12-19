@@ -28,9 +28,9 @@ await page.addInitScript(GPU_ACCOUNTING);
 await page.addInitScript(() => {
   const F = window.__frames = { busy: [], gap: [], on: false };
   const raf = window.requestAnimationFrame.bind(window);
-  let frameStart = 0, frameBusy = 0, lastTs = 0;
+  let frameStart = 0, frameBusy = 0;
   window.requestAnimationFrame = cb => raf(ts => {
-    if (ts !== frameStart) { if (F.on && frameStart) { F.busy.push(frameBusy); F.gap.push(ts - lastTs); } lastTs = frameStart || ts; frameStart = ts; frameBusy = 0; }
+    if (ts !== frameStart) { if (F.on && frameStart) { F.busy.push(frameBusy); F.gap.push(ts - frameStart); } frameStart = ts; frameBusy = 0; }
     const t = performance.now(); try { cb(ts); } finally { frameBusy += performance.now() - t; }
   });
 });
