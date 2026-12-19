@@ -140,17 +140,19 @@ export class Wanted {
       if (!n.signal || !n.edges.some(e => e.c <= 3) || h(n.id) > 0.1) continue;
       const sw = net.nearestSidewalk(n.x + 4, n.z + 4, 30);
       if (!sw) continue;
-      cams.push({ x: sw.pos.x, z: sw.pos.z, r: 32 });
+      cams.push({ x: sw.pos.x, z: sw.pos.z, r: 32, yaw: Math.atan2(sw.pos.x - n.x, sw.pos.z - n.z) });
     }
     this.cameras = cams;
     if (!cams.length) return;
-    const pole = new THREE.CylinderGeometry(0.07, 0.09, 5.2, 6).translate(0, 2.6, 0);
-    const arm = new THREE.BoxGeometry(0.08, 0.08, 0.9).translate(0, 5.0, -0.4);
+    // a matte painted pole thick enough to read from below, the housing facing the junction: a thin pole with a
+    // metallic box mirrored the sky and read as a box hanging in the air
+    const pole = new THREE.CylinderGeometry(0.11, 0.13, 5.2, 6).translate(0, 2.6, 0);
+    const arm = new THREE.BoxGeometry(0.12, 0.12, 0.9).translate(0, 5.0, -0.4);
     const box = new THREE.BoxGeometry(0.34, 0.3, 0.62).translate(0, 4.85, -0.85);
     const geo = mergeGeometries([pole.toNonIndexed(), arm.toNonIndexed(), box.toNonIndexed()]);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x8f969c, roughness: 0.45, metalness: 0.6 }), cams.length);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x6f757a, roughness: 0.7, metalness: 0.1 }), cams.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion();
-    cams.forEach((c, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), h(i + 7) * Math.PI * 2); m.compose(new THREE.Vector3(c.x, 0, c.z), q, new THREE.Vector3(1, 1, 1)); mesh.setMatrixAt(i, m); });
+    cams.forEach((c, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw); m.compose(new THREE.Vector3(c.x, 0, c.z), q, new THREE.Vector3(1, 1, 1)); mesh.setMatrixAt(i, m); });
     mesh.name = 'enforcementCameras';
     this.game.scene.add(mesh);
   }
