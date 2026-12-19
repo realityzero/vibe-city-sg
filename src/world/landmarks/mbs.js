@@ -105,12 +105,13 @@ function wavyFascia(B, ring, y0, y1, mat, amp = 1.1, wave = 40) {
 export function buildMBS(city, quality) {
   const M = materials();
   // hotel towers: a strong horizontal band of blue-grey glass on every floor between pale aluminium spandrels, split
-  // into rooms by slim mullions; at night the light is the rooms' (warm white, most of them lit, some behind curtains:
-  // from across the bay even bands floor over floor) and the spandrels, a metal that shone with the day sky, go dark
+  // into rooms by slim mullions; at night the light is the rooms' (warm white, nine in ten lit, some behind curtains:
+  // from across the bay bands floor over floor, stacks of floors fuller or emptier) and the spandrels, a metal that shone with the day sky, go dark
   // with the night's but for a faint wash from the floodlights at their feet: not an even cream wall. (The glass is
   // barely a mirror: as one it gave back the warm night haze, the whole tower a cream sheen)
-  const towerMat = facadeMaterial({ wall: 0xdfe3e4, glass: 0x3a5463, cell: [4.3, 3.47], frame: [0.04, 0.36, 0.04], lit: 0.8, vary: 0.6, curtains: 0.35, hotel: true, seed: 3, litIntensity: 0.5, warm: 0xffd8a8, cool: 0xffefd8, glassRough: 0.1, glassMetal: 0.14, wallRough: 0.35, wallMetal: 0.7, wallGlow: 0.02, wallGlowColor: 0xffe6c8, wallGlowY: [10, 70, 0.2] });
-  const innerMat = facadeMaterial({ wall: 0x9aa3a8, glass: 0x2e3b42, cell: [3.0, 3.47], frame: [0.1, 0.3, 0.05], lit: 0.25, seed: 5, litIntensity: 1.6 });
+  const towerMat = facadeMaterial({ wall: 0xdfe3e4, glass: 0x3a5463, cell: [4.3, 3.47], frame: [0.04, 0.36, 0.04], lit: 0.92, vary: 0.6, curtains: 0.35, hotel: true, seed: 3, litIntensity: 0.43, warm: 0xffd8a8, cool: 0xffefd8, glassRough: 0.1, glassMetal: 0.14, wallRough: 0.35, wallMetal: 0.7, wallGlow: 0.02, wallGlowColor: 0xffe6c8, wallGlowY: [10, 70, 0.2] });
+  // (the slot between a tower's legs: its few lit rooms in twos and threes, not an office's whole lit floors)
+  const innerMat = facadeMaterial({ wall: 0x9aa3a8, glass: 0x2e3b42, cell: [3.0, 3.47], frame: [0.1, 0.3, 0.05], lit: 0.25, homes: true, seed: 5, litIntensity: 1.6, warm: 0xffd8a8, cool: 0xffefd8 });
   const hullMat = new THREE.MeshStandardMaterial({ color: 0xe9ebec, roughness: 0.4, metalness: 0.35 });
   // the SkyPark's underside, washed with light from the tower tops at night (the hull reads as a lit ship's keel)
   const keelMat = uplitMaterial(0xdfe8ff, 0.3, { y0: DECK - 2.2 - HULL, y1: DECK - 1, floor: 0.25, base: 0xe9ebec, rough: 0.4, metal: 0.35 });
