@@ -24,10 +24,13 @@
 .vc-ticket.warn .amt { color: #9a8fae; text-decoration: line-through calc(var(--u) * .45) rgba(207,24,64,.8); }
 @keyframes vc-stamp { to { opacity: 1; transform: rotate(-13deg) scale(1); } }
 
-/* the camera's flash: only exists (has a layer) while it plays */
-.vc-camflash { position: absolute; inset: 0; z-index: 4; background: #f4f8ff; opacity: 0; display: none; pointer-events: none; }
-.vc-camflash.go { display: block; animation: vc-camflash .45s ease-out both; }
-@keyframes vc-camflash { 0% { opacity: .9; } 100% { opacity: 0; } }
+/* the camera's flash: a short burst from above the road, softer on a phone held close; only has a layer while it plays */
+.vc-camflash { position: absolute; inset: 0; z-index: 4; opacity: 0; display: none; pointer-events: none; --peak: .8;
+  background: radial-gradient(ellipse 60% 75% at 72% 18%, #f4f8ff, rgba(244,248,255,.55) 35%, rgba(244,248,255,0) 72%); }
+.vc-camflash.go { display: block; animation: vc-camflash .3s ease-out both; }
+.vc-touchmode .vc-camflash { --peak: .45; }
+.vc-touchmode .vc-camflash.go { animation-duration: .25s; }
+@keyframes vc-camflash { 0% { opacity: var(--peak); } 100% { opacity: 0; } }
 
 /* ---------------------------------------------------------------- cash floater beside the money (left of the HUD) */
 .vc-hud-col { position: relative; }
