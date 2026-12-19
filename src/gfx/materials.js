@@ -827,8 +827,13 @@ ${SHOP_UNIT_SETUP}
             vec2 tl = (vec2(hash12(cid + fSeed * 11.0), hash12(cid.yx + fSeed * 23.0)) - 0.5) * 0.012;
             fNTilt = (viewMatrix * vec4(Tw * tl.x + vec3(0.0, tl.y, 0.0), 0.0)).xyz * (1.0 - far);
             // far off, the panels' tilts and the mullions' shadow lines are sub-pixel and a curtain wall is one smooth sheet
-            // of glass: it mirrors the sky a little more, so it still reads as glass, not as a grey slab
-            fSpecOcc = mix(1.0, gSpec * (1.0 + 0.6 * far), win);
+            // of glass: it mirrors the sky a little more, so it still reads as glass, not as a grey slab. Nor do its
+            // panels' tilts break up what it mirrors any more: patches of brighter and duller reflection (~25 m by 7
+            // floors, big enough to outlast the far fade) stand in for them, and its upper floors mirror more sky than
+            // its lower ones, which face the towers opposite
+            float batch = smoothstep(0.25, 0.75, vnoise(vec2(vWall.x / 25.0 + wallId * 3.7, cell.y / 7.0 + fSeed * 11.0)));
+            gAlb *= 0.8 + 0.4 * batch;
+            fSpecOcc = mix(1.0, gSpec * (1.0 + 0.6 * far) * (0.7 + 0.6 * batch) * mix(0.75, 1.2, clamp(cell.y / nFloors, 0.0, 1.0)), win);
           } else if (fStyle > 9.5) {
             gAlb = vec3(0.05, 0.07, 0.08); gMetal = 0.3; gRough = 0.08; transmit = 0.8;
           } else {
