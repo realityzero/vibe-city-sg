@@ -76,7 +76,18 @@ class InstancePool {
     this.owners = new Array(max);       // slot -> owner record
     this.count = 0;
     this.dirty = false;
+    // a pool none of whose members moved this frame (all parked, or stopped at the lights) draws without the moving
+    // mark, so temporal AA accumulates it like the static world (gfx/taa.js; its material may be shared: each draw sets it)
+    this.moved = true; this.still = false;
+    this.mesh.onBeforeRender = () => { this.mesh.material.stencilWrite = !this.still; };
     scene.add(this.mesh);
+  }
+  /** writes slot's matrix, noting whether it changed */
+  place(slot, m) {
+    const a = this.mesh.instanceMatrix.array, e = m.elements, o = slot * 16;
+    for (let i = 0; i < 16; i++) if (a[o + i] !== e[i]) { this.moved = true; break; }
+    this.mesh.setMatrixAt(slot, m);
+    this.dirty = true;
   }
   alloc(owner) {
     if (this.count >= this.max) return -1;
@@ -90,7 +101,7 @@ class InstancePool {
     const last = --this.count;
     let moved = null;
     if (slot !== last) {
-      this.mesh.getMatrixAt(last, _m); this.mesh.setMatrixAt(slot, _m);
+      this.mesh.getMatrixAt(last, _m); this.place(slot, _m);
       for (let i = 0; i < 3; i++) this.paint.array[slot * 3 + i] = this.paint.array[last * 3 + i];
       for (let i = 0; i < 4; i++) this.lights.array[slot * 4 + i] = this.lights.array[last * 4 + i];
       moved = this.owners[last];
@@ -98,10 +109,11 @@ class InstancePool {
     }
     this.owners[last] = undefined;
     this.mesh.count = this.count;
-    this.dirty = true;
+    this.dirty = true; this.moved = true; // (a car gone: its pixels are not the static world's history)
     return moved;
   }
   flush() {
+    this.still = !this.moved; this.moved = false;
     if (!this.dirty) return;
     // upload only the live prefix (pools are sized for the worst case; most slots are empty)
     const n = Math.max(1, this.count);
@@ -171,9 +183,8 @@ export class TrafficRenderer {
     }
     // park far away until the first setTransform
     _m.makeTranslation(0, -1000, 0);
-    body.mesh.setMatrixAt(car.slot, _m);
-    for (const w of car.wheels) w.pool.mesh.setMatrixAt(w.slot, _m);
-    body.dirty = true; wp.dirty = true;
+    body.place(car.slot, _m);
+    for (const w of car.wheels) w.pool.place(w.slot, _m);
     this.cars.set(car.id, car);
     return car.id;
   }
@@ -211,8 +222,8 @@ export class TrafficRenderer {
     if (tilt && !car.far) {
       const e = _l.makeRotationFromQuaternion(tilt).elements, h = 0.5;
       e[12] = -e[4] * h; e[13] = h - e[5] * h; e[14] = -e[6] * h; // rotate about (0, h, 0): t = p - R p
-      P.mesh.setMatrixAt(car.slot, _b.multiplyMatrices(_m, _l));
-    } else P.mesh.setMatrixAt(car.slot, _m);
+      P.place(car.slot, _b.multiplyMatrices(_m, _l));
+    } else P.place(car.slot, _m);
     if (lights) {
       packLights(lights, lightArr);
       P.lights.array.set(lightArr, car.slot * 4);
@@ -228,8 +239,7 @@ export class TrafficRenderer {
       if (ws.x < 0 || ws.left) { _q3.setFromAxisAngle(Y, Math.PI); _q.multiply(_q3); }
       _l.compose(_v.set(ws.x, ws.y, ws.z), _q, _s.set(width, r, r));
       _w.multiplyMatrices(_m, _l);
-      w.pool.mesh.setMatrixAt(w.slot, _w);
-      w.pool.dirty = true;
+      w.pool.place(w.slot, _w);
     }
   }
 
