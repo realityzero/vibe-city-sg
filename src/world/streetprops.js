@@ -81,7 +81,8 @@ export class StreetProps {
       return false;
     };
     // a string from (x0, z0) to (x1, z1) at height y: lanterns every ~1.5 m on a sagging wire, a light pool under
-    // every third one in the street-light map (the paving under the strings glows warm at night)
+    // every third one in the street-light map — faint: paper lanterns light little, and the strings' pools overlap into
+    // one even field (at a street lamp's strength they lit a whole lantern street, walls and all, like day)
     const LM = game.props?.light;
     const hang = (x0, z0, x1, z1, y) => {
       const span = Math.hypot(x1 - x0, z1 - z0), n = Math.max(3, Math.round(span / 1.5)), sag = Math.min(0.9, span * 0.06);
@@ -89,7 +90,7 @@ export class StreetProps {
       for (let k = 0; k <= n; k++) {
         const t = k / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = y - Math.sin(t * Math.PI) * sag;
         wire.push(x, h, z);
-        if (k > 0 && k < n) { lanterns.push(x, h - 0.45, z); if (LM && k % 3 === 0) LM.add(x, z, 5.5, 0.22); }
+        if (k > 0 && k < n) { lanterns.push(x, h - 0.45, z); if (LM && k % 3 === 0) LM.add(x, z, 5.5, 0.08); }
       }
       wire.push(NaN, NaN, NaN); // (end of a string)
       return true;
