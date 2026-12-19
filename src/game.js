@@ -65,10 +65,10 @@ installTextureRelease();
 const params = new URLSearchParams(location.search);
 const HOSPITAL = new THREE.Vector3(-1585, 0, 818);      // Singapore General Hospital, Outram
 const POLICE_HQ = new THREE.Vector3(-1088, 0, 860);     // Bukit Merah East NPC / Cantonment
-// (facing down Mosque Street to South Bridge Road and the mosque's gate: the first frame of play is the street)
-// (facing the mosque wall, not down the street: a new game fills the safehouse view at load and then cuts to the cold
-// open; looking down busy Mosque Street costs ~80 MB more at that load-to-intro hand-over on the phone)
-export const SAFEHOUSE = { pos: new THREE.Vector3(-392, 0, 404), facing: Math.PI / 2, name: 'Galaxy Pods Capsule Hotel' };
+// (on Mosque Street's kerb, 4 m off Masjid Jamae's wall: pressed to it, the follow view was half wall with a trunk at
+// the lens. Facing along the mosque, not down the street: a new game fills the safehouse view at load and then cuts to
+// the cold open; looking down busy Mosque Street costs ~80 MB more at that load-to-intro hand-over on the phone)
+export const SAFEHOUSE = { pos: new THREE.Vector3(-388.8, 0, 402), facing: Math.PI / 2, name: 'Galaxy Pods Capsule Hotel' };
 const JUMP_KEY = 'vc-jump';
 const START_PARAMS = ['checkpoint', 'mission', 'freeroam', 'skipTitle', 'autostart', 'newgame'];
 

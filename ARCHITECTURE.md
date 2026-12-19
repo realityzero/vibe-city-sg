@@ -329,12 +329,20 @@ for a while, so allocation *churn* during the load matters as well as what stays
   `tests/scratch/boatroutes.mjs` checks every loop sample and anchorage against the water mask and sails the fleet.
 - The follow camera uses frame-rate independent smoothing, a softer vertical follow and a fast-but-not-instant pull-in.
   Its collision sweeps a ball, not a ray, back along the boom against the city, the landmarks, the sight blockers and
-  other vehicles (`FILTER.cameraBoom`: a bus stopped behind held the lens inside it; a car's roof lies under the boom),
-  and the near plane never reaches past the free room round the lens, so it can't cut into a wall
-  beside the boom; pulled in to the subject's head (a wall at their back), the player is hidden.
-  Thin occluders between it and Tommy (trunks, lamp posts, traffic-light poles: `core/occluders.js`, from the tree /
-  lamp grids) are cut by pushing the near plane just past them — never into the subject or the ground at the screen's
-  foot. On phone-sized screens the chase view sits further back and higher. Cutscene overrides can `track(camera, dt)`
+  the vehicles one can take (`FILTER.cameraBoom`; not traffic, see below), and the near plane never reaches past the
+  free room round the lens, so it can't cut into a wall beside the boom; pulled in to the subject's head (a wall at
+  their back), the player is hidden. A boom pinned short (under 60% for 0.4 s) while the player stands and nobody
+  steers the view swings round to whichever heading ±20° / ±40° has the most room (`CameraRig.swingRound`, one ball
+  cast a frame). Occluders between it and the player (`core/occluders.js`, from the tree / lamp grids and the bus
+  stops): a trunk's bark is collapsed in the tree shader (`Vegetation.cutTrees`, up to four; the crown stays) and a bus
+  shelter left out (`StreetProps.cutShelters`), which works hard by a wall too, where the near plane must stay short of
+  the wall; lamp posts and traffic-light poles are cut by pushing the near plane just past them — never into the
+  subject or the ground at the screen's foot. Traffic is hidden instead of swept: a car whose box comes within 1.2 m of
+  the lens, or within 3 m and between the lens and the subject seen from above (`Traffic.lens`, run once the camera
+  has moved). As colliders on the boom, a car parked behind pressed the lens into the player's back and one queued
+  behind the player's car cramped the view down over it; under the boom, they filled the bottom of the view. A
+  pedestrian the lens is pressed into (people aren't in the sweep) is hidden too. Cutscene shots show everything. On
+  phone-sized screens the chase view sits further back and higher. Cutscene overrides can `track(camera, dt)`
   (run after the world moved, so a tracking shot stays locked to the interpolated car); `blendFrom()` eases a
   cutscene's last shot into the follow view.
 - Driving juice (`world/juice.js`): near misses (boxes on the ground plane followed through the pass) pay cash and hype

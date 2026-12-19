@@ -14,7 +14,8 @@ import { trackBodies, motionBounds } from '../../gfx/taa.js';
 const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _l = new THREE.Matrix4(), _b = new THREE.Matrix4();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _s = new THREE.Vector3();
-const ONE = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+const ONE = new THREE.Vector3(1, 1, 1), NONE = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+const COLLAPSED = new THREE.Matrix4().makeScale(0, 0, 0);
 const _c = new THREE.Color();
 const lightArr = [0, 0, 0, 0];
 const MOTION_MAX = 768; // cars and wheels whose motion vectors one frame draws (the rest reproject like the static world)
@@ -203,6 +204,17 @@ export class TrafficRenderer {
     return car.id;
   }
 
+  /** A hidden car is drawn collapsed to a point (body, wheels, headlight pool): at once, and by every setTransform
+   * after (flush() before the frame is drawn). Shown again, it is drawn by its next setTransform. */
+  setHidden(id, hidden) {
+    const car = this.cars.get(id);
+    if (!car || car.hidden === hidden) return;
+    car.hidden = hidden;
+    if (!hidden) return;
+    car.pool.place(car.slot, COLLAPSED);
+    for (const w of car.wheels) w.pool.place(w.slot, COLLAPSED);
+  }
+
   setColor(carOrId, color) {
     const car = typeof carOrId === 'number' ? this.cars.get(carOrId) : carOrId;
     if (!car) return;
@@ -232,7 +244,7 @@ export class TrafficRenderer {
     const car = this.cars.get(id);
     if (!car) return;
     const A = car.T.A, P = car.pool;
-    _m.compose(position, quaternion, car.scale);
+    _m.compose(position, quaternion, car.hidden ? NONE : car.scale);
     if (tilt && !car.far) {
       const e = _l.makeRotationFromQuaternion(tilt).elements, h = 0.5;
       e[12] = -e[4] * h; e[13] = h - e[5] * h; e[14] = -e[6] * h; // rotate about (0, h, 0): t = p - R p
@@ -259,11 +271,16 @@ export class TrafficRenderer {
 
   update() {
     vehicleTime.value = performance.now() / 1000;
+    this.flush();
+    this._updatePools();
+    this.frame++;
+  }
+
+  /** uploads the instances placed since the last flush */
+  flush() {
     for (const T of this.types.values()) T.pool.flush();
     for (const p of Object.values(this.wheelPools)) p.flush();
     for (const p of Object.values(this.farPools)) p.flush();
-    this._updatePools();
-    this.frame++;
   }
 
   // the nearest cars with headlights on this frame get a light pool on the road ahead of them, fading out by 110 m

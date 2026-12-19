@@ -220,6 +220,17 @@ function archSurround(x, z, n, w, y0, y1, fw, d) {
   s.lineTo(hw, y0); s.lineTo(hw, y1); s.absarc(0, y1, hw, 0, Math.PI, false); s.lineTo(-hw, y0); s.closePath();
   return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 4 }).applyMatrix4(onWall(x, 0, z, n));
 }
+/** Louvred shutters filling an opening w wide from y0 up to y1, in a wall's frame (onWall): slats `pitch` apart,
+ * each sloping down and out from `zb` to `zf` over its upper `slat` share with its underside back in under the next
+ * (one closed zigzag: no gaps to see through), two leaves meeting at a stile, a rail across their middle. */
+function louvres(w, y0, y1, zb = 0.03, zf = 0.1, pitch = 0.15, slat = 0.72) {
+  const hw = w / 2, pos = [], quad = (ya, za, yb, zb2) => pos.push(-hw, ya, za, -hw, yb, zb2, hw, yb, zb2, -hw, ya, za, hw, yb, zb2, hw, ya, za);
+  const n = Math.round((y1 - y0) / pitch), p = (y1 - y0) / n;
+  for (let i = 0; i < n; i++) { const yt = y1 - i * p, yb = yt - p * slat; quad(yt, zb, yb, zf); quad(yb, zf, yt - p, zb); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return [g, new THREE.BoxGeometry(0.07, y1 - y0, 0.05).translate(0, (y0 + y1) / 2, zf + 0.01),
+    new THREE.BoxGeometry(w, 0.08, 0.05).translate(0, y0 + (y1 - y0) * 0.45, zf + 0.01)];
+}
 /** a wall's frame at (x, y, z), `off` out from a wall facing n: x across the wall, y up, z out along n */
 const onWall = (x, y, z, n, off = 0) => new THREE.Matrix4().makeBasis(new THREE.Vector3(n[1], 0, -n[0]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n[0], 0, n[1])).setPosition(x + n[0] * off, y, z + n[1] * off);
 /** The largest rectangle, its sides along `dir` and across it, that fits inside `ring` at least `margin` from its walls
@@ -276,6 +287,7 @@ function masjidJamae(B, city, P, out) {
   B.add(P.green, extrudeFootprint(offsetRing(r, 0.06), H + 0.45, H + 0.8, { top: false })); // (the coping)
   // the walls in bays of tall arched windows between pilasters: each window's green louvred shutters under a dark
   // fanlight, in a moulded surround standing proud of the wall over a projecting sill; pilasters, capped, between bays
+  const shutter = louvres(1.3, 1.1, 4.4);
   for (const e of edgesOf(r)) {
     const n = Math.floor(e.l / 3.6), at = t => [e.p[0] + e.d[0] * t, e.p[1] + e.d[1] * t];
     if (!n) continue;
@@ -287,7 +299,8 @@ function masjidJamae(B, city, P, out) {
     }
     for (let k = 0; k < n; k++) {
       const [x, z] = at((k + 0.5) * e.l / n), yaw = Math.atan2(e.n[0], e.n[1]);
-      B.add(P.green, arch(x, z, e.n, 1.3, 1.1, 4.4));
+      const wall = onWall(x, 0, z, e.n);
+      for (const g of shutter) B.add(P.green, g, wall);
       B.add(P.fanlight, new THREE.CircleGeometry(0.65, 8, 0, Math.PI).applyMatrix4(onWall(x, 4.4, z, e.n, 0.04)));
       B.add(P.white, new THREE.BoxGeometry(1.3, 0.1, 0.1).rotateY(yaw).translate(x + e.n[0] * 0.05, 4.4, z + e.n[1] * 0.05)); // (the transom)
       B.add(P.white, archSurround(x, z, e.n, 1.3, 1.1, 4.4, 0.22, 0.16));

@@ -1,7 +1,9 @@
 // Follow-camera clipping probe: every frame, does the near plane cut into geometry (the city's walls, the landmarks'
 // colliders, the sight blockers: roofs, gables, five-foot-way ceilings), and is the subject hidden from the lens by a wall?
+// Also: is a car drawn right at the lens (one under the boom fills the bottom of the view)?
 // Scenarios: the new game's spawn by Masjid Jamae (settled, then a yaw sweep at three pitches), a walk down a
-// five-foot way, an alley drive and a yaw sweep in the alley. Also times CameraRig.update (micro-benchmark).
+// five-foot way, an alley drive and a yaw sweep in the alley, an MPV parked at the player's back and one stopped behind the
+// player's car. Also times CameraRig.update (micro-benchmark).
 //   node tests/scratch/camclip.mjs --url http://127.0.0.1:4345/ --out /tmp/vc-cam/run [--set phone|desktop]
 import { launch, IPHONE12 } from '../mobile/lib.mjs';
 import fs from 'fs';
@@ -21,7 +23,7 @@ await page.evaluate(() => {
   const g = __game, R = g.physics.R, rig = g.cameraRig, cam = g.camera, P = g.physics;
   const SIGHT_RAY = (129 << 16) | 129; // physics.js FILTER.sightRay: the city, landmarks, ground and sight blockers
   const PAD = 0.15;
-  const V = cam.position.constructor, f = new V(), c = new V(), d = new V();
+  const V = cam.position.constructor, f = new V(), c = new V(), d = new V(), k = new V(), vp = cam.projectionMatrix.clone();
   const rec = { on: false, frames: [] };
   const orig = rig.update.bind(rig);
   rig.update = (dt, input) => {
@@ -37,7 +39,26 @@ await page.evaluate(() => {
     // the lens behind a wall: geometry between the subject and the near plane's centre
     d.subVectors(c, rig.target); const L = d.length(); d.divideScalar(L);
     const b = P.raycast(rig.target, d, L, SIGHT_RAY);
-    rec.frames.push({ dist: rig.curDist, near: n, clip, clipPad, blocked: !!b && b.toi < L - 0.02, x: cam.position.x, y: cam.position.y, z: cam.position.z });
+    // the cars drawn round the lens: how far the nearest box is from it, and the biggest share of the screen one's box
+    // covers (projected corners' bounds)
+    let car = Infinity, share = 0;
+    vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    for (const t of g.traffic.cars) {
+      if (t.far || t.lensHidden) continue;
+      const s = t.spec, cs = Math.cos(t.yaw), sn = Math.sin(t.yaw), dx = cam.position.x - t.pos.x, dz = cam.position.z - t.pos.z;
+      if (Math.hypot(dx, dz) > 12) continue;
+      const ex = Math.max(0, Math.abs(dx * cs - dz * sn) - s.width / 2), ez = Math.max(0, Math.abs(dx * sn + dz * cs) - s.length / 2);
+      car = Math.min(car, Math.hypot(ex, Math.max(0, cam.position.y - t.pos.y - s.height, t.pos.y - cam.position.y), ez));
+      let x0 = 1, x1 = -1, y0 = 1, y1 = -1, front = 0;
+      for (const a of [-1, 1]) for (const bb of [-1, 1]) for (const hh of [0, s.height]) {
+        const lx = a * s.width / 2, lz = bb * s.length / 2;
+        k.set(t.pos.x + lx * cs + lz * sn, t.pos.y + hh, t.pos.z - lx * sn + lz * cs).applyMatrix4(vp);
+        if (k.z > 1) continue;
+        front++; x0 = Math.min(x0, k.x); x1 = Math.max(x1, k.x); y0 = Math.min(y0, k.y); y1 = Math.max(y1, k.y);
+      }
+      if (front) share = Math.max(share, Math.max(0, Math.min(1, x1) - Math.max(-1, x0)) * Math.max(0, Math.min(1, y1) - Math.max(-1, y0)) / 4);
+    }
+    rec.frames.push({ dist: rig.curDist, near: n, clip, clipPad, blocked: !!b && b.toi < L - 0.02, car, share, x: cam.position.x, y: cam.position.y, z: cam.position.z });
   };
   const idle = { mouse: { dx: 0, dy: 0, wheel: 0 }, hit: () => false, down: () => false, gamepad: () => null };
   window.__probe = {
@@ -88,6 +109,8 @@ await page.evaluate(() => {
   };
 });
 
+const CAR_AT_LENS = 0.9; // m from the lens to a car's box: it fills the bottom of the view
+const CAR_FILLS = 0.25;  // share of the screen a car's box covers (in the car-behind cases: one under the boom)
 const summary = {};
 const wait = ms => page.waitForTimeout(ms);
 const run = async (name, fn) => {
@@ -103,6 +126,8 @@ const run = async (name, fn) => {
   const near = fr.map(x => x.near).sort((a, b) => a - b);
   summary[name] = {
     frames: fr.length, clip: fr.filter(x => x.clip).length, clipPad: fr.filter(x => x.clipPad).length, blocked: fr.filter(x => x.blocked).length,
+    carAtLens: fr.filter(x => x.car < CAR_AT_LENS).length, carNearest: +Math.min(...fr.map(x => x.car)).toFixed(2),
+    carShare: +Math.max(...fr.map(x => x.share)).toFixed(2), carFills: fr.filter(x => x.share > CAR_FILLS).length,
     near: [near[0], near[near.length >> 1], near[near.length - 1]].map(v => +v.toFixed(2)),
     dist: [Math.min(...fr.map(x => x.dist)), Math.max(...fr.map(x => x.dist))].map(v => +v.toFixed(2)),
     distReversals: osc, maxDistStep: +maxStep.toFixed(3),
@@ -115,7 +140,7 @@ const shot = name => page.screenshot({ path: `${OUT}/${SET}-${name}.png` });
 // 1. the spawn, as the gallery frames it and as a new game starts (game.js SAFEHOUSE)
 for (const [tag, facing] of [['gallery', -2.14], ['newgame', Math.PI / 2]]) {
   await run(`spawn-${tag}`, async () => {
-    await page.evaluate(fc => { const g = __game; g.player.teleport(new g.camera.position.constructor(-392, 0, 404), fc); g.cameraRig.yaw = fc; g.cameraRig.pitch = -0.18; }, facing);
+    await page.evaluate(fc => { const g = __game; g.player.teleport(new g.camera.position.constructor(-388.8, 0, 402), fc); g.cameraRig.yaw = fc; g.cameraRig.pitch = -0.18; }, facing);
     await wait(3000); await shot(`spawn-${tag}`);
   });
 }
@@ -162,10 +187,37 @@ if (al) {
   });
   summary.benchCarUs = +(await page.evaluate(() => __probe.bench())).toFixed(1);
 }
+// 4. an MPV parked at the player's back on Mosque Street, and one stopped right behind the player's car (the boom runs over
+// its roof: the lens came to rest at its rear window)
+const ROAD = { x: -390, z: 396.3, yaw: Math.atan2(-0.870, -0.493) }; // (Mosque Street's middle, facing South Bridge Road)
+await run('car-behind-foot', async () => {
+  await page.evaluate(r => {
+    const g = __game, V = g.camera.position.constructor, bx = Math.sin(r.yaw), bz = Math.cos(r.yaw), sx = bz, sz = -bx;
+    const at = new V(r.x + sx * 2.4, 0, r.z + sz * 2.4);
+    if (g.player.vehicle) g.player.exitVehicle(true);
+    g.player.teleport(at, r.yaw); g.cameraRig.yaw = r.yaw; g.cameraRig.pitch = -0.18;
+    window.__mpv = g.traffic.park({ x: at.x + bx * 3.6, y: 0, z: at.z + bz * 3.6, yaw: r.yaw, type: 'mpv', color: 0x2b2f36 });
+  }, ROAD);
+  await wait(2500); await shot('car-behind-foot');
+  for (const k of [-0.3, -0.15, 0.15, 0.3]) { await page.evaluate(([y, k]) => { __game.cameraRig.yaw = y + k; }, [ROAD.yaw, k]); await wait(400); }
+});
+await run('car-behind-car', async () => {
+  await page.evaluate(r => {
+    const g = __game, V = g.camera.position.constructor; g.traffic.despawn(window.__mpv);
+    g.player.teleport(new V(r.x, 0, r.z), r.yaw); g.debugCar('infernus');
+  }, ROAD);
+  await wait(1500);
+  await page.evaluate(() => {
+    const g = __game, v = g.player.vehicle, y = v.yaw(), bx = Math.sin(y), bz = Math.cos(y), gap = v.spec.length / 2 + 0.6 + 2.45;
+    g.traffic.park({ x: v.position.x + bx * gap, y: 0, z: v.position.z + bz * gap, yaw: y, type: 'mpv', color: 0x2b2f36 });
+    g.cameraRig.yaw = y; g.cameraRig.pitch = g.cameraRig.compact ? -0.19 : -0.14;
+  });
+  await wait(2500); await shot('car-behind-car');
+});
 if (errs.length) summary.pageErrors = errs.slice(0, 3);
 fs.writeFileSync(`${OUT}/${SET}-summary.json`, JSON.stringify(summary, null, 1));
 console.log(JSON.stringify(summary, null, 1));
 await h.browser.close();
-const bad = Object.entries(summary).filter(([, s]) => s.clip || s.blocked).map(([k]) => k);
-console.log(bad.length ? `FAIL: the near plane cuts geometry or the lens is behind a wall in ${bad.join(', ')}` : 'PASS: no clipping');
+const bad = Object.entries(summary).filter(([k, s]) => s.clip || s.blocked || s.carAtLens || (k.startsWith('car-') && s.carFills)).map(([k]) => k);
+console.log(bad.length ? `FAIL: the near plane cuts geometry, the lens is behind a wall or a car is drawn at it in ${bad.join(', ')}` : 'PASS: no clipping');
 process.exitCode = bad.length ? 1 : 0;
