@@ -590,7 +590,7 @@ if (uNight > 0.0 && uHotel > 0.5) {
   totalEmissiveRadiance += col * L * uLitI * fWin * uNight;
 } else if (uNight > 0.0) {
   float hr = lmHash(fId * 1.37 + uSeed), dh = lmHash(fId * 2.1 + 9.0);
-  float on, share, tenant, colLod;
+  float on, share, tenant, colLod, glow = 0.0;
   if (uHomes > 0.5) {
     // a hotel's or flat's few rooms lit together at the share of the block of 6 floors they are in (about the building's)
     float blkY = fId.y - mod(fId.y, 6.0);
@@ -611,6 +611,7 @@ if (uNight > 0.0 && uHotel > 0.5) {
     on = uVary < 0.01 || lobby || tenantFloor(fId.y, uSeed, side, uLit) > 0.5 ? step(hr, 0.96) : step(hr, 0.03);
     share = uVary < 0.01 || lobby ? 1.0 : tenantLit(fId.y + fF.y, fFw.y, uSeed, side, uLit);
     colLod = smoothstep(0.6, 2.0, fFw.y);
+    glow = tenantGlow(fFw.y);
   }
   // lamps and curtains by the room (an office's open plan varies little); a room's light falls off toward its side
   // walls and the ceiling line: soft panes, not solid lit rectangles
@@ -620,7 +621,7 @@ if (uNight > 0.0 && uHotel > 0.5) {
   float coolS = uHomes > 0.5 ? 0.28 : 0.75;
   vec3 lc = mix(uWarm, uCool, step(1.0 - coolS, lmHash(vec2(tenant, fId.y * uHomes) + 3.1 + uSeed)));
   float farLit = smoothstep(0.3, 1.1, max(fFw.x, fFw.y));
-  float litAmt = mix(on, share * 0.94, farLit);
+  float litAmt = mix(glow, 1.0, mix(on, share * 0.94, farLit));
   float dimAvg = mix(0.8, uCurtains * (0.18 + 0.1 * uCurtains) + (1.0 - uCurtains) * (0.775 + 0.225 * uCurtains), uVary * (0.4 + 0.6 * uHomes));
   vec3 col = mix(lc, mix(uWarm, uCool, coolS), colLod);
   totalEmissiveRadiance += col * litAmt * uLitI * mix(dim * pane, dimAvg * 0.72, farLit) * fWin * uNight;
@@ -630,7 +631,7 @@ if (uNight > 0.0) {
   totalEmissiveRadiance += uWallGlow * (1.0 - fWin) * uNight * (uWallGlowY.z + (1.0 - uWallGlowY.z) * up * up);
 }`);
   };
-  mat.customProgramCacheKey = () => 'lmfacade7';
+  mat.customProgramCacheKey = () => 'lmfacade8';
   return mat;
 }
 

@@ -409,9 +409,10 @@ export class SkySystem {
     this.scene.fog.density = this.fogBase * THREE.MathUtils.lerp(0.64, 1, night) * (1 + this.rain * 11) * (1 + 0.5 * gold);
     U.fogColor.value.copy(fog); U.fogDensity.value = this.scene.fog.density;
 
-    // window lighting schedules (fraction of windows lit)
+    // window lighting schedules (fraction of windows lit). The CBD works late: most office floors stay lit through the
+    // evening, emptying from 21:00
     const h = t;
-    const officeSched = h < 6 ? 0.1 : h < 8 ? 0.3 : h < 18 ? 0.6 : h < 21 ? 0.55 - (h - 18) * 0.1 : h < 24 ? 0.25 - (h - 21) * 0.04 : 0.12;
+    const officeSched = h < 6 ? 0.1 : h < 8 ? 0.3 : h < 18 ? 0.6 : h < 21 ? 0.68 - (h - 18) * 0.05 : h < 24 ? 0.53 - (h - 21) * 0.12 : 0.12;
     const resiSched = h < 5 ? 0.06 : h < 7 ? 0.2 : h < 18 ? 0.12 : h < 23 ? 0.5 : 0.28;
     LIT.office.value = officeSched * Math.max(night, 0.0) + (1 - night) * 0.0;
     LIT.resi.value = resiSched * night;

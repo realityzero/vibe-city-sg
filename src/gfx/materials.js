@@ -169,9 +169,9 @@ ${SHOP_UNIT_SETUP}
           win *= step(0.0, cell.y) * step(cell.y, nFloors - 0.02);
           bool resi = fStyle > 1.5 && fStyle < 4.5;
           float litFrac = resi ? uResiLit : uOfficeLit;
-          litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.3, 1.75, fract(fSeed * 41.3))), 0.0, 1.0);
+          litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.55, 1.5, fract(fSeed * 41.3))), 0.0, 1.0);
           float lit = resi ? mix(step(hash13(vec3(cid.yx + 17.0, fSeed * 31.0)), litFrac), litFrac, smoothstep(0.3, 1.0, max(fw.x, fw.y)))
-                           : tenantLit(cell.y, fw.y, fSeed, normalize(vWN.xz + 1e-4), litFrac);
+                           : mix(tenantGlow(fw.y) * uNight, 1.0, tenantLit(cell.y, fw.y, fSeed, normalize(vWN.xz + 1e-4), litFrac));
           vec3 lampCol = resi ? vec3(1.0, 0.7, 0.42) : vec3(0.85, 0.9, 1.0);
           vec3 gAlb = fStyle < 0.5 ? mix(vec3(0.03), wallCol * 1.1, 0.75) : vec3(0.02, 0.025, 0.03);
           albedo = mix(albedo, gAlb, win);
@@ -197,7 +197,7 @@ const FACADE_VBODY = /* glsl */`vWall = aWall;
 export function createFacadeMaterial({ reflection = false } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   if (reflection) return patch(mat, {
-    key: 'facade-refl-v3', specMul: 1.35, hf: false,
+    key: 'facade-refl-v4', specMul: 1.35, hf: false,
     uniforms: { ...COMMON_U(), uRec: FACADE_REC },
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
@@ -206,7 +206,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
     fragAfterEmissive: `totalEmissiveRadiance += fEmis;`,
   });
   return patch(mat, {
-    key: 'facade-v4', specMul: 1.35,
+    key: 'facade-v5', specMul: 1.35,
     uniforms: { ...COMMON_U(), uSigns: { value: getSignAtlas() }, uInterior: { value: makeInteriorAtlas() }, uSunDirF: U.sunDir, uRec: FACADE_REC,
       uLamp: STREET.lamp, uLampOrigin: STREET.lampOrigin, uLampSize: STREET.lampSize, uStreetGlow: STREET.glow, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
@@ -604,7 +604,7 @@ ${SHOP_UNIT_SETUP}
         bool homes = resi || ground;   // lit window by window
         float litFrac = resi ? uResiLit : uOfficeLit;
         // occupancy differs per building: one tower still glowing at 23:00, its neighbour nearly dark
-        litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.3, 1.75, fract(fSeed * 41.3))), 0.0, 1.0);
+        litFrac = clamp(litFrac * (resi ? mix(0.7, 1.3, fract(fSeed * 23.7)) : mix(0.55, 1.5, fract(fSeed * 41.3))), 0.0, 1.0);
         if (ground) litFrac = max(litFrac, 0.6 * uNight);
         // Lit windows come in levels of detail, each the mean of the one below, so a far skyline reads as floors lit and
         // never as confetti. Offices light by the tenant (shaderlib.js TENANCY): whole floors, all round or one side of the
@@ -863,7 +863,7 @@ ${SHOP_UNIT_SETUP}
             // tenant's lamp colour until its floors do)
             float homeLod = smoothstep(0.25, 0.75, max(fw.y, fw.x / 2.5));
             float share = homes ? mix(blkLit, litFrac, smoothstep(3.0, 5.0, fw.y)) : offShare;
-            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit);
+            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(tenantGlow(fw.y) * uNight, 1.0, mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit));
             lampCol = mix(lampCol, lampAvg, homes ? homeLod : smoothstep(0.6, 2.0, fw.y));
             lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * hv, 0.55, farLit);
           }
