@@ -88,7 +88,7 @@ export class Occluders {
         for (let gx = Math.floor(x0 / LAMP_CELL); gx <= Math.floor(x1 / LAMP_CELL); gx++)
           for (let gz = Math.floor(z0 / LAMP_CELL); gz <= Math.floor(z1 / LAMP_CELL); gz++) {
             const c = P.lampGrid.get(gx * 100003 + gz); if (!c) continue;
-            for (const i of c) { const l = P.lamps[i]; if (l.x > x0 && l.x < x1 && l.z > z0 && l.z < z1) this.test(l.x, l.z, LAMP_R); }
+            for (const i of c) { const l = P.lamps[i]; if (l.x > x0 && l.x < x1 && l.z > z0 && l.z < z1 && !(l.y > cam.y)) this.test(l.x, l.z, LAMP_R); } // (a deck's lamps: not from under the deck)
           }
         for (const t of P.tlNear) if (t.x > x0 && t.x < x1 && t.z > z0 && t.z < z1) this.test(t.x, t.z, TL_R);
       }

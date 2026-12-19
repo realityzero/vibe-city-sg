@@ -6,6 +6,7 @@ import { U } from '../gfx/globals.js';
 import { STREET } from '../gfx/materials.js';
 import { REFLECT_LAYER } from './water.js';
 import { atlasMaterial } from './streetdetail.js';
+import { otherDeckAt } from './deckoverlap.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _d = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -82,6 +83,23 @@ export class Props {
         acc -= l;
       }
     }
+    // raised carriageways (viaducts, flyovers, bridges): a lamp on the parapet every 40 m, sides alternating, its arm out
+    // over the lanes, standing at the deck's height; none where the parapet stands open onto a slip road's deck
+    const onDeck = otherDeckAt(city.data.roads);
+    for (const r of city.data.roads) {
+      if (!r.b || !r.y || r.c > 5) continue;
+      const hw = r.w / 2; let acc = 14;
+      for (let i = 0; i + 3 < r.p.length; i += 2) {
+        const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l = Math.hypot(dx, dz); if (l < 1) continue;
+        const rx = -dz / l, rz = dx / l;
+        for (; acc < l; acc += 40) {
+          const f = acc / l, side = (lamps.length % 2) ? 1 : -1, y = r.y[i / 2] + (r.y[i / 2 + 1] - r.y[i / 2]) * f;
+          const x = ax + dx * f + rx * (hw - 0.15) * side, z = az + dz * f + rz * (hw - 0.15) * side;
+          if (!onDeck(x, z, y, r)) lamps.push({ x, y, z, yaw: Math.atan2(rx * side, rz * side) });
+        }
+        acc -= l;
+      }
+    }
     this.lamps = lamps;
     // geometry: tapered pole + arm + LED head (open-ended: the caps are never seen)
     const pole = new THREE.CylinderGeometry(0.07, 0.12, 9, 6, 1, true); pole.translate(0, 4.5, 0);
@@ -90,7 +108,7 @@ export class Props {
     const lampGeo = mergeGeometries([pole, arm].map(g => g.toNonIndexed()));
     const metal = new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.5, metalness: 0.7 });
     // ~10k lamps city-wide: only the ones near the camera are instanced (poles to POLE_R, glowing heads further at night)
-    this.lampM = lamps.map(l => { _q.setFromAxisAngle(UP, l.yaw); _p.set(l.x, 0, l.z); return _m.compose(_p, _q, _s).toArray(new Float32Array(16)); });
+    this.lampM = lamps.map(l => { _q.setFromAxisAngle(UP, l.yaw); _p.set(l.x, l.y || 0, l.z); return _m.compose(_p, _q, _s).toArray(new Float32Array(16)); });
     this.lampGrid = new Map();
     lamps.forEach((l, i) => { const k = Math.floor(l.x / 100) * 100003 + Math.floor(l.z / 100); let c = this.lampGrid.get(k); if (!c) this.lampGrid.set(k, c = []); c.push(i); });
     this.lampMesh = new THREE.InstancedMesh(lampGeo, metal, Math.min(lamps.length, 2400));
