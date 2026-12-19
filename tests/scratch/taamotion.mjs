@@ -39,6 +39,20 @@ const SCENES = [
       window.__pb ??= [v.position.clone().addScaledVector(f, 14).add(new V(f.z * 7, 1.6, -f.x * 7)), v.position.clone().addScaledVector(f, 8)];
       return window.__pb;
     }, 412, 8, [[700, 300, 1100, 700]]],
+  // a fixed camera at eye level on a busy pavement: people walking past, close (ghosting, limbs)
+  ['crowd', 12, g => { const V = g.camera.position.constructor; g.player.teleport(new V(-380, 0, 410), 0); }, (g, V) => [new V(-375, 1.7, 406), new V(-350, 1.5, 385)], 120, 6, [[700, 250, 1100, 700]]],
+  // a fixed camera over the water off a bumboat's stern quarter as it goes on (taken where the nearest one is once the
+  // river has settled: astern is river it has just come along)
+  ['boats', 15, g => { const V = g.camera.position.constructor; g.player.teleport(new V(-470, 0, -250), 0); delete window.__bc; },
+    (g, V, i) => {
+      if (i < 120) return [new V(-520, 8, -300), new V(-460, 4, -380)];
+      const b = g.boats.list.filter(o => o.kind === 'bumboat').reduce((a, o) => o.pos.distanceTo(g.player.position) < a.pos.distanceTo(g.player.position) ? o : a);
+      const f = new V(-Math.sin(b.yaw), 0, -Math.cos(b.yaw));
+      window.__bc ??= [b.pos.clone().addScaledVector(f, -12).add(new V(f.z * 5, 4, -f.x * 5)), b.pos.clone().addScaledVector(f, 3)];
+      return window.__bc;
+    }, 130, 6, [[700, 300, 1100, 700]]],
+  // a police chase behind the player's car (the follow camera; patrol cars on its tail)
+  ['chase', 15, g => { g.cameraRig.override = null; void g.debugTp(-60, 1000, 0); void g.debugCar('infernus'); g.autopilot.engage({ x: 900, z: 250 }); g.wanted.add(3, 'test'); }, null, 900, 6, [[700, 350, 1100, 700], [100, 200, 760, 520]]],
 ];
 
 const h = await launch('chromium', { exclusive: false });
