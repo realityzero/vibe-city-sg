@@ -242,7 +242,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   chain through a cubic B-spline (4 bilinear taps): one bilinear tap drew a creased square round every small light.
   While the view holds still the glow is averaged over frames (`BLOOM_HOLD`): a light a pixel or two big flickers in
   the bloom as the jitter moves it over the pixel grid, and the TAA printed that flicker as a lattice of squares round
-  it (the Flyer's rim at night). A shop's interior artwork magnified past ~4 displayed pixels a texel gives way to its cell out of focus (the cell's
+  it (the Flyer's rim at night). A non-finite texel in last frame's glow counts as no history (NaN * 0 is NaN: mixed in
+  at any share, one bad frame's blurred NaN stayed on screen as a flat dark block). A shop's interior artwork magnified past ~4 displayed pixels a texel gives way to its cell out of focus (the cell's
   mean colour graded down its height, mip 7 of the interior atlas).
 - Touch: the splash answers `pointerup`/`click`/`keydown` (iOS unlocks audio only in those), eats the ghost click that
   follows, and creates the AudioContext synchronously in the gesture. Small touch controls get their own layers so the
@@ -323,8 +324,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   bodies, and push an additive wake.
   `tests/scratch/boatroutes.mjs` checks every loop sample and anchorage against the water mask and sails the fleet.
 - The follow camera uses frame-rate independent smoothing, a softer vertical follow and a fast-but-not-instant pull-in.
-  Its collision sweeps a ball, not a ray, back along the boom against the city, the landmarks and the sight blockers
-  (`FILTER.sightRay`), and the near plane never reaches past the free room round the lens, so it can't cut into a wall
+  Its collision sweeps a ball, not a ray, back along the boom against the city, the landmarks, the sight blockers and
+  other vehicles (`FILTER.cameraBoom`: a bus stopped behind held the lens inside it; a car's roof lies under the boom),
+  and the near plane never reaches past the free room round the lens, so it can't cut into a wall
   beside the boom; pulled in to the subject's head (a wall at their back), the player is hidden.
   Thin occluders between it and Tommy (trunks, lamp posts, traffic-light poles: `core/occluders.js`, from the tree /
   lamp grids) are cut by pushing the near plane just past them — never into the subject or the ground at the screen's
