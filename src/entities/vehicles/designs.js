@@ -529,9 +529,11 @@ DESIGNS.lorry = () => ({
   },
   mirrorSize: [0.12, 0.3, 0.06],
   lights: (P, G, C) => [
-    { mat: 'head', c: [C.facingZ(-1, 0.5), C.yMin(0.6), C.yMax(0.76), C.axMin(0.6), C.axMax(0.92)], offset: 0.006 },
-    { mat: 'indL', c: [p => p.x + 0.62, C.facingZ(-1, 0.5), C.yMin(0.79), C.yMax(0.86)], offset: 0.006 },
-    { mat: 'indR', c: [p => 0.62 - p.x, C.facingZ(-1, 0.5), C.yMin(0.79), C.yMax(0.86)], offset: 0.006 },
+    // headlamps in the bumper's corners with the amber indicators wrapped round their outer edges (a red-brown bar
+    // over each lamp read as tail lights on the cab's face)
+    { mat: 'head', c: [C.facingZ(-1, 0.5), C.yMin(0.56), C.yMax(0.8), C.axMin(0.56), C.axMax(0.84)], offset: 0.006 },
+    { mat: 'indL', c: [p => p.x + 0.86, C.facingZ(-1, 0.2), C.yMin(0.56), C.yMax(0.8)], offset: 0.006 },
+    { mat: 'indR', c: [p => 0.86 - p.x, C.facingZ(-1, 0.2), C.yMin(0.56), C.yMax(0.8)], offset: 0.006 },
   ],
   paintSide: (c, S) => {
     const P = S.P;
@@ -568,30 +570,31 @@ DESIGNS.lorry = () => ({
     pb.add(box(1.9, 0.12, 0.08), 'black', { matrix: M4.t(0, 0.62, z1 + 0.05) });
     for (const s of [1, -1]) { pb.add(box(0.2, 0.09, 0.03), 'tail', { matrix: M4.t(s * 0.8, 0.62, z1 + 0.1) }); pb.add(box(0.08, 0.09, 0.03), s > 0 ? 'indR' : 'indL', { matrix: M4.t(s * 0.62, 0.62, z1 + 0.1) }); }
     const pl = plane(0.52, 0.12); pb.add(pl, 'decal', { matrix: M4.trs(0, 0.82, z1 + 0.025), uvRect: atlas.rect('misc2') });
-    // mudguards over the rear wheels: the upper half-circle (after the turn onto the axle, the half with x >= 0 is up;
-    // the other half hung behind the wheel down to the road like a second, black tyre)
+    // flat steel mudguards over the rear wheels under the deck, a rubber flap hanging behind each
     for (const s of [1, -1]) {
-      const mg = new THREE.CylinderGeometry(0.46, 0.46, 0.34, hi ? 16 : 8, 1, true, 0, Math.PI); mg.deleteAttribute('uv'); mg.rotateZ(Math.PI / 2);
-      pb.add(mg, 'black', { matrix: M4.t(s * 0.82, 0.38, 1.68) });
+      pb.add(box(0.34, 0.04, 1.0), 'black', { matrix: M4.t(s * 0.82, 0.86, 1.68) });
+      pb.add(box(0.34, 0.5, 0.02), 'black', { matrix: M4.t(s * 0.82, 0.6, 2.2) });
     }
     // fuel tank + toolbox
     const tank = new THREE.CylinderGeometry(0.2, 0.2, 0.7, hi ? 14 : 6); tank.deleteAttribute('uv'); tank.rotateX(Math.PI / 2);
     pb.add(tank, 'steel', { matrix: M4.t(-0.72, 0.62, 0.2) });
     pb.add(box(0.35, 0.3, 0.6), 'black', { matrix: M4.t(0.75, 0.66, 0.3) });
-    // cargo + workers sitting on the deck sides facing inward
+    // cargo + workers on a low plank bench along each side, facing inward, feet on the deck (sat on the deck itself
+    // their shins hung down through it under the lorry)
     pb.add(box(0.6, 0.4, 0.6), 'painted', { matrix: M4.t(0.3, 1.31, 2.7), color: 0x9b7a4a });
     pb.add(box(0.5, 0.3, 0.5), 'painted', { matrix: M4.t(-0.25, 1.26, 2.9), color: 0x9b7a4a });
+    for (const s of [1, -1]) pb.add(box(0.3, 0.4, 2.4), 'painted', { matrix: M4.t(s * 0.8, 1.3, 1.1), color: 0x8a6a40 });
     const skins = [0x6b4428, 0x8a5a3a, 0xa8754e];
-    const seats = [[0.72, 0.3, -1], [0.72, 1.4, -1], [-0.72, 0.8, 1], [-0.72, 1.9, 1]];
-    seats.forEach(([x, z, face], i) => addWorker(pb, x, 1.1, z, face, skins[i % 3], hi, i));
+    const seats = [[0.75, 0.3, -1], [0.75, 1.4, -1], [-0.75, 0.8, 1], [-0.75, 1.9, 1]];
+    seats.forEach(([x, z, face], i) => addWorker(pb, x, 1.45, z, face, skins[i % 3], hi, i));
   },
   bodyColor: 0xf2f2f0,
   wheel: { style: 'steel', rimRatio: 0.58, caliper: false, rimMat: 'steel' },
 });
 
 function addWorker(pb, x, y, z, face, skin, hi, i) {
-  // seated figure on the deck edge, facing inward (face = +1 faces +x)
-  const ry = face > 0 ? -Math.PI / 2 : Math.PI / 2;
+  // seated figure on the bench along the deck side, facing inward (face = +1 faces +x)
+  const ry = face * Math.PI / 2; // (their front, local +z, turned onto +x or -x)
   const at = (lx, ly, lz) => { const c = Math.cos(ry), s = Math.sin(ry); return [x + lx * c + lz * s, y + ly, z - lx * s + lz * c]; };
   const shirt = i % 2 ? 'hivis' : 'cloth';
   pb.add(hi ? roundedBox(0.34, 0.5, 0.22, 0.06, 2) : box(0.34, 0.5, 0.22), shirt, { matrix: M4.trs(...at(0, 0.38, 0.02), 0, ry, 0) });
