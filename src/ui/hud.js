@@ -1,6 +1,6 @@
 // Top-right VC-style HUD + bottom-right flash titles + speedometer. update() diffs so per-frame calls are cheap.
 import { ICONS } from './icons.js';
-import { el, fmtInt, fmtCompact, restartClass } from './util.js';
+import { el, fmtInt, fmtCompact, fmtCount, restartClass } from './util.js';
 import { FlightInstruments } from './flight.js';
 
 export class Hud {
@@ -12,8 +12,8 @@ export class Hud {
     this.money = el('div', 'vc-money vc-outline', '<span class="cur">S$</span><span class="lz">0000000</span>0');
     // the driving licence's demerit points (Fine City): six pips of 4, shown once there is a point on it
     this.licence = el('div', 'vc-licence vc-outline-thin vc-hidden', `<span class="lb">Licence</span><span class="pips">${'<i></i>'.repeat(6)}</span><b></b>`);
-    this.val = el('div', 'vc-val vc-outline-thin vc-hidden');
-    this.users = el('div', 'vc-users vc-outline-thin vc-hidden');
+    // the startup's valuation and users on one line, compact; opened out to the full labels for a moment when one moves
+    this.biz = el('div', 'vc-biz vc-outline-thin vc-hidden');
     const vitals = el('div', 'vc-vitals');
     this.hp = el('div', 'vc-vital hp vc-outline', `${ICONS.heart}<span>100</span>`);
     this.ar = el('div', 'vc-vital ar vc-outline vc-hidden', `${ICONS.shield}<span>0</span>`);
@@ -21,7 +21,7 @@ export class Hud {
     this.stars = el('div', 'vc-stars');
     this.starEls = [];
     for (let i = 0; i < 5; i++) { const s = el('span', 'off', ICONS.star); this.starEls.push(s); this.stars.appendChild(s); }
-    col.append(this.clock, this.money, this.licence, this.val, this.users, vitals, this.stars);
+    col.append(this.clock, this.money, this.licence, this.biz, vitals, this.stars);
     this.root.append(this.weapon, col);
     this.topRight = el('div', 'vc-topright');
     this.topRight.appendChild(this.root);
@@ -76,15 +76,15 @@ export class Hud {
       this.licence.lastChild.textContent = `${s.demerit} pts`;
       if (up) restartClass(this.licence, 'bump');
     }
-    if ('valuation' in s && s.valuation !== p.valuation) {
-      p.valuation = s.valuation;
-      this.val.classList.toggle('vc-hidden', !s.valuation);
-      if (s.valuation) this.val.innerHTML = `Valuation <b>${fmtCompact(s.valuation)}</b>`;
-    }
-    if ('users' in s && s.users !== p.users) {
-      p.users = s.users;
-      this.users.classList.toggle('vc-hidden', s.users == null);
-      if (s.users != null) this.users.innerHTML = `Users <b>${fmtInt(s.users)}</b>`;
+    const v = 'valuation' in s ? s.valuation : p.valuation, u = 'users' in s ? s.users : p.users;
+    if (v !== p.valuation || u !== p.users) {
+      p.valuation = v; p.users = u;
+      const key = `${v ? fmtCompact(v) : ''}|${u ?? ''}`; // (what the line shows: hype's small bumps don't open it)
+      if (key !== p.biz) {
+        p.biz = key; this._biz(true);
+        if (key !== '|') restartClass(this.biz, 'bump');
+        clearTimeout(this._timers.biz); this._timers.biz = setTimeout(() => this._biz(false), 3500);
+      }
     }
     if (s.health != null) {
       const h = Math.max(0, Math.round(s.health));
@@ -124,6 +124,15 @@ export class Hud {
         }
       }
     }
+  }
+
+  _biz(open) {
+    const { valuation: v, users: u } = this.prev, parts = [];
+    if (v) parts.push(`<span class="v">${open ? 'Valuation' : 'Val'} <b>${fmtCompact(v)}</b></span>`);
+    if (u != null) parts.push(`<span class="u">${open ? `Users <b>${fmtInt(u)}</b>` : `<b>${fmtCount(u)}</b> users`}</span>`);
+    this.biz.innerHTML = parts.join('<i>·</i>');
+    this.biz.classList.toggle('vc-hidden', !parts.length);
+    this.biz.classList.toggle('open', open);
   }
 
   _flight(s) {

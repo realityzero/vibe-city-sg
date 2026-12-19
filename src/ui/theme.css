@@ -60,10 +60,16 @@
 .vc-money .lz { color: rgba(127,227,106,.22); -webkit-text-stroke-color: rgba(0,0,0,.3); }
 .vc-money.loss .lz { color: rgba(255,61,84,.22); }
 @keyframes vc-bump { 0% { transform: scale(1); } 30% { transform: scale(1.12); filter: brightness(1.6); } 100% { transform: scale(1); } }
-.vc-val { font: italic 600 calc(var(--u) * 2.5)/1 var(--f-hud); color: var(--cyan-hi); letter-spacing: .08em; text-transform: uppercase; }
-.vc-val b { font-weight: 800; color: var(--cyan); letter-spacing: .02em; font-size: 1.25em; }
-.vc-users { font: italic 600 calc(var(--u) * 2.5)/1 var(--f-hud); color: #ffd6ef; letter-spacing: .08em; text-transform: uppercase; }
-.vc-users b { color: var(--pink-hi); font-weight: 800; font-size: 1.2em; letter-spacing: .02em; }
+/* the startup's valuation and users: one compact line, a size up with the full labels while one has just moved */
+.vc-biz { font: italic 600 calc(var(--u) * 2.3)/1 var(--f-hud); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.vc-biz.open { font-size: calc(var(--u) * 2.6); }
+.vc-biz.bump { animation: vc-bump .45s ease-out; }
+.vc-biz b { font-weight: 800; letter-spacing: .02em; font-size: 1.2em; }
+.vc-biz .v { color: var(--cyan-hi); }
+.vc-biz .v b { color: var(--cyan); }
+.vc-biz .u { color: #ffd6ef; }
+.vc-biz .u b { color: var(--pink-hi); }
+.vc-biz > i { margin: 0 .4em; font-style: normal; color: rgba(255,255,255,.6); }
 .vc-vitals { display: flex; gap: calc(var(--u) * 1.6); align-items: center; margin-top: calc(var(--u) * 0.2); }
 .vc-vital { display: flex; align-items: center; gap: calc(var(--u) * 0.6); font: italic 800 calc(var(--u) * 3.6)/1 var(--f-hud); }
 .vc-vital svg { width: calc(var(--u) * 3.3); height: calc(var(--u) * 3.3); filter: drop-shadow(0 0 calc(var(--u) * .25) #000) drop-shadow(0 0 calc(var(--u) * .25) #000); }

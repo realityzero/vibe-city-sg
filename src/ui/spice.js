@@ -4,9 +4,7 @@
 // DOM node re-armed with restartClass: nothing is created per event, and the full-screen flash and the clip card only
 // have a layer while they play.
 import './spice.css';
-import { el, fmtMoney, restartClass } from './util.js';
-
-const fmtViews = n => n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.round(n));
+import { el, fmtMoney, fmtCount, restartClass } from './util.js';
 
 /** Notice of offence, stamped FINE CITY: { what, amount, detail, flash, warning, by } (flash: a camera saw it; warning: a
  *  warning letter, the amount struck through and stamped WARNING instead; by: who issues it, the Traffic Police unless
@@ -47,7 +45,7 @@ export function makeViews(parent) {
   const step = () => {
     shown += Math.max(1, (target - shown) * 0.12);
     if (shown >= target) shown = target;
-    const s = fmtViews(shown); if (s !== last) { num.textContent = s; last = s; }
+    const s = fmtCount(shown); if (s !== last) { num.textContent = s; last = s; }
     if (goal) fill.style.transform = `scaleX(${Math.min(1, shown / goal)})`;
     raf = shown < target ? requestAnimationFrame(step) : 0;
   };
@@ -63,7 +61,7 @@ export function makeViews(parent) {
   views.goal = n => {
     goal = n; shown = target = 0; last = '0'; num.textContent = '0'; tag.textContent = ''; boost.textContent = '';
     fill.style.transform = 'scaleX(0)';
-    of.textContent = n ? `/ ${fmtViews(n)}` : '';
+    of.textContent = n ? `/ ${fmtCount(n)}` : '';
     p.classList.toggle('goal', !!n); p.classList.remove('hit');
     clearTimeout(hideT); p.classList.toggle('on', !!n);
   };
@@ -85,8 +83,8 @@ export function makeClipCard(ui, w, h) {
   let hideT = 0, tick = 0;
   c.addEventListener('animationend', e => { if (e.animationName === 'vc-clip-out') c.classList.remove('on', 'out'); });
   const show = o => {
-    who.textContent = o.handle; tag.textContent = `${o.tag} · ${o.where}`; views.textContent = `${fmtViews(o.views)} views`;
-    likes.textContent = fmtViews(o.likes); o.comments.forEach((s, i) => { cms[i].textContent = s; });
+    who.textContent = o.handle; tag.textContent = `${o.tag} · ${o.where}`; views.textContent = `${fmtCount(o.views)} views`;
+    likes.textContent = fmtCount(o.likes); o.comments.forEach((s, i) => { cms[i].textContent = s; });
     let s = 0; t.textContent = '0:00';
     clearInterval(tick); tick = setInterval(() => { t.textContent = `0:0${Math.min(9, ++s)}`; }, 1000);
     c.classList.remove('out'); restartClass(c, 'on');
