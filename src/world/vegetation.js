@@ -813,16 +813,19 @@ const HUE_VAR = 'diffuseColor.rgb *= mix(vec3(0.88, 1.0, 1.06), vec3(1.08, 1.03,
 // threshold rises to 1 while the impostor's falls from 1 to its normal cut, so the thin outer foliage goes first and
 // the dense core last. (A screen-door dither did this before: with no TAA to resolve it, every tree in the band was
 // a visible stipple pattern — worst on a phone's 4x upscale.) Trunks switch over at mid-band.
-function treeMaterial(atlas, uFade) {
+function treeMaterial(atlas, uFade, uCut) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, map: atlas, alphaTest: 0.42, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uTime: U.time, uWet: U.wet, uWind: U.wind, uSunDir: U.sunDir, uSunCol: U.sunColor, uNight: U.night, uIblDiffuse: U.iblDiffuse, uFade });
-    sh.vertexShader = `attribute float aLeaf; attribute float aAO; attribute float aKind; uniform float uTime; uniform vec2 uWind; uniform vec2 uFade;
+    Object.assign(sh.uniforms, { uTime: U.time, uWet: U.wet, uWind: U.wind, uSunDir: U.sunDir, uSunCol: U.sunColor, uNight: U.night, uIblDiffuse: U.iblDiffuse, uFade, uCut });
+    sh.vertexShader = `attribute float aLeaf; attribute float aAO; attribute float aKind; uniform float uTime; uniform vec2 uWind; uniform vec2 uFade; uniform vec2 uCut[4];
       varying float vAO; varying float vKind; varying float vIH; varying float vLY; varying vec3 vTP; varying vec3 vTW; varying vec3 vLP; varying float vFadeN;\n` + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       vAO = aAO; vKind = aKind; vLY = position.y; vLP = position;
       vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
       vFadeN = smoothstep(uFade.x, uFade.y, length(vec3(ip.x, 6.0, ip.z) - cameraPosition));
+      // bark of a trunk at the lens (Vegetation.cutTrees): collapsed, the crown stays
+      float cutBark = 0.0;
+      if (aKind < 0.5 || aKind > 1.5) for (int k = 0; k < 4; k++) { vec2 c = uCut[k] - ip.xz; if (dot(c, c) < 0.01) cutBark = 1.0; }
       vIH = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float ph = ip.x * 0.11 + ip.z * 0.07;
       float sway = aLeaf * smoothstep(1.0, 10.0, transformed.y) * (0.6 + length(uWind) * 0.5);
@@ -836,7 +839,7 @@ function treeMaterial(atlas, uFade) {
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
       vTW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`)
       // fully faded out (inside the impostor range): collapse so nothing is rasterised
-      .replace('#include <project_vertex>', '#include <project_vertex>\nif (vFadeN > 0.999) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
+      .replace('#include <project_vertex>', '#include <project_vertex>\nif (vFadeN > 0.999 || cutBark > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
     sh.fragmentShader = `uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight; uniform float uTime;
       varying float vAO; varying float vKind; varying float vIH; varying float vLY; varying vec3 vTP; varying vec3 vTW; varying vec3 vLP; varying float vFadeN;\n${NOISE}\n` + sh.fragmentShader
       // leaf cards within ~2.5 m of the camera erode away the same way: a chase or photo camera pushed into a crown
@@ -877,7 +880,7 @@ function treeMaterial(atlas, uFade) {
       .replace('#include <lights_fragment_begin>', litBegin())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (vKind > 0.5 && vKind < 1.5) ${foliageLight('1.0')}`);
   };
-  m.customProgramCacheKey = () => 'tree-near-v7';
+  m.customProgramCacheKey = () => 'tree-near-v8';
   return withLampField(m);
 }
 // near trees in the sun's shadow map. A leaf card maps a whole atlas tile onto ~2.5 m, so at the mip a 10-13 cm
@@ -1093,6 +1096,7 @@ export class Vegetation {
   constructor(scene, trees /* Float32Array x,z,type,scale,rot */, { treeDist = 1300, city = globalThis.__game?.city } = {}) {
     this.scene = scene;
     this.uFade = { value: new THREE.Vector2() };
+    this.uCut = { value: Array.from({ length: 4 }, () => new THREE.Vector2(1e9, 1e9)) };
     this.uShell = { value: 0 };
     this.uFar = { value: treeDist };
     this.uCam = { value: new THREE.Vector3() };
@@ -1148,7 +1152,7 @@ export class Vegetation {
     const imp = await bakeImpostors(geos, atlas.tex, atlas.avg);
     this.buildMs.bake = Math.round(performance.now() - t0);
     await brk();
-    const matNear = treeMaterial(atlas.tex, this.uFade);
+    const matNear = treeMaterial(atlas.tex, this.uFade, this.uCut);
     const depthNear = leafDepthMaterial(atlas.tex);
     this.meshes = [];
     this.stats = [];
@@ -1207,6 +1211,11 @@ export class Vegetation {
 
   get nearDist() { return this._nearQ; }
   set nearDist(v) { this._nearQ = v; const b = v * NEAR_SCALE; this.uFade.value.set(b - FADE_BAND, b); this.lastPos?.set(1e9, 0, 0); }
+  /** Hides the bark (trunk and limbs) of up to four trees, by index: trunks at the follow camera's lens
+   * (core/occluders.js). The rest of the list is ignored; an empty list shows them all again. */
+  cutTrees(ids) {
+    this.uCut.value.forEach((v, k) => { const i = ids[k]; if (i === undefined) v.set(1e9, 1e9); else v.set(this.pos[i * 2], this.pos[i * 2 + 1]); });
+  }
   /** a dark shell inside near crowns (impostorVertex), for the Low preset's coarse render */
   set crownShell(on) { this.uShell.value = on ? 1 : 0; }
   get treeDist() { return this.uFar.value; }

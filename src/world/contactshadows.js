@@ -75,7 +75,7 @@ export class ContactShadows {
     // cars: their footprint and a little more (the dark under the sills reaches past the body)
     const R2 = CARS * CARS;
     for (const c of g.traffic?.cars || []) {
-      if (c.far || c.state === 'wreck') continue;
+      if (c.far || c.state === 'wreck' || c.lensHidden) continue;
       const d2 = (c.pos.x - cam.x) ** 2 + (c.pos.z - cam.z) ** 2;
       if (d2 < R2) this._add(c.pos.x, c.pos.y + 0.012, c.pos.z, c.yaw, c.spec.width * 1.2, c.spec.length * 1.08, fadeAt(d2, CARS));
     }

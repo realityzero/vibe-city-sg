@@ -15,6 +15,9 @@ const MAX_ASPECT = 16 / 9; // phones: the horizontal field of view is capped at 
 // drawn proud of it (cornices, sills, pilasters).
 const CAM_R = 0.6, HARD_R = 0.35, TRIM = 0.15;
 const NO_ROT = { x: 0, y: 0, z: 0, w: 1 };
+// a boom pinned short of this share of its length for PIN_T s swings round to whichever of these headings (rad off
+// the view's) has the most room
+const PINNED = 0.6, PIN_T = 0.4, SWING = [0.35, -0.35, 0.7, -0.7];
 
 export class CameraRig {
   constructor(game, camera) {
@@ -87,6 +90,8 @@ export class CameraRig {
       this.pos.copy(cam.position);
       this.fovKick = this.fovKickOut = 0;
       this.hideSubject(false);
+      this.occluders.clear();
+      this.game.traffic?.lens(dt, cam.position, null);
       return;
     }
     this._look = null;
@@ -139,10 +144,11 @@ export class CameraRig {
     const yaw = this.yaw + (this.lookBack ? Math.PI : 0);
     // camera offset direction (camera sits behind target): forward of camera = (-sin yaw, -cos yaw)
     _d.set(Math.sin(yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(yaw) * Math.cos(this.pitch));
-    // collision with the city, the landmarks, the sight blockers (roofs, five-foot-way ceilings) and other vehicles (a
-    // bus or van stopped behind held the lens inside it; a car's roof lies under the boom); not trees and poles, which
-    // occluders.js cuts away instead. The ball starts no bigger than the room round the subject (hard by a wall
-    // it would start stuck in it and collapse the boom).
+    // collision with the city, the landmarks, the sight blockers (roofs, five-foot-way ceilings) and the vehicles one can
+    // take; not trees and poles, which occluders.js cuts away instead, nor traffic, hidden where it is in the way
+    // (Traffic.lens: as a collider, a car parked behind pressed the lens into the player's back, one queued behind the
+    // player's car cramped the view down over it). The ball starts no bigger than the room round the subject (hard by a
+    // wall it would start stuck in it and collapse the boom).
     const P = this.game.physics;
     let reach = dist, r = 0;
     if (P) {
@@ -150,6 +156,7 @@ export class CameraRig {
       r = ball.radius = Math.max(0.05, Math.min(CAM_R, this.clearance(this.target) - 0.05));
       const hit = P.world.castShape(this.target, NO_ROT, _d, ball, 0, dist, false, undefined, FILTER.cameraBoom, undefined, veh?.body);
       if (hit) reach = hit.time_of_impact;
+      this.swingRound(dt, !veh && p.speed < 1.5 && this.idle > 1 && !this.blend, ball, reach, dist);
     }
     // pull in fast but not in one frame (a pillar sweeping into the boom shouldn't jolt the view), ease back out; never
     // nearer a wall than HARD_R, even mid-ease
@@ -184,12 +191,43 @@ export class CameraRig {
       if (k >= 1) this.blend = null;
     }
     this.pos.copy(cam.position);
-    // thin occluders (trunks, poles) between the lens and Tommy: cut away by the near plane
+    // thin occluders (trunks, poles) between the lens and the player: cut away (occluders.js)
     cam.getWorldDirection(_f);
     const sub = veh ? veh.spec : null;
+    if (this.blend) this.occluders.clear();
     const occl = this.blend ? 0 : this.occluders.update(dt, cam.position, _f, _c, (veh || p).position.y,
       sub ? sub.width * 0.5 + 0.25 : 0.45, sub ? sub.length * 0.5 + 0.5 : 0.6, veh ? 3 : 2.2);
     this.setNear(this.nearRoom(cam, Math.max(occl, veh ? THREE.MathUtils.clamp(this.curDist * 0.18, 0.4, 1.8) : THREE.MathUtils.clamp(this.curDist * 0.14, 0.25, 0.7))));
+    // traffic at the lens or right in front of it, between it and the subject: hidden (Traffic.lens)
+    this.game.traffic?.lens(dt, cam.position, this.blend ? null : (veh || p).position);
+  }
+
+  /** A boom pinned short (a wall, a pillar, a stall at the player's back) while nobody steers the view swings round, as
+   * GTA's does: headings either side are tried with the same ball, one a frame, and the view eases to the one with the
+   * most room. Only when `free`: on foot, standing or strolling (walking, the view follows his heading), hands off. */
+  swingRound(dt, free, ball, reach, dist) {
+    const s = this.swing || (this.swing = { t: 0, k: 0, room: new Float32Array(SWING.length), to: 0, left: NaN });
+    if (this.yaw !== s.left) s.to = 0; // (turned by hand, or by a teleport, since the last step)
+    s.left = NaN;
+    if (!free) { s.t = 0; s.k = 0; s.to = 0; return; }
+    if (s.to) {
+      const step = s.to * ease(2.5, dt);
+      this.yaw += step; s.to -= step;
+      if (Math.abs(s.to) < 0.005) s.to = 0; else s.left = this.yaw;
+      return;
+    }
+    s.t = reach < dist * PINNED ? s.t + dt : 0;
+    if (s.t < PIN_T) { s.k = 0; return; }
+    const y = this.yaw + SWING[s.k], cp = Math.cos(this.pitch);
+    _n.set(Math.sin(y) * cp, -Math.sin(this.pitch), Math.cos(y) * cp);
+    const hit = this.game.physics.world.castShape(this.target, NO_ROT, _n, ball, 0, dist, false, undefined, FILTER.cameraBoom);
+    s.room[s.k] = hit ? hit.time_of_impact : dist;
+    if (++s.k < SWING.length) return;
+    // (the nearer headings first: a wider one only for clearly more room)
+    let best = -1;
+    for (let i = 0; i < SWING.length; i++) if (s.room[i] > (best < 0 ? Math.max(reach * 1.5, dist * 0.75) : s.room[best] + 0.3)) best = i;
+    s.k = 0; s.t = 0;
+    if (best >= 0) { s.to = SWING[best]; s.left = this.yaw; }
   }
 
   /** A lens pulled in to the subject's head (a wall at their back, a low ceiling) would see the inside of it: the player
