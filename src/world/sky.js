@@ -199,11 +199,10 @@ const CLOUDS = /* glsl */`
         float light = exp( -occl * 5.0 );
         // thick cores have darker flat bases; thin edges glow (forward scattering toward the sun)
         float core = smoothstep( 0.1, 0.55, field );
-        // ---- the afternoon's towering cumulus 20-40 km off, standing on the horizon in clusters, the odd one building
-        // toward a storm (uTowers: their growth through the day). Drawn in azimuth-elevation space (the cloud plane
-        // flattens anything that far into streaks): round the horizon in cells of 15 deg, a cell's tower stands at a
-        // random place in it, 5-17 deg tall (tall enough to stand over the skyline): a column narrowing up to a round
-        // crown, its outline (a distance field) churned by two octaves of billows scaled to its width, so it boils up in
+        // ---- the afternoon's towering cumulus 20-40 km off, standing on the horizon in clusters (uTowers: their growth
+        // through the day). Drawn in azimuth-elevation space (the cloud plane flattens anything that far into streaks):
+        // round the horizon in cells of 15 deg, a cell's tower stands at a random place in it, 5-17 deg tall (tall
+        // enough to stand over the skyline): a column narrowing up to a round crown, its outline (a distance field) churned by two octaves of billows scaled to its width, so it boils up in
         // turrets like cauliflower. Lit by the sun's side and height through that column's normal (grey when backlit),
         // bases darker, sunlight unextinguished by the long sight line (the aerial mix below thins them instead). Not in
         // the haze capture: the haze is the air, not the clouds in it.
