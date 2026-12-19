@@ -57,7 +57,7 @@ export const VIEWS = [
   ['bridge-sheares', 12, [1815, 26, -975], [1700, 22, -640]],
   ['sheares-deck', 12, [1765, 33, -776], [1640, 20, -400]],
   // an ERP gantry over the AYE towards the city, and an expressway direction board on Sheares Avenue before the ECP
-  ['erp-gantry', 10, [-632, 13.5, 1571], [-598, 10.5, 1584]],
+  ['erp-gantry', 10, [-622, 10.8, 1576.5], [-600, 12.2, 1581]],
   ['xway-sign', 17.5, [1391, 29.5, 64], [1387, 28.5, 25]],
   ['bridge-ayer-rajah', 12, [-490, 70, 1670], [-559, 7, 1593]],
   ['play-onfoot', 11, null, null, 'foot'],
