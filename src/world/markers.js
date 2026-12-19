@@ -17,17 +17,20 @@ function beamMaterial(color) {
 }
 
 export class Marker {
-  constructor(scene, pos, { type = 'destination', radius = 1.6, height = 2.2, arrow = true, color } = {}) {
+  /** beam: false leaves a bolder ring on the floor alone (an amenity found by its radar icon, not a beacon) */
+  constructor(scene, pos, { type = 'destination', radius = 1.6, height = 2.2, arrow = true, beam = true, color } = {}) {
     this.scene = scene;
     this.type = type;
     this.color = color ?? COLORS[type] ?? COLORS.destination;
     this.radius = radius;
     this.group = new THREE.Group();
     this.group.position.copy(pos);
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 40, 1, true), beamMaterial(this.color));
-    cyl.position.y = height / 2; cyl.renderOrder = 10;
-    this.group.add(cyl);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.92, radius, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(this.color).multiplyScalar(3), transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }));
+    if (beam) {
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 40, 1, true), beamMaterial(this.color));
+      cyl.position.y = height / 2; cyl.renderOrder = 10;
+      this.group.add(cyl);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius * (beam ? 0.92 : 0.8), radius, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(this.color).multiplyScalar(3), transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; this.group.add(ring);
     if (arrow) {
       const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0.55, 0.7); shape.lineTo(0.22, 0.7); shape.lineTo(0.22, 1.4); shape.lineTo(-0.22, 1.4); shape.lineTo(-0.22, 0.7); shape.lineTo(-0.55, 0.7); shape.closePath();
@@ -36,11 +39,11 @@ export class Marker {
       this.arrow.position.y = height + 1.2;
       this.group.add(this.arrow);
     }
-    this.cyl = cyl;
+    this.height = height;
     scene.add(this.group);
   }
   get position() { return this.group.position; }
-  update(dt) { if (this.arrow) { this.arrow.rotation.y += dt * 2; this.arrow.position.y = this.cyl.position.y * 2 + 1.2 + Math.sin(U.time.value * 3) * 0.25; } }
+  update(dt) { if (this.arrow) { this.arrow.rotation.y += dt * 2; this.arrow.position.y = this.height + 1.2 + Math.sin(U.time.value * 3) * 0.25; } }
   dispose() { this.scene.remove(this.group); this.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
 }
 

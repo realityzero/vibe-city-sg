@@ -607,14 +607,20 @@ export class Game {
     ev.on('pedHit', () => this.progress.stats.peds++);
   }
 
-  /** the driving controls, once per session, the first time Tommy has the wheel */
+  /** a chase, a street race or a side activity under way: tips wait and the free-roam objective steps aside */
+  get busy() { return this.wanted.stars > 0 || !!this.activities?.busy || ['ask', 'count', 'race'].includes(this.dragRace?.state); }
+
+  /** the driving controls, once per session, the first time Tommy has the wheel in a calm moment (busy: the next time) */
   driveHint(delay = 1200) {
     if (this._toldDriving) return;
     this._toldDriving = true;
-    setTimeout(() => this.ui.hint('<b>W/S</b> drive & brake, <b>A/D</b> steer, <b>Space</b> handbrake. <b>Q/E</b> change radio station, <b>V</b> camera, <b>F</b> get out.',
-      this.settings.autoGas ? 'Steer with your <b>left thumb</b>: auto-gas drives. <b>BRAKE</b> stops and reverses.' : 'Hold <b>GAS</b> to drive, <b>BRAKE</b> to stop, steer with your <b>left thumb</b>.', 9000), delay);
-    // (touch tips are one line each: the radio one follows)
-    if (this.touch?.on) setTimeout(() => this.ui.hint(null, 'Tap the <b>station name</b> up top to change the radio.', 5000), delay + 6000);
+    setTimeout(() => {
+      if (this.busy || !this.player.vehicle) { this._toldDriving = false; return; }
+      this.ui.hint('<b>W/S</b> drive & brake, <b>A/D</b> steer, <b>Space</b> handbrake. <b>Q/E</b> change radio station, <b>V</b> camera, <b>F</b> get out.',
+        this.settings.autoGas ? 'Steer with your <b>left thumb</b>: auto-gas drives. <b>BRAKE</b> stops and reverses.' : 'Hold <b>GAS</b> to drive, <b>BRAKE</b> to stop, steer with your <b>left thumb</b>.', 9000);
+      // (touch tips are one line each: the radio one follows)
+      if (this.touch?.on) setTimeout(() => { if (!this.busy) this.ui.hint(null, 'Tap the <b>station name</b> up top to change the radio.', 5000); }, 6000);
+    }, delay);
   }
 
   async playerDown(reason) {
@@ -1022,7 +1028,7 @@ export class Game {
       const z = districtAt(p.position.x, p.position.z);
       // (not while a cutscene hides the HUD: the district would be marked as seen and never shown)
       if (z && z !== this._zone && this.ui.hud.visible) { this._zone = z; this.ui.hud.flashZone(z); }
-      if (!this.missions.active) this.ui.goal(this.missions.freeRoamGoal(p.position), true);
+      if (!this.missions.active) this.ui.goal(this.busy ? null : this.missions.freeRoamGoal(p.position), true);
     }
     // radar
     // radar: mission-critical blips always; amenities only when close (the full map shows everything)
