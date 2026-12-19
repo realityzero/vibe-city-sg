@@ -7,7 +7,7 @@ import {
   THREE, Bucket, materials, facadeMaterial, nightGlowMaterial, uplitMaterial, extrudeFootprint, ringOf, offsetRing,
   capGeometry, exclusionsForBuildings, footprintClearing, pca, paramSurface, tubeAlong,
 } from './common.js';
-import { WATER_LEVEL } from '../../core/constants.js';
+import { WATER_LEVEL, PONTOON_DECK } from '../../core/constants.js';
 
 const CLIFFORD_PIER = 5839, PIER_DECK = 7245, BAY_HOTEL = 5798, CUSTOMS_SHAFT = 5799, CUSTOMS_CABIN = 7244;
 const DECK_Y = 0.45;
@@ -99,13 +99,16 @@ export function buildCollyer(city) {
     ex.push(shaft, cabin);
   }
 
-  // the bay's floating pontoons (river-taxi jetties, the light show's platforms): low decks riding on the water, a
-  // dark rubber fender round them
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0x5f615f, roughness: 0.85 }), fender = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.9 });
+  // the bay's floating pontoons (river-taxi jetties, the light show's platforms): pale concrete floats riding half a
+  // metre out of the water, a deck of weathered timber on top and a black rubber fender along the edge just under it
+  // (StreetDetail rails the bigger ones round)
+  const float = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8 }), timber = new THREE.MeshStandardMaterial({ color: 0x9a8268, roughness: 0.75 });
+  const fender = new THREE.MeshStandardMaterial({ color: 0x232427, roughness: 0.9 });
   for (const p of city.pontoons || []) {
     const r = []; for (let i = 0; i < p.length; i += 2) r.push([p[i], p[i + 1]]);
-    B.add(deckMat, extrudeFootprint(offsetRing(r, -0.15), WATER_LEVEL - 0.3, WATER_LEVEL + 0.45));
-    B.add(fender, extrudeFootprint(r, WATER_LEVEL - 0.1, WATER_LEVEL + 0.3, { top: false }));
+    B.add(float, extrudeFootprint(r, WATER_LEVEL - 0.4, PONTOON_DECK));
+    B.add(timber, capGeometry(offsetRing(r, -0.25), PONTOON_DECK + 0.01)); // (inside the float's concrete rim)
+    B.add(fender, extrudeFootprint(offsetRing(r, 0.09), PONTOON_DECK - 0.32, PONTOON_DECK - 0.08, { top: false, bottom: true }));
   }
 
   const meshes = B.build({ name: 'collyer' });

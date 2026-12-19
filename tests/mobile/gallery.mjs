@@ -34,6 +34,8 @@ export const VIEWS = [
   ['chinatown-street', 11, [-465, 4, 428], [-537, 5.5, 387]],
   ['chinatown-night', 21, [-465, 4, 428], [-537, 5.5, 387]],
   ['cbd-street', 13, [272, 3, 488], [310, 8, 538]],
+  // a night market down a square at Marina Centre: bulbs under the canopies, warm pools on the paving
+  ['pasar-night', 21, [1080, 2.2, -183], [1105, 1.5, -177]],
   ['clarke-quay-evening', 19.25, [-470, 6, -330], [-300, 10, -250]],
   ['clarke-quay-river', 20.5, [-520, 8, -300], [-460, 4, -380]],
   ['merlion-night', 20.5, [652, 7, 62], [611, 7, 22]],
@@ -70,7 +72,7 @@ async function shoot(set, list) {
       const g = __game, V = g.camera.position.constructor, ui = document.getElementById('ui');
       ui.style.display = hud ? '' : 'none';
       if (hud === 'drive') { g.cameraRig.override = null; void g.debugTp(-60, 1000, 0); void g.debugCar('infernus'); g.autopilot.engage({ x: 900, z: 250 }); }
-      else if (hud === 'foot') { g.cameraRig.override = null; g.player.teleport(new V(-380, 0, 410), 2.2); }
+      else if (hud === 'foot') { g.cameraRig.override = null; g.player.teleport(new V(-392, 0, 404), -2.14); } // (the new game's spawn: game.js SAFEHOUSE)
       else {
         // the player stands near what the camera looks at: traffic and crowds spawn around them, as they would in play
         const at = new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25);

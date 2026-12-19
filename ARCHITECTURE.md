@@ -207,7 +207,11 @@ for a while, so allocation *churn* during the load matters as well as what stays
   see wider instead, easing back into the cap as play resumes. Geometry thinner than a pixel is
   pre-filtered rather than left to alias: a ribbon at least a pixel wide with opacity = true coverage (Flyer spokes),
   coverage-anti-aliased lines (MBS lasers), alpha blending to the mip-averaged coverage (Supertree lattice), an average
-  normal + wider roughness once facets are a few pixels big (Esplanade shades).
+  normal + wider roughness once facets are a few pixels big (Esplanade shades), and in opaque near detail (HDB
+  laundry) a collapse: each vertex's normal holds the way to the point it shrinks to as it goes under a pixel (a pole
+  onto its centre line, a shirt to its hook), and the piece is shaded by its face (`createStructMaterial`). Window
+  grids are box-filtered per axis (landmark `facadeMaterial`): a frame narrower than a pixel fades to its share of the
+  cell, so far floors stay calm bands; MBS's hotel rooms light at an even occupancy and blur into those bands.
 - Touch: the splash answers `pointerup`/`click`/`keydown` (iOS unlocks audio only in those), eats the ghost click that
   follows, and creates the AudioContext synchronously in the gesture. Small touch controls get their own layers so the
   full-screen overlay has no backing store.
@@ -364,7 +368,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Seawalls (city builder) stand on that drawn waterline, the zero contour of the water class's edge distance: a face,
   a pale granite coping lipping over it (the ground draws the coping's top), and along the bay, river and canal
   promenades a slim steel railing (`City.railings`, a `StreetDetail` near pool) that is seen but not collided with —
-  swimmers still climb out over the edge.
+  swimmers still climb out over the edge. The bay's floating pontoons (`city.json` `pontoons`, drawn by
+  `landmarks/collyer.js`) are pale concrete floats with a timber deck at `PONTOON_DECK` and a rubber fender under its
+  edge; the bigger ones take the same railing round the deck, open mid-way along the longest side for a gangway.
 - **Swimming** (`Player.updateSwim`): below `WATER_LEVEL - 0.6` Tommy floats on a damped spring (treading water /
   front crawl anims), is kept inside the drawn water (the land sheet overhangs the bank), and `findLedge()` down-rays
   for dry level ground within reach (railings up to ~1.6 m above the water are vaulted, walls are not) to play the
@@ -400,7 +406,11 @@ for a while, so allocation *churn* during the load matters as well as what stays
   or tembusu, in a grate or a raised granite bed) at least 3.5 m in from the edge, paired benches and bins under some,
   planters between, a shared-bike rack at the edge, a shelter in the larger ones, bollards along the kerb where they
   meet a carriageway, and in some of the largest a night market's two rows of stalls (shown 18:30-23:30 by
-  `StreetFurniture`, where the crowd gathers stallholders and shoppers). Estates get mature trees on a jittered ~12 m
+  `StreetFurniture`, where the crowd gathers stallholders and shoppers). A stall's bulbs hang from its valance and
+  light its canopy, cloth and wares: their vertex colours are 2n + albedo, which the structure material reads as
+  self-lit faces (no lights, no program of its own; furniture colours stay float for it: n over 4 is a lamp, which
+  fades as it goes under a pixel), and `NightGlow` lays a warm
+  pool round each stall while the market trades. Estates get mature trees on a jittered ~12 m
   grid over the greens between the blocks and a covered linkway from each block to its bus stop or the road. Landmarks
   set out pieces on their own ground (Clarke Quay's bar terraces, Merlion Park's rain trees in raised beds and
   benches). It keeps clear of buildings, carriageways and their sidewalk lines (hw + 4 m), footway lines (2.4 m),
@@ -415,7 +425,8 @@ for a while, so allocation *churn* during the load matters as well as what stays
   sampling the sign atlas's food pool (`gfx/signAtlas.js`), lit while it trades. Long shophouse walls are rows of
   ~5.5 m units, each its own shop: its pastel (stepping through a warm/cool cycle, so no two neighbours match), 2-3
   window bays, arched or square, its own cornice, its board, the trade behind the board (`SIGN_TRADE` picks one of
-  twelve interiors: kopitiam, provision shop, medical hall, salon, bar, textiles...) and its hours; ~8% stand empty
+  thirteen interiors: kopitiam, provision shop, medical hall, salon, bar, textiles, a bank's or office's front hall
+  — the lift lobby is the towers' — ...) and its hours; ~8% stand empty
   behind a roller shutter. Separately mapped units get a palette colour their neighbours don't have. Signboards come
   from district pools (`SIGN_POOLS`: Clarke Quay / Boat Quay bars and F&B, Chinatown trades, Kampong Glam and Little
   India, the CBD): the city builder deals each shop wall a run through its pool (`signCode` in the facade record's

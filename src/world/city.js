@@ -1,6 +1,6 @@
 // City: drives the builder worker, owns chunk meshes, ground and water, exposes data for gameplay systems.
 import * as THREE from 'three';
-import { createFacadeMaterial, createRoofMaterial, createRoadMaterial, createStructMaterial, createGroundMaterial, twinMaterial, FACADE_REC, FACADE_REC_W } from '../gfx/materials.js';
+import { createFacadeMaterial, createRoofMaterial, createRoadMaterial, createStructMaterial, createGroundMaterial, twinMaterial, trackThinPixels, FACADE_REC, FACADE_REC_W } from '../gfx/materials.js';
 import { REFLECT_LAYER } from './water.js';
 import { nextTask } from '../core/nextTask.js';
 import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from './groundmask.js';
@@ -229,6 +229,7 @@ export class City {
         if (!c[name]) continue;
         const mesh = new THREE.Mesh(toGeometry(c[name]), this.mats[name === 'wallsNear' ? 'wallsPlain' : 'structPlain']);
         mesh.matrixAutoUpdate = false;
+        if (name === 'structNear') mesh.onBeforeRender = trackThinPixels; // (its laundry thins out by the pixel)
         mesh.receiveShadow = true; mesh.castShadow = true;
         mesh.name = `${name}_${c.key}`;
         this.group.add(mesh);

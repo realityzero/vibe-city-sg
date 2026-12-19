@@ -1137,8 +1137,9 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           const u = (c + 0.5) * cw, y = gBase + f * wh + wh * 0.72;
           const bx = p[0] + ux * u, bz = p[1] + uz * u;
           const L = 1.2 + hash1(hr * 13.1) * 0.3, ex = bx + nx * L, ez = bz + nz * L, t = 0.03;
-          quadGeo(S, [bx, y - t, bz], [ex, y - t, ez], [ex, y + t, ez], [bx, y + t, bz], [ux, 0, uz], poleCol, true);
-          quadGeo(S, [bx - ux * t, y + t, bz - uz * t], [ex - ux * t, y + t, ez - uz * t], [ex + ux * t, y + t, ez + uz * t], [bx + ux * t, y + t, bz + uz * t], [0, 1, 0], poleCol);
+          // (thin: a pole collapses onto its centre line, each garment to where it hangs, as they go under a pixel)
+          thinQuadGeo(S, bx, y - t, bz, ex, y - t, ez, ex, y + t, ez, bx, y + t, bz, ux, 0, uz, NaN, 0, 0, poleCol, true);
+          thinQuadGeo(S, bx - ux * t, y + t, bz - uz * t, ex - ux * t, y + t, ez - uz * t, ex + ux * t, y + t, ez + uz * t, bx + ux * t, y + t, bz + uz * t, 0, 1, 0, NaN, 0, 0, poleCol);
           if (hr > 0.8) continue; // (a bare pole)
           let s0 = 0.2;
           for (let g = 0; s0 < L - 0.25; g++) {
@@ -1146,13 +1147,13 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
             if (hg < 0.55) {
               // a shirt on a hanger, square to the pole: seen from the street (one-sided: only the street sees it)
               const w = 0.24 + hg * 0.08, drop = 0.55 + hg * 0.25, cxs = bx + nx * (s0 + 0.12), czs = bz + nz * (s0 + 0.12);
-              quadGeo(S, [cxs - ux * w, y - drop, czs - uz * w], [cxs + ux * w, y - drop, czs + uz * w], [cxs + ux * w * 0.8, y - 0.06, czs + uz * w * 0.8], [cxs - ux * w * 0.8, y - 0.06, czs - uz * w * 0.8], [nx, 0, nz], col);
+              thinQuadGeo(S, cxs - ux * w, y - drop, czs - uz * w, cxs + ux * w, y - drop, czs + uz * w, cxs + ux * w * 0.8, y - 0.06, czs + uz * w * 0.8, cxs - ux * w * 0.8, y - 0.06, czs - uz * w * 0.8, nx, 0, nz, cxs, y - 0.06, czs, col);
               s0 += 0.3;
             } else {
               // a towel or sarong over the pole (now and then a bedsheet nearly to the floor below)
               const sheet = hg > 0.93, w = sheet ? 0.9 : 0.35 + (hg - 0.55) * 0.6, drop = sheet ? 1.5 : 0.5 + (hg - 0.55) * 1.2;
               const s1 = Math.min(L - 0.05, s0 + w), ax = bx + nx * s0, az = bz + nz * s0, cx2 = bx + nx * s1, cz2 = bz + nz * s1;
-              quadGeo(S, [ax, y - drop, az], [cx2, y - drop, cz2], [cx2, y - t, cz2], [ax, y - t, az], [ux, 0, uz], col, true);
+              thinQuadGeo(S, ax, y - drop, az, cx2, y - drop, cz2, cx2, y - t, cz2, ax, y - t, az, ux, 0, uz, (ax + cx2) / 2, y - t, (az + cz2) / 2, col, true);
               s0 = s1 + 0.08;
             }
           }
@@ -1554,6 +1555,25 @@ function quadGeo(g, a, b, c, d, n, col, doubleSided = false) {
     } else { g.tri(i0, i2, i1); g.tri(i0, i3, i2); }
   }
 }
+/** a quad a-b-c-d of thin near detail (laundry), facing n: each vertex's normal holds the way to the point it collapses
+ * to as the piece goes under a pixel, halved (the structure material shades it by its face; gfx/materials.js) — the
+ * hook h, or for a strip (hx NaN) the middle of its end (a and d, b and c). Scalars throughout: no garbage per quad */
+function thinQuadGeo(g, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, hx, hy, hz, col, doubleSided = false) {
+  const strip = hx !== hx;
+  const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+  const front = (uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz >= 0;
+  for (let side = 0; side < (doubleSided ? 2 : 1); side++) {
+    const base = g.vc;
+    thinVert(g, ax, ay, az, strip ? (ax + dx) / 2 : hx, strip ? (ay + dy) / 2 : hy, strip ? (az + dz) / 2 : hz, col);
+    thinVert(g, bx, by, bz, strip ? (bx + cx) / 2 : hx, strip ? (by + cy) / 2 : hy, strip ? (bz + cz) / 2 : hz, col);
+    thinVert(g, cx, cy, cz, strip ? (bx + cx) / 2 : hx, strip ? (by + cy) / 2 : hy, strip ? (bz + cz) / 2 : hz, col);
+    thinVert(g, dx, dy, dz, strip ? (ax + dx) / 2 : hx, strip ? (ay + dy) / 2 : hy, strip ? (az + dz) / 2 : hz, col);
+    if (front !== (side === 1)) { g.tri(base, base + 1, base + 2); g.tri(base, base + 2, base + 3); }
+    else { g.tri(base, base + 2, base + 1); g.tri(base, base + 3, base + 2); }
+  }
+}
+const _tn = [0, 0, 0];
+function thinVert(g, x, y, z, qx, qy, qz, col) { _tn[0] = (qx - x) / 2; _tn[1] = (qy - y) / 2; _tn[2] = (qz - z) / 2; g.sv(x, y, z, _tn, col); }
 function boxGeo(g, x, y, z, hx, h, hz, col, top = true) {
   const x0 = x - hx, x1 = x + hx, z0 = z - hz, z1 = z + hz, y0 = y, y1 = y + h;
   quadGeo(g, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], col);

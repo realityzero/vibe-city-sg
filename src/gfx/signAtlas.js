@@ -27,11 +27,11 @@ export const DISTRICT_POOL = { 'Chinatown': 1, 'Clarke Quay': 2, 'Boat Quay': 2,
 /** a wall's run of boards: board k shows SIGN_POOLS[pool][(base + k * stride) % n] (stride coprime with n) */
 export const signCode = (pool, base, stride) => 1 + pool + 8 * (base + 64 * stride);
 // the trade behind each board, as the interior atlas's family (interiorAtlas.js): the shop under a medical hall's
-// board is a medical hall
+// board is a medical hall; a bank's, an agency's or an office's is a banking hall / front office
 export const SIGN_TRADE = [
-  5, 6, 8, 4, 5, 1, 1, 1, 6, 11, 4, 2, 1, 1, 0, 8, 7, 4, 7, 1, 9, 10, 8, 5, 6, 4, 1, 2, 6, 1, 2, 9, 0, 0,
+  5, 6, 8, 4, 5, 1, 1, 1, 6, 11, 4, 12, 1, 1, 0, 8, 7, 4, 7, 1, 9, 10, 8, 5, 6, 4, 1, 12, 6, 1, 12, 9, 0, 0,
   1, 1, 11, 7, 0, 11, 11, 11, 1, 11,
-  1, 1, 1, 2, 1, 0, 0, 2, 10, 1, 2, 10, 10, 10, 10, 1,
+  1, 1, 1, 12, 1, 0, 0, 12, 10, 1, 12, 10, 10, 10, 10, 1,
 ];
 /** the pools and trades as GLSL constants for the facade shader */
 export const SIGN_GLSL = (() => {
