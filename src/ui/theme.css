@@ -583,7 +583,9 @@ body:has(.vc-root.vc-photomode) .vc-claudia { display: none; }
 .vc-bark span::after { content: ""; position: absolute; left: 50%; bottom: calc(var(--u)*-1.2); transform: translateX(-50%); border: calc(var(--u)*.7) solid transparent; border-top: calc(var(--u)*1.1) solid #170c24; }
 .vc-bark span::before { content: ""; position: absolute; left: 50%; bottom: calc(var(--u)*-.75); transform: translateX(-50%); border: calc(var(--u)*.55) solid transparent; border-top: calc(var(--u)*.85) solid #fff; z-index: 1; }
 @keyframes vc-bark { 0% { opacity: 0; transform: translate(-50%, -80%) scale(.6); } 8% { opacity: 1; transform: translate(-50%, -100%) scale(1.05); } 14% { transform: translate(-50%, -100%) scale(1); }
-  80% { opacity: 1; transform: translate(-50%, -112%); } 100% { opacity: 0; transform: translate(-50%, -125%); } }
+  88% { opacity: 1; transform: translate(-50%, -112%); } 100% { opacity: 0; transform: translate(-50%, -122%); } }
+/* (a phone's layout unit is ~4 px: a bubble's line has to stay legible at arm's length) */
+.vc-touchmode .vc-bark span { font-size: max(calc(var(--u) * 2.6), 10.5px); max-width: calc(var(--u) * 40); padding: calc(var(--u) * .8) calc(var(--u) * 1.6); }
 
 /* collectibles */
 .vc-toast.vc-collect { display: flex; align-items: center; gap: calc(var(--u)*1); border-color: rgba(255,201,74,.7); box-shadow: 0 0 calc(var(--u)*2) rgba(255,201,74,.35);
