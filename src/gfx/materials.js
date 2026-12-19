@@ -1767,7 +1767,7 @@ export function createGroundMaterial(maskTex, meta, { shore = true, pad = 0 } = 
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0 });
   const sizeW = meta.w * meta.res, sizeH = meta.h * meta.res;
   return patch(mat, {
-    key: shore ? 'ground-v8-shore' : 'ground-v8', receiver: true,
+    key: shore ? 'ground-v9-shore' : 'ground-v9', receiver: true,
     uniforms: { ...COMMON_U(), ...STREET_U(), uMask: { value: maskTex }, uMaskOrigin: { value: new THREE.Vector2(meta.xmin, meta.zmin) }, uMaskSize: { value: new THREE.Vector2(sizeW, sizeH) }, uGrass: { value: _grassTex || (_grassTex = grassDetail()) }, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD, vertexBody: COMMON_VBODY,
     fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + STREET_GLSL + `uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize; uniform sampler2D uGrass;
@@ -1793,8 +1793,9 @@ vec3 classCover(float c) { return vec3(c == 1.0 || c == 6.0 ? 1.0 : 0.0, c == 6.
 float classB(float c) { return c < 2.5 ? 1.0 : c < 3.5 ? 0.86 : c < 4.5 ? 0.78 : 0.59; }
 // share of the pixel footprint [x - w, x + w] inside [lo, hi]: crisp up close, a band's faint average once sub-pixel
 float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w) - max(lo, x - w)) / (2.0 * w), 0.0, 1.0); }`,
+    // (under a street lamp a lawn goes olive, as the trees do: see LEAF_LAMP in vegetation.js)
     fragAfterEmissive: `normal = bumpNormal(normal, bh, vViewPosition);
-      if (uNight > 0.02) totalEmissiveRadiance += diffuseColor.rgb * lampLight(wp, camD);`,
+      if (uNight > 0.02) totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.55 * gv * (1.0 - pavW)) * lampLight(wp, camD);`,
     fragAfterMetal: /* glsl */`
       float bh = 0.0;
       float camD = distance(cameraPosition, vWPos);
