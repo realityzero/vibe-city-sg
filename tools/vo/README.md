@@ -34,8 +34,8 @@ node tools/vo/coverage.mjs         # every line the game can say has a take? (ex
   a finite form (users to the nearest 50, times to the quarter hour, term sheets as amount / pre-money / board clips,
   kopi orders as one clip per term; SPF control's chase chatter in `src/entities/chatter.js` as clips per road, heading,
   vehicle and district; City Talk's news bulletins in `src/missions/citytalk.js` with the district in its own sentence
-  and fines and views rounded the way a newsreader says them). A spoken form can be several sentences played back to back (`playSeq`): the
-  varying sentence is rendered per value, the fixed ones once. `gen-dyn.mjs` enumerates the same builders (32 kbps;
-  Edge's raw output is cached in `/tmp/vc-tts/dyn` so re-encoding doesn't call Edge again).
+  and fines and views rounded the way a newsreader says them). A spoken form can be several sentences played back to
+  back (`playSeq`): the varying sentence is rendered per value, the fixed ones once. `gen-dyn.mjs` enumerates the same
+  builders (32 kbps; Edge's raw output is cached in `/tmp/vc-tts/dyn` so re-encoding doesn't call Edge again).
 - `tools/vo/script.json` also lists `dynamic` templates (the subtitles built from runtime values); `coverage.mjs`
   checks their spoken variants.
