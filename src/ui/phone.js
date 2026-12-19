@@ -5,6 +5,7 @@ import { el, escapeHtml, wait } from './util.js';
 const AVATAR_GRADS = [['#ff3fa4', '#7a2cff'], ['#2fe6ff', '#2a5cff'], ['#ffc94a', '#ff5f3d'], ['#59d96b', '#1b8f7a'], ['#c86bff', '#ff3fa4']];
 const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 const gradFor = n => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0; return AVATAR_GRADS[h % AVATAR_GRADS.length]; };
+const OPEN_MS = 12000; // a text tapped open stays this long
 
 export class Phone {
   /** @param {HTMLElement} parent  @param {import('./index.js').UI} ui */
@@ -66,12 +67,31 @@ export class Phone {
     return this._busy;
   }
 
+  /** A text message toast for `ms`. On a touch screen it is one line until tapped open (tapText). */
   text(from, message, ms = 6100) {
     const t = el('div', 'vc-text');
     t.innerHTML = `<div class="ic">${ICONS.message}</div><div class="fr">${escapeHtml(from)}<span>now</span></div><div class="msg">${message}</div>`;
+    t.style.animationDuration = `${ms}ms`;
     this.texts.appendChild(t);
     this.ui._log({ speaker: `✉ ${from}`, text: message.replace(/<[^>]+>/g, '') });
-    setTimeout(() => t.remove(), ms);
+    t.endT = setTimeout(() => t.remove(), ms);
+    // (one read of its size per message: is there more to it than the line shows)
+    if (this.ui.touchMode) requestAnimationFrame(() => { const m = t.lastChild; if (m.scrollHeight > m.clientHeight + 1 || m.scrollWidth > m.clientWidth + 1) t.classList.add('more'); });
     while (this.texts.children.length > 3) this.texts.firstElementChild.remove();
+  }
+
+  /** a tap at screen x, y (ui/touch.js): a one-line text there opens for OPEN_MS, an open one is put away. True if it
+   *  landed on one */
+  tapText(x, y) {
+    for (const t of this.texts.children) {
+      const r = t.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      clearTimeout(t.endT);
+      if (t.classList.contains('open') || !t.classList.contains('more')) { t.remove(); return true; }
+      t.classList.add('open'); t.style.animationDuration = `${OPEN_MS}ms`;
+      t.endT = setTimeout(() => t.remove(), OPEN_MS);
+      return true;
+    }
+    return false;
   }
 }

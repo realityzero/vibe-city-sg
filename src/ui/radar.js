@@ -3,6 +3,8 @@
 import { drawBlip, drawPlayerArrow, COLORS } from './mapRender.js';
 import { el } from './util.js';
 
+const SEARCH_ZOOM_MAX = 480; // m to the rim at most, zoomed out round a search area
+
 export class Radar {
   constructor(parent) {
     this.wrap = el('div', 'vc-radar-wrap');
@@ -13,7 +15,10 @@ export class Radar {
     this.map = null;
     this.route = null;
     this.zoom = 180;
+    this._zoom = 0;                                 // m shown to the rim, eased towards what's asked
     this._size = 0;
+    this.onSearch = null;                           // (text, deg) the way out of a police search area, or (null)
+    this._searching = false;
     this._t0 = performance.now();
     this.visible = true;
   }
@@ -41,11 +46,22 @@ export class Radar {
     if (!this.visible) return;
     const size = this._resize();
     const ctx = this.ctx;
-    const t = (performance.now() - this._t0) / 1000;
+    const t = (performance.now() - this._t0) / 1000, dt = Math.min(0.1, t - (this._t ?? t)); this._t = t;
     const R = size / 2, rIn = R * 0.9;
-    const zoom = s.zoom || this.zoom;
-    const scale = rIn / zoom;                       // px per metre
     const rot = s.heading || 0;
+    // a police search area: zoomed out until the whole circle is on the radar, and the way out of it on the
+    // objective line (an arrow turned from straight ahead, the radar's up)
+    const A = s.search?.on ? s.search : null;
+    let zoom = s.zoom || this.zoom;
+    if (A) {
+      const dx = s.x - A.x, dz = s.z - A.z, d = Math.hypot(dx, dz);
+      zoom = Math.max(zoom, Math.min(SEARCH_ZOOM_MAX, (d + A.r) * 1.08));
+      const deg = Math.atan2(Math.cos(rot) * dx - Math.sin(rot) * dz, -(Math.sin(rot) * dx + Math.cos(rot) * dz)) * 180 / Math.PI;
+      this.onSearch?.(d < A.r ? `<b>Leave the search area</b> · ${Math.max(10, Math.round((A.r - d) / 10) * 10)} m` : '<b>Out of the search area</b> · stay out of sight', deg);
+      this._searching = true;
+    } else if (this._searching) { this._searching = false; this.onSearch?.(null); }
+    this._zoom = this._zoom ? this._zoom + (zoom - this._zoom) * Math.min(1, dt * 4) : zoom;
+    const scale = rIn / this._zoom;                 // px per metre
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, size, size);
 
@@ -70,13 +86,12 @@ export class Radar {
       ctx.restore();
     }
     // the police search area (Vice City): a circle round where they last saw him, flashing red and blue
-    const A = s.search;
-    if (A?.on) {
+    if (A) {
       const red = Math.floor(t * 2.5) % 2 === 0;
       ctx.save();
       ctx.translate(R, R); ctx.rotate(rot); ctx.scale(scale, scale); ctx.translate(-s.x, -s.z);
       ctx.beginPath(); ctx.arc(A.x, A.z, A.r, 0, Math.PI * 2);
-      ctx.fillStyle = red ? 'rgba(255,61,84,.2)' : 'rgba(70,130,255,.2)'; ctx.fill();
+      ctx.fillStyle = red ? 'rgba(255,61,84,.32)' : 'rgba(70,130,255,.32)'; ctx.fill();
       ctx.lineWidth = (size * 0.014) / scale; ctx.strokeStyle = red ? 'rgba(255,61,84,.95)' : 'rgba(110,165,255,.95)'; ctx.stroke();
       ctx.restore();
     }

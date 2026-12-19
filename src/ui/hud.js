@@ -1,4 +1,5 @@
-// Top-right VC-style HUD + bottom-right flash titles + speedometer. update() diffs so per-frame calls are cheap.
+// Top-right VC-style HUD + bottom-right district flash + speedometer (it names the car). update() diffs so per-frame
+// calls are cheap.
 import { ICONS } from './icons.js';
 import { el, fmtInt, fmtCompact, fmtCount, restartClass } from './util.js';
 import { FlightInstruments } from './flight.js';
@@ -28,10 +29,9 @@ export class Hud {
     parent.appendChild(this.topRight);
 
     this.zone = el('div', 'vc-flash-zone');
-    this.vehicle = el('div', 'vc-flash-vehicle vc-outline');
     this.radio = el('div', 'vc-flash-radio vc-outline');
     this.speedo = el('div', 'vc-speedo vc-outline off');
-    parent.append(this.zone, this.vehicle, this.radio, this.speedo);
+    parent.append(this.zone, this.radio, this.speedo);
     this.flight = new FlightInstruments(parent, parent.closest('.vc-root') || parent.parentElement);
     this._timers = {};
     this.prev = {};
@@ -42,7 +42,7 @@ export class Hud {
   setVisible(v) {
     this.visible = v;
     for (const e of [this.root, this.speedo, this.flight.compass, this.flight.alt]) e.classList.toggle('off', !v);
-    if (!v) for (const e of [this.zone, this.vehicle, this.radio]) e.classList.remove('vc-show');
+    if (!v) for (const e of [this.zone, this.radio]) e.classList.remove('vc-show');
   }
 
   /** Also accepts { altitude, vspeed, heading } while flying (altitude: null hides the instruments). */
@@ -58,9 +58,10 @@ export class Hud {
       const m = Math.round(s.money);
       if (m !== p.money) {
         const neg = m < 0;
-        // eight digits, Vice City style, with the leading zeros dimmed so the amount itself reads at a glance
-        const digits = String(Math.abs(m)), lead = Math.max(0, 8 - digits.length);
-        this.money.innerHTML = `<span class="cur">${neg ? '-S$' : 'S$'}</span>${lead ? `<span class="lz">${'0'.repeat(lead)}</span>` : ''}${digits}`;
+        // eight digits, Vice City style, with the leading zeros dimmed so the amount itself reads at a glance; a debt is
+        // just the amount, in red
+        const digits = String(Math.abs(m)), lead = neg ? 0 : Math.max(0, 8 - digits.length);
+        this.money.innerHTML = `<span class="cur">${neg ? '−S$' : 'S$'}</span>${lead ? `<span class="lz">${'0'.repeat(lead)}</span>` : ''}${digits}`;
         this.money.classList.toggle('loss', neg);
         if (p.money != null) restartClass(this.money, 'bump');
         p.money = m;
@@ -146,7 +147,6 @@ export class Hud {
     clearTimeout(this._timers[key]);
     this._timers[key] = setTimeout(() => elm.classList.remove('vc-show'), ms);
   }
-  flashVehicle(name) { if (this.visible) this._flash(this.vehicle, name, 3200, 'veh'); }
   flashZone(name) { if (this.visible && name) this._flash(this.zone, name, 3600, 'zone'); }
   flashRadio(name, color = '#ff8fd0') {
     if (!this.visible) return;
