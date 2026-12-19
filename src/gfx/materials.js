@@ -239,10 +239,14 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       }
       // a cell magnified past ~4 displayed pixels a texel (the nearest shopfronts) has no more detail to give (textureMag
       // only softens it), so its artwork gives way to the cell out of focus: its mean colour, graded from its lower
-      // half's to its upper half's (mip 7 holds each cell as 2 x 2 texels). texPx: the artwork's texels per displayed pixel.
-      vec3 interiorSoft(vec3 sharp, float i, float y, float texPx) {
-        vec2 uv = vec2((mod(i, CELLS_X) + 0.5) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - clamp(y, 0.25, 0.75)) * CELL_V);
-        return mix(textureLod(uInterior, uv, 7.0).rgb, sharp, smoothstep(0.1, 0.25, texPx));
+      // half's to its upper half's (mip 7 holds each cell as 2 x 2 texels). texPx: the artwork's texels per displayed
+      // pixel. (Each read only where it shows: the artwork's is five taps up close.)
+      vec3 interiorSoft(float i, vec2 lc, vec2 gx, vec2 gy, float texPx) {
+        float k = smoothstep(0.1, 0.25, texPx);
+        vec3 c = vec3(0.0);
+        if (k < 1.0) c = textureLod(uInterior, vec2((mod(i, CELLS_X) + 0.5) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - clamp(lc.y, 0.25, 0.75)) * CELL_V), 7.0).rgb;
+        if (k > 0.0) c = mix(c, interiorCell(i, lc, gx, gy), k);
+        return c;
       }
       ${SIGN_GLSL}
       ${DECK_GLSL}
@@ -980,12 +984,12 @@ ${SHOP_UNIT_SETUP}
               float pxw = (camDist + t) * 0.0011, texPx = (camDist + t) * pxAng * ${INTERIOR.CELL}.0 / roomW;
               vec2 bgx = vec2(pxw / roomW, 0.0), bgy = vec2(0.0, pxw / roomH);
               // (room x runs right-to-left seen from outside, like the signboards: mirror the artwork back)
-              if (shopG) c = interiorSoft(interiorCell(shopFam, vec2(1.0 - bw.x, bw.y), bgx, bgy), shopFam, bw.y, texPx) * 0.85; // the shop's own goods, counter, menus
+              if (shopG) c = interiorSoft(shopFam, vec2(1.0 - bw.x, bw.y), bgx, bgy, texPx) * 0.85; // the shop's own goods, counter, menus
               else if (lobby) {
                 // hospital halls alternate registration counters and the pharmacy; offices show their reception
                 float hall = hash12(vec2(floor((vWall.x + fSeed * 7.0) / roomW), fSeed * 19.0));
                 float li = fUse > 1.5 && fUse < 2.5 ? (hall < 0.6 ? 3.0 : 7.0) : 2.0, ly = min(bw.y * 1.25, 1.0);
-                c = interiorSoft(interiorCell(li, vec2(1.0 - bw.x, ly), bgx, bgy * 1.25), li, ly, texPx) * 0.9;
+                c = interiorSoft(li, vec2(1.0 - bw.x, ly), bgx, bgy * 1.25, texPx) * 0.9;
               }
               else if (hc > 0.6 && abs(bw.x - 0.5) < 0.18 && abs(bw.y - 0.55) < 0.1) c = resi ? vec3(0.2, 0.3, 0.5) : vec3(0.1);
             } else if (t == ty) {
@@ -998,8 +1002,8 @@ ${SHOP_UNIT_SETUP}
               c = roomBase * 0.75;
               if (shopG) { // the back wall's shelving continues down the party walls
                 float k = clamp(hp.z / roomD, 0.0, 1.0) * 0.18, pxs = (camDist + t) * 0.0011;
-                vec3 side = interiorCell(shopFam, vec2(d.x < 0.0 ? 0.98 - k : 0.02 + k, hp.y / roomH), vec2(pxs / roomD, 0.0), vec2(0.0, pxs / roomH));
-                c = interiorSoft(side, shopFam, hp.y / roomH, (camDist + t) * pxAng * 0.18 * ${INTERIOR.CELL}.0 / roomD) * 0.62;
+                c = interiorSoft(shopFam, vec2(d.x < 0.0 ? 0.98 - k : 0.02 + k, hp.y / roomH), vec2(pxs / roomD, 0.0), vec2(0.0, pxs / roomH),
+                                 (camDist + t) * pxAng * 0.18 * ${INTERIOR.CELL}.0 / roomD) * 0.62;
               }
             }
             c *= mix(1.0, 0.55, clamp(hp.z / roomD, 0.0, 1.0));
