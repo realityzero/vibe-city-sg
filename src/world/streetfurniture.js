@@ -11,6 +11,7 @@ import { Kit, PIECE, VARIANTS, KINDS, PASAR as STALL, STALL_TYPES, STALL_COOKS }
 import { getSignAtlas, PASAR_FIRST, FOOD_FIRST, FOOD_SUGARCANE, SIGN_COLS, SIGN_ROWS } from '../gfx/signAtlas.js';
 import { cityColors } from './city.js';
 import { U } from '../gfx/globals.js';
+import { MAGNIFY } from '../gfx/shaderlib.js';
 
 const CELL = 64, NEAR = 150, FAR = 420, CAP = 1500;
 // (seen from further off: playgrounds, fitness corners, tents, hawker and market stalls, whose lit boards hang from afar)
@@ -26,8 +27,7 @@ export const stallFood = (x, z, h) => { const v = Math.floor(h * STALL.VARIANTS)
 
 /**
  * The night markets' banners and the dish cards standing on their counters: quads cut from the sign atlas
- * (gfx/signAtlas.js row PASAR_FIRST), one static mesh a market with the durian signs' material type (no program of its
- * own), shown while the markets trade, within the stalls' range
+ * (gfx/signAtlas.js row PASAR_FIRST), one static mesh a market, shown while the markets trade, within the stalls' range
  */
 function marketBanners(F) {
   const stalls = [];
@@ -41,6 +41,14 @@ function marketBanners(F) {
     m.list.push(i);
   }
   const tex = getSignAtlas(), mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.5 });
+  // (a banner over the aisle is seen from a step away: one sample of its board, filtered for magnification, lights both)
+  mat.onBeforeCompile = s => {
+    s.uniforms.uPixelFoot = U.pixelFoot;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPixelFoot;' + MAGNIFY)
+      .replace('#include <map_fragment>', 'vec4 board = textureMag(map, vMapUv, dFdx(vMapUv) * uPixelFoot, dFdy(vMapUv) * uPixelFoot); diffuseColor *= board;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= board.rgb;');
+  };
+  mat.customProgramCacheKey = () => 'marketBanners';
   const cw = 1 / SIGN_COLS, rh = 1 / SIGN_ROWS;
   return markets.map(m => {
     const pos = [], uv = [], nor = [], idx = [];

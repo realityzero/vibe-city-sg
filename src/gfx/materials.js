@@ -1,7 +1,7 @@
 // Procedural PBR materials for the city: facades (with interior mapping), roofs, roads, footways, ground.
 import * as THREE from 'three';
 import { U } from './globals.js';
-import { NOISE, AA, TENANCY } from './shaderlib.js';
+import { NOISE, AA, MAGNIFY, TENANCY } from './shaderlib.js';
 import { getSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL, SIGN_TRADE } from './signAtlas.js';
 import { makeInteriorAtlas, INTERIOR } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
@@ -212,7 +212,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
     // (window grids, signboards and block numbers filtered for the displayed pixel: shaderlib.js AA)
-    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + TENANCY + SHOP_UNITS + /* glsl */`
+    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + TENANCY + MAGNIFY + SHOP_UNITS + /* glsl */`
       varying vec2 vWall; varying vec4 vF1; varying vec4 vF2;
       uniform sampler2D uSigns; uniform sampler2D uInterior; uniform vec3 uSunDirF;
       uniform sampler2D uLamp; uniform vec2 uLampOrigin; uniform vec2 uLampSize; uniform float uStreetGlow;
@@ -235,11 +235,11 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       vec3 interiorCell(float i, vec2 lc, vec2 gx, vec2 gy) {
         lc = clamp(lc, vec2(0.015), vec2(0.985));
         vec2 uv = vec2((mod(i, CELLS_X) + lc.x) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - lc.y) * CELL_V);
-        return textureGrad(uInterior, uv, gx * vec2(CELL_U, CELL_V), gy * vec2(CELL_U, CELL_V)).rgb;
+        return textureMag(uInterior, uv, gx * vec2(CELL_U, CELL_V), gy * vec2(CELL_U, CELL_V)).rgb;
       }
-      // a cell magnified past ~4 displayed pixels a texel (the nearest shopfronts) turns into blocks of paint, so its
-      // artwork gives way to the cell out of focus: its mean colour, graded from its lower half's to its upper half's
-      // (mip 7 holds each cell as 2 x 2 texels). texPx: the artwork's texels per displayed pixel.
+      // a cell magnified past ~4 displayed pixels a texel (the nearest shopfronts) has no more detail to give (textureMag
+      // only softens it), so its artwork gives way to the cell out of focus: its mean colour, graded from its lower
+      // half's to its upper half's (mip 7 holds each cell as 2 x 2 texels). texPx: the artwork's texels per displayed pixel.
       vec3 interiorSoft(vec3 sharp, float i, float y, float texPx) {
         vec2 uv = vec2((mod(i, CELLS_X) + 0.5) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - clamp(y, 0.25, 0.75)) * CELL_V);
         return mix(textureLod(uInterior, uv, 7.0).rgb, sharp, smoothstep(0.1, 0.25, texPx));
@@ -278,7 +278,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       const vec2 SIGN_GRID = vec2(4.0, ${SIGN_ROWS}.0);
       vec4 signBoard(float idx, vec2 bp, vec2 gx, vec2 gy) {
         vec2 o = vec2(mod(idx, 4.0), floor(idx / 4.0));
-        return textureGrad(uSigns, (o + vec2(bp.x, 1.0 - bp.y)) / SIGN_GRID, gx * PIXEL_FOOT / SIGN_GRID, gy * PIXEL_FOOT / SIGN_GRID);
+        return textureMag(uSigns, (o + vec2(bp.x, 1.0 - bp.y)) / SIGN_GRID, gx * PIXEL_FOOT / SIGN_GRID, gy * PIXEL_FOOT / SIGN_GRID);
       }
       // a backlit ad for a hawker dish (q: 0..1 across and up it, 1.3 x 2 m; dq its screen gradients): the stall's board
       // colour, the dish's photo and the board's name from its food cell in the atlas, the brand's strip along the foot
@@ -1136,7 +1136,7 @@ ${SHOP_UNIT_SETUP}
             if (pp.x > 0.0 && pp.x < 1.0 && pp.y > 0.0 && pp.y < 1.0) {
               float k = blk - 1.0;
               vec2 puv = SIGNS_UV + vec2((mod(k, 4.0) + clamp(pp.x, 0.03, 0.97)) * CELL_U * 0.25, (1.0 - floor(k / 4.0) + clamp(pp.y, 0.04, 0.96)) * CELL_V * 0.25);
-              vec3 pc = textureGrad(uInterior, puv, vec2(pxs / pw * CELL_U * 0.25, 0.0), vec2(0.0, pxs / ph * CELL_V * 0.25)).rgb;
+              vec3 pc = textureMag(uInterior, puv, vec2(pxs / pw * CELL_U * 0.25, 0.0), vec2(0.0, pxs / ph * CELL_V * 0.25)).rgb;
               albedo = pc; fMetal = 0.0; fRough = 0.45;
               fEmis += pc * (0.02 + uNight * 0.9);
             }
