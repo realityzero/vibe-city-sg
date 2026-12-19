@@ -1,9 +1,9 @@
-// The Merlion (8.6 m, Lim Nang Seng, 1972): a lion's head with its mouth open in a compact mane of scroll curls (rows
-// of them hugging the face, over the crown and down the nape), on a scaled fish body that rises out of curling waves,
-// bends back at its foot and lifts its tail behind; it spouts a jet into Marina Bay. Plus the 2 m Merlion cub behind
-// it, the same model at a lower tessellation. The sculpture is indexed geometry, one draw per material for both.
+// The Merlion (8.6 m, Lim Nang Seng, 1972): a lion's head, mouth wide open, under a hood of mane that falls in layered
+// flame-tipped flaps to the shoulders; a scaled fish body sitting upright on a base of waves in blue mosaic, its tail
+// coiled up its flank into a fan; it spouts a jet into Marina Bay. Plus the 2 m Merlion cub behind it, the same model
+// at a lower tessellation. The sculpture is indexed geometry, one draw per material for both.
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { THREE, U, Bucket, canvasTexture, rng, lerp, smooth, circlePoly, frameFromAngle } from './common.js';
+import { THREE, U, Bucket, canvasTexture, rng, lerp, smooth, clamp, circlePoly, frameFromAngle, exclusionsForBuildings } from './common.js';
 import { WATER_LEVEL } from '../../core/constants.js';
 
 const V3 = THREE.Vector3;
@@ -21,7 +21,7 @@ function stoneTexture() {
 // tail, in column widths): rows of overlapping domes, each row lying over the next (the free edges face the tail). The
 // dome's slope tilts the normal (sunlight and floodlight pick out every scale) and its rim is a dark groove; once a
 // scale is down to a few pixels both give way to their average, so the body doesn't shimmer.
-const SCALE_COLS = 26, SCALE_ROW = 0.55, SCALE_R = 0.8, SCALE_DEPTH = 0.05;
+const SCALE_COLS = 22, SCALE_ROW = 0.55, SCALE_R = 0.8, SCALE_DEPTH = 0.05;
 const SCALES_GLSL = /* glsl */`
 {
   vec2 sp = vec2(vMapUv.x * ${SCALE_COLS}.0, vMapUv.y);
@@ -75,6 +75,11 @@ function floodlit(map, lamps, cols, { base = 0xffffff, rough = 0.62, scales = fa
 }
 
 // ---------------------------------------------------------------- the sculpture's pieces (indexed geometry)
+// Statue-local frame: facing +x, up +y, its left side toward -z; the foot of the waves on the deck at y = 0 and 8.6 m
+// to the tips of the ears. Proportions from photographs of it: the lion's head (jaw to crown) a quarter of the height,
+// under a hood of mane falling in two tiers to just under half of it; a fish body half again as deep as it is wide,
+// sitting broad on its base of waves; the tail coiled up the left flank into a fan; a pectoral fin raised at the chest.
+
 /** an ellipsoid (radii rx, ry, rz) at c, turned by Euler angles e */
 function ell(c, rx, ry, rz, seg, e = null) {
   const g = new THREE.SphereGeometry(1, seg, Math.max(6, Math.round(seg * 0.66)));
@@ -82,206 +87,228 @@ function ell(c, rx, ry, rz, seg, e = null) {
   if (e) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...e)));
   return g.translate(c[0], c[1], c[2]);
 }
+const ss = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
+
+/** an indexed grid of (nu + 1) x (nv + 1) vertices (u fastest), wound so its normals point away from `inside` */
+function grid(pos, uv, nu, nv, inside) {
+  const idx = [];
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const p = g.attributes.position, n = g.attributes.normal;
+  let s = 0; for (let i = 0; i < p.count; i++) s += (p.getX(i) - inside.x) * n.getX(i) + (p.getY(i) - inside.y) * n.getY(i) + (p.getZ(i) - inside.z) * n.getZ(i);
+  if (s < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
+}
 
 /**
- * A scroll curl in its own frame (the mane's locks, the waves' crests): a tube coiled `turns` times inward and rising
- * into a domed spiral, the coil in the xz plane and y out of the surface it sits on, both ends rounded off. Unit size:
- * the coil's outer radius is 1 and it stands ~1 proud of its base. hand: 1 / -1 for the mirror image.
+ * A grid surface given a thickness: the inner skin is the outer pushed in along its normals, and strips along the
+ * edges listed (`hem`: the last row, `sides`: the first and last columns) close the gap between them.
  */
-function curlGeometry(segs, radial, hand = 1, turns = 1.35, T = 0.5) {
-  const th1 = turns * Math.PI * 2, pos = [], nor = [], uv = [], idx = [];
-  const centre = (t, out) => { const th = t * th1 * hand, rho = 1 - 0.8 * t; return out.set(rho * Math.cos(th), T * (0.6 + 1.25 * Math.sin(t * Math.PI / 2)), rho * Math.sin(th)); };
-  const radius = t => T * (1 - 0.62 * t);
-  const P = new V3(), A = new V3(), Bv = new V3(), Tg = new V3(), S = new V3(), W = new V3(), up = new V3(0, 1, 0);
-  const frame = t => { centre(Math.min(1, t + 0.005), A); centre(Math.max(0, t - 0.005), Bv); Tg.subVectors(A, Bv).normalize(); S.crossVectors(Tg, up).normalize(); W.crossVectors(S, Tg); centre(t, P); };
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs, r = radius(t);
-    frame(t);
-    for (let j = 0; j <= radial; j++) {
-      const v = j / radial * Math.PI * 2, c = Math.cos(v), s = Math.sin(v);
-      const nx = S.x * c + W.x * s, ny = S.y * c + W.y * s, nz = S.z * c + W.z * s;
-      pos.push(P.x + nx * r, P.y + ny * r, P.z + nz * r); nor.push(nx, ny, nz); uv.push(j / radial, t * turns);
+function thickShell(pos, uv, nu, nv, inside, thick, { hem = true, sides = true } = {}) {
+  const outer = grid(pos, uv, nu, nv, inside), op = outer.attributes.position.array, on = outer.attributes.normal.array, N = op.length / 3;
+  const P = [...op], Nn = [...on], UV = [...uv], idx = [...outer.index.array];
+  for (let i = 0; i < N; i++) { for (let k = 0; k < 3; k++) { P.push(op[i * 3 + k] - on[i * 3 + k] * thick); Nn.push(-on[i * 3 + k]); } UV.push(uv[i * 2], uv[i * 2 + 1]); }
+  for (let i = 0, n = outer.index.count; i < n; i += 3) idx.push(N + idx[i], N + idx[i + 2], N + idx[i + 1]);
+  // a rim: [vertex on the edge, its neighbour inward from the edge] pairs; its normal carries the surface on out
+  const rim = list => {
+    const b = P.length / 3, d = new V3(), e = new V3();
+    for (const [v, w] of list) {
+      d.set(op[v * 3] - op[w * 3], op[v * 3 + 1] - op[w * 3 + 1], op[v * 3 + 2] - op[w * 3 + 2]).normalize();
+      for (const off of [0, -thick]) { P.push(op[v * 3] + on[v * 3] * off, op[v * 3 + 1] + on[v * 3 + 1] * off, op[v * 3 + 2] + on[v * 3 + 2] * off); Nn.push(d.x, d.y, d.z); UV.push(uv[v * 2], uv[v * 2 + 1]); }
     }
-  }
-  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) { const a = i * (radial + 1) + j, b = a + radial + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-  // round ends: a point a radius past each end section
-  for (const [t, ring, dir] of [[1, segs * (radial + 1), 1], [0, 0, -1]]) {
-    frame(t);
-    const tip = pos.length / 3, r = radius(t);
-    pos.push(P.x + Tg.x * r * dir, P.y + Tg.y * r * dir, P.z + Tg.z * r * dir); nor.push(Tg.x * dir, Tg.y * dir, Tg.z * dir); uv.push(0.5, t * turns);
-    for (let j = 0; j < radial; j++) dir > 0 ? idx.push(ring + j, tip, ring + j + 1) : idx.push(ring + j + 1, tip, ring + j);
-  }
+    for (let k = 0; k + 1 < list.length; k++) {
+      const a = b + k * 2, c = a + 2;
+      // wound to face along the rim's normal
+      e.set(P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]).cross(d.set(P[(a + 1) * 3] - P[a * 3], P[(a + 1) * 3 + 1] - P[a * 3 + 1], P[(a + 1) * 3 + 2] - P[a * 3 + 2]));
+      if (e.x * Nn[a * 3] + e.y * Nn[a * 3 + 1] + e.z * Nn[a * 3 + 2] > 0) idx.push(a, c, a + 1, a + 1, c, c + 1); else idx.push(a, a + 1, c, a + 1, c + 1, c);
+    }
+  };
+  const at = (i, j) => j * (nu + 1) + i;
+  if (hem) rim([...Array(nu + 1).keys()].map(i => [at(i, nv), at(i, nv - 1)]));
+  if (sides) for (const [i, i1] of [[0, 1], [nu, nu - 1]]) rim([...Array(nv + 1).keys()].map(j => [at(i, j), at(i1, j)]));
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
   g.setIndex(idx);
   return g;
 }
 
-const _ref = new V3(), _t1 = new V3(), _t2 = new V3(), _n = new V3(), _m = new THREE.Matrix4();
-/** a curl template placed at p, its face along n (spun by `spin` about it), its outer radius `size` */
-function placeCurl(tpl, p, n, size, spin) {
-  _n.copy(n).normalize();
-  _ref.set(0, 1, 0); if (Math.abs(_n.y) > 0.9) _ref.set(1, 0, 0);
-  _t1.crossVectors(_ref, _n).normalize().applyAxisAngle(_n, spin);
-  _t2.crossVectors(_t1, _n);
-  _m.makeBasis(_t1, _n, _t2).scale(new V3(size, size, size)).setPosition(p);
-  return tpl.clone().applyMatrix4(_m);
+// the body's sections up its height: [y, back x, front x, half width] — broad on the waves, in a little under the
+// pectoral fin, the throat forward under the jaw, closing up inside the head
+const BODY = [[0.5, -1.62, 1.5, 1.02], [1.6, -1.62, 1.5, 1.0], [2.4, -1.6, 1.42, 0.97], [3.3, -1.57, 1.3, 0.95], [4.2, -1.5, 1.12, 0.92], [5.0, -1.35, 1.1, 0.88], [5.8, -1.1, 1.18, 0.82], [6.5, -0.8, 1.2, 0.75], [7.1, -0.5, 0.9, 0.5]];
+const catmull = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
+/** the body's elliptical section at height y: centre x, half depth a, half width b */
+function section(y) {
+  let i = 0;
+  while (i < BODY.length - 2 && BODY[i + 1][0] < y) i++;
+  const t = clamp((y - BODY[i][0]) / (BODY[i + 1][0] - BODY[i][0]), 0, 1);
+  const at = k => catmull(BODY[Math.max(0, i - 1)][k], BODY[i][k], BODY[i + 1][k], BODY[Math.min(BODY.length - 1, i + 2)][k], t);
+  const back = at(1), front = at(2);
+  return { cx: (back + front) / 2, a: (front - back) / 2, b: at(3) };
+}
+/** how far the body's surface stands out to the side at (x, y) */
+const flank = (x, y) => { const s = section(y), u = (x - s.cx) / s.a; return s.b * Math.sqrt(Math.max(0, 1 - u * u)); };
+const girth = s => Math.PI * (3 * (s.a + s.b) - Math.sqrt((3 * s.a + s.b) * (s.a + 3 * s.b))); // (Ramanujan's ellipse)
+
+/** the body: its sections stacked from inside the head down into the waves; uv.x round it, uv.y down it in scale
+ * columns (the scales keep their size as the girth changes, their free edges facing down) */
+function bodyGeometry(rows, cols) {
+  const y1 = BODY[BODY.length - 1][0], y0 = BODY[0][0], pos = [], uv = [];
+  let along = 0;
+  for (let j = 0; j <= rows; j++) {
+    const y = y1 - (y1 - y0) * j / rows, s = section(y);
+    if (j) along += (y1 - y0) / rows * SCALE_COLS / girth(s);
+    for (let i = 0; i <= cols; i++) { const v = i / cols * Math.PI * 2; pos.push(s.cx + s.a * Math.cos(v), y, s.b * Math.sin(v)); uv.push(i / cols, along); }
+  }
+  const g = grid(pos, uv, cols, rows, new V3(0, 3.5, 0)), n = g.attributes.normal;
+  for (let j = 0; j <= rows; j++) { // (the seam's two columns share one normal)
+    const a = j * (cols + 1), b = a + cols, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z);
+    n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l);
+  }
+  return g;
 }
 
-/** the body: a tube along the spine (x, y pairs in the statue's plane), section radius r(s) and lateral squash kz(s)
- * by arc length s 0..1; uv.x round it, uv.y along it in scale columns (scales shrink as the tail narrows) */
-function fishBody(spine, rad, kz, segs, radial) {
-  const curve = new THREE.CatmullRomCurve3(spine.map(([x, y]) => new V3(x, y, 0)), false, 'centripetal');
-  const pos = [], nor = [], uv = [], idx = [], P = new V3(), Tg = new V3(), N = new V3(), Z = new V3(0, 0, 1);
-  let along = 0, prev = null;
+// the mane: a hood round the back of the head in two tiers, each from one side of the face to the other and framing
+// it (from the front the mane is half as wide again as the face), flaring to a hem cut into pointed flame-like
+// lappets and creased between them. The upper rounds over the crown; the lower
+// hangs from under it round the body, standing off it by `off` (at the back / at its front edges). [top, hem y at the
+// back / at its front edges, angle of its front edges from the back, lappets, depth of their points; the upper's plan:
+// centre x and radii x / z at the hem]
+const HOOD = [
+  { top: 8.55, hem: [6.35, 6.9], span: 2.45, lobes: 6, dip: 0.42, cx: -0.3, r: [1.55, 1.55] },
+  { top: 7.0, hem: [4.2, 4.75], span: 2.3, lobes: 8, dip: 0.5, off: [0.4, 0.5] },
+];
+function hoodTier(t, nu, nv) {
+  const pos = [], uv = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const v = j / nv, th = (i / nu * 2 - 1) * t.span, f = i / nu * t.lobes, s = (f - Math.floor(f)) * 2 - 1;
+    const tip = Math.pow(1 - Math.abs(s), 2.2), side = Math.abs(th) / t.span, crease = ss(0.6, 1, Math.abs(s)) * Math.sqrt(v), flap = Math.cos(s * Math.PI / 2);
+    const y = lerp(t.top, lerp(t.hem[0], t.hem[1], Math.pow(side, 1.6)) - t.dip * tip, v);
+    const c = Math.cos(th), sn = Math.sin(th);
+    if (t.r) {
+      // domed over the crown, flaring down to the hem, each flap rounded and its point turned out
+      const d = 1 - Math.min(1, v / 0.38), k = Math.sqrt(1 - d * d) * (1 + 0.08 * v * v + 0.12 * tip * v * v * v + 0.03 * flap * v) * (1 - 0.1 * crease);
+      pos.push(t.cx - t.r[0] * k * c, y, t.r[1] * k * sn);
+    } else {
+      // the body's section pushed out along its normal: the cape hugs the chest at its front edges
+      const b = section(clamp(y, 4.2, 5.6)), nx = -c / b.a, nz = sn / b.b, l = Math.hypot(nx, nz);
+      const off = lerp(t.off[0], t.off[1], Math.pow(side, 1.5)) * (0.7 + 0.3 * v) + 0.1 * tip * v * v * v + 0.05 * flap * v - 0.12 * crease;
+      pos.push(b.cx - b.a * c + nx / l * off, y, b.b * sn + nz / l * off);
+    }
+    uv.push(i / nu * 3, v * 2);
+  }
+  return thickShell(pos, uv, nu, nv, new V3(-0.2, (t.top + t.hem[0]) / 2, 0), 0.09);
+}
+
+// the tail: out of the waves at the front of the left flank, up it, over and back down into a coil, tapering
+const TAIL = [[1.32, 0.95], [1.46, 1.6], [1.38, 2.35], [1.1, 2.88], [0.62, 3.02], [0.24, 2.66], [0.24, 2.2], [0.6, 2.04], [0.84, 2.32]];
+const tailR = t => lerp(0.44, 0.13, Math.pow(t, 0.8));
+/** a tube along the coil, half sunk in the flank; uv as the body's, 6 columns of scales round it */
+function tailGeometry(segs, radial) {
+  const curve = new THREE.CatmullRomCurve3(TAIL.map(([x, y], i) => new V3(x, y, -(flank(x, y) + 0.55 * tailR(i / (TAIL.length - 1))))), false, 'centripetal');
+  const g = new THREE.TubeGeometry(curve, segs, 1, radial, false), p = g.attributes.position, uv = g.attributes.uv, c = new V3();
+  let along = 0;
   for (let i = 0; i <= segs; i++) {
-    const s = i / segs, r = rad(s), k = kz(s);
-    curve.getPointAt(s, P); curve.getTangentAt(s, Tg);
-    N.crossVectors(Z, Tg).normalize(); // in the statue's plane, square to the spine
-    if (prev) along += P.distanceTo(prev) / (2 * Math.PI * r / SCALE_COLS);
-    prev = P.clone();
+    const t = i / segs, r = tailR(t);
+    curve.getPointAt(t, c);
+    if (i) along += curve.getLength() / segs * 6 / (2 * Math.PI * r);
     for (let j = 0; j <= radial; j++) {
-      const v = j / radial * Math.PI * 2, c = Math.cos(v), sn = Math.sin(v);
-      pos.push(P.x + N.x * c * r, P.y + N.y * c * r, sn * r * k);
-      const nx = N.x * c * k, ny = N.y * c * k, nz = sn, l = Math.hypot(nx, ny, nz); // (an ellipse's normal)
-      nor.push(nx / l, ny / l, nz / l); uv.push(j / radial, along);
+      const k = i * (radial + 1) + j;
+      p.setXYZ(k, c.x + (p.getX(k) - c.x) * r, c.y + (p.getY(k) - c.y) * r, c.z + (p.getZ(k) - c.z) * r);
+      uv.setXY(k, j / radial * 6 / SCALE_COLS, along);
     }
   }
-  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) { const a = i * (radial + 1) + j, b = a + radial + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  return { geo: g, curve };
+  return g;
+}
+/** the tail's fin: a fan of ridged rays from the coil up and back across the flank, its edge scalloped ray by ray */
+function tailFin(nu, nv) {
+  const F = [0.66, 2.86], rays = 9, pos = [], uv = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const u = i / nu, v = j / nv, f = u * rays, s = (f - Math.floor(f)) * 2 - 1, ray = Math.pow(1 - Math.abs(s), 1.5);
+    const a = lerp(1.42, 2.72, u), r = 1.62 * v * (1 + 0.08 * ray * v);
+    const x = F[0] + r * Math.cos(a), y = F[1] + r * Math.sin(a);
+    pos.push(x, y, -(flank(x, y) + 0.1 + 0.08 * ray * Math.sqrt(v)));
+    uv.push(u * 2, v);
+  }
+  return thickShell(pos, uv, nu, nv, new V3(F[0], F[1], 0), 0.12);
 }
 
-// statue-local frame: facing +x, up +y, base on the deck at y = 0; ~8.6 m to the crown of the mane. The head and its
-// mane are modelled at HEAD_S = 1 and scaled up round HEAD: a lion's head a third again as wide as the fish's body
-const HEAD = new V3(0.45, 6.8, 0), HEAD_S = 1.18;
-const MOUTH = new V3(HEAD.x + 1.5 * HEAD_S, HEAD.y - 0.72 * HEAD_S, 0);
-// the fish: up from the neck inside the head, down the chest into the waves, bending back at the foot, the tail lifted
-// behind (its fin at the end)
-const SPINE = [[0.32, 6.5], [0.28, 5.5], [0.14, 4.3], [-0.06, 3.1], [-0.42, 2.0], [-1.05, 1.22], [-1.9, 1.02], [-2.62, 1.45], [-3.02, 2.3], [-3.1, 3.25], [-2.88, 4.05]];
-const BODY_R = [[0, 0.95], [0.12, 1.14], [0.3, 1.12], [0.45, 0.98], [0.6, 0.76], [0.8, 0.48], [1, 0.26]];
-const bodyR = s => { let i = 1; while (i < BODY_R.length - 1 && BODY_R[i][0] < s) i++; const [s0, r0] = BODY_R[i - 1], [s1, r1] = BODY_R[i]; return lerp(r0, r1, smooth(Math.min(1, Math.max(0, (s - s0) / (s1 - s0))))); };
-const bodyKz = s => lerp(1, 0.72, smooth(Math.min(1, Math.max(0, (s - 0.35) / 0.45))));
+// the face is scaled up by FACE_S round FACE (and nudged forward); the jet leaves the mouth between the fangs
+const FACE = new V3(0.9, 7.45, 0), FACE_S = 1.16;
+const MOUTH = new V3(1.86, 6.92, 0).sub(FACE).add(new V3(0.08, 0, 0)).multiplyScalar(FACE_S).add(FACE);
 
 /**
- * One statue in its local frame, pieces per material: { stone: [], body: [], dark: [] } (indexed geometries).
- * lod 1: the hero's tessellation; lower for the cub (2 m tall: the same shapes, fewer facets).
+ * One statue in its local frame, pieces per material: { stone: [], body: [], dark: [], waves: [] } (indexed
+ * geometries; the waves vertex-coloured). lod 1: the hero's tessellation; lower for the cub (2 m tall).
  */
 function merlionPieces(lod) {
-  const P = { stone: [], body: [], dark: [] }, R = rng(7);
+  const P = { stone: [], body: [], dark: [], waves: [waveBase(lod)] };
   const q = n => Math.max(3, Math.round(n * lod));
   const sph = q(22), small = q(12);
-  const H = (x, y, z) => [HEAD.x + x, HEAD.y + y, HEAD.z + z];
   const mirror = f => { for (const s of [-1, 1]) f(s); };
 
-  // ---- waves: a sculpted mound with a ring of curling crests round it, a smaller ring higher up
+  // ---- the fish: body, tail and fin, the pectoral fin before the chest (two lobes pressed together)
+  P.body.push(bodyGeometry(q(44), q(48)), tailGeometry(q(40), q(10)));
+  P.stone.push(tailFin(q(36), q(8)));
   {
-    const prof = [[3.2, 0], [3.15, 0.3], [2.9, 0.7], [2.4, 1.05], [1.8, 1.3], [1.0, 1.45], [0.02, 1.5]].map(([r, y]) => new THREE.Vector2(r, y));
-    const mound = new THREE.LatheGeometry(prof, q(30));
-    const mp = mound.attributes.position;
-    for (let i = 0; i < mp.count; i++) {
-      const x = mp.getX(i), y = mp.getY(i), z = mp.getZ(i), a = Math.atan2(z, x), k = 1 + 0.07 * Math.sin(a * 7 + y * 2.2) + 0.04 * Math.sin(a * 13 - y);
-      mp.setXYZ(i, x * k, y * (1 + 0.06 * Math.sin(a * 5)), z * k);
-    }
-    mound.computeVertexNormals();
-    P.stone.push(mound);
-    for (const [n, rr, y, tilt, size, a0] of [[9, 2.6, 0.6, 0.25, 0.5, 0.2], [7, 1.85, 1.12, 0.5, 0.4, 0.55]]) {
-      for (let i = 0; i < n; i++) {
-        const a = a0 + i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-        const tpl = curlGeometry(q(16), q(6), i % 2 ? 1 : -1, 1.2, 0.46);
-        P.stone.push(placeCurl(tpl, new V3(c * rr, y, s * rr), new V3(c * (1 - tilt), tilt + 0.25, s * (1 - tilt)), size * (0.9 + 0.2 * R()), R() * 6.28));
-      }
+    const fin = new THREE.Shape(), pts = [[1.3, 4.42], [1.48, 4.8], [1.56, 5.25], [1.6, 5.62], [1.5, 5.72], [1.38, 5.5], [1.22, 5.3], [0.95, 5.2]];
+    fin.moveTo(0.95, 4.35); fin.splineThru(pts.map(([x, y]) => new THREE.Vector2(x, y))); fin.lineTo(0.95, 4.35);
+    for (const z of [-0.2, 0.05]) {
+      const g = mergeVertices(new THREE.ExtrudeGeometry(fin, { depth: 0.15, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 3, curveSegments: q(6) }).deleteAttribute('uv').translate(0, 0, z));
+      g.computeVertexNormals();
+      P.stone.push(addUV(g));
     }
   }
 
-  // ---- the fish body and its tail fin (the fin fans out in the statue's plane past the tail's end)
-  const { geo: body, curve } = fishBody(SPINE, bodyR, bodyKz, q(64), q(30));
-  P.body.push(body);
-  {
-    const E = curve.getPointAt(1), T = curve.getTangentAt(1), N = new V3().crossVectors(new V3(0, 0, 1), T).normalize();
-    const fin = new THREE.Shape();
-    fin.moveTo(-0.1, -0.24);
-    fin.bezierCurveTo(0.45, -0.5, 0.95, -0.95, 1.38, -1.02);  // one lobe out to its tip...
-    fin.quadraticCurveTo(1.08, -0.45, 0.82, 0.0);            // ...back in to the notch
-    fin.quadraticCurveTo(1.08, 0.45, 1.38, 1.02);
-    fin.bezierCurveTo(0.95, 0.95, 0.45, 0.5, -0.1, 0.24);
-    fin.lineTo(-0.1, -0.24);
-    const fg = mergeVertices(new THREE.ExtrudeGeometry(fin, { depth: 0.1, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: q(10) }).deleteAttribute('uv').translate(0, 0, -0.05));
-    fg.computeVertexNormals();
-    // shape x along the tail's tangent, y across it in the statue's plane, extrusion sideways
-    const toTail = new THREE.Matrix4().makeBasis(T, N, new V3(0, 0, 1)).setPosition(E);
-    P.stone.push(addUV(fg).applyMatrix4(toTail));
-    // the fin's rays, raised on both faces
-    for (let k = -3; k <= 3; k++) {
-      if (k === 0) continue;
-      const tipY = k / 3 * 0.95, tipX = 1.3 - 0.4 * Math.abs(Math.abs(k / 3) - 1) - (Math.abs(k) === 1 ? 0.35 : 0);
-      for (const side of [-1, 1]) {
-        const a = new V3(0.05, 0, side * 0.1), b = new V3(tipX - 0.08, tipY, side * 0.1);
-        const ray = new THREE.CylinderGeometry(0.035, 0.05, a.distanceTo(b), q(5), 1, true);
-        const d = b.clone().sub(a).normalize();
-        ray.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d))).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-        P.stone.push(ray.applyMatrix4(toTail));
-      }
-    }
-  }
-
-  // ---- the head: the mane's mass behind the face, the skull, brow, eyes, nose, cheeks and the open mouth (pieces from
-  // here on are the head's, scaled round HEAD at the end)
-  const n0 = P.stone.length, d0 = P.dark.length;
-  P.stone.push(ell(H(-0.38, 0.0, 0), 1.05, 1.4, 1.4, sph));          // mane mass (the curls sit on it)
-  P.stone.push(ell(H(0.15, 0.08, 0), 0.98, 1.02, 0.92, sph));         // skull and face
-  P.stone.push(ell(H(0.75, 0.44, 0), 0.42, 0.3, 0.72, sph));          // forehead
+  // ---- the head: skull, brow, eyes, the long muzzle and its whisker pads, the mouth wide open on its fangs, ears
+  // (modelled a little small and scaled up round FACE below)
+  const s0 = P.stone.length, d0 = P.dark.length;
+  P.stone.push(ell([0.35, 7.55, 0], 1.05, 0.95, 0.95, sph));            // skull
+  P.stone.push(ell([0.98, 8.0, 0], 0.5, 0.34, 0.74, sph));              // forehead
+  P.stone.push(ell([1.46, 7.86, 0], 0.48, 0.27, 0.3, small, [0, 0, -0.35])); // bridge of the nose
+  P.stone.push(ell([1.68, 7.7, 0], 0.18, 0.17, 0.42, small));           // nose, broad and flat
+  P.stone.push(ell([1.24, 6.5, 0], 0.56, 0.25, 0.5, sph));              // lower jaw...
+  P.stone.push(ell([1.52, 6.5, 0], 0.3, 0.19, 0.32, small));            // ...and chin
+  P.dark.push(ell([1.5, 6.86, 0], 0.44, 0.28, 0.42, small));            // the open mouth
   mirror(s => {
-    P.stone.push(ell(H(0.98, 0.36, s * 0.36), 0.3, 0.15, 0.36, small, [s * 0.28, 0, 0])); // brow ridge, frowning in
-    P.stone.push(ell(H(1.0, 0.18, s * 0.42), 0.13, 0.15, 0.15, small));                   // eyeball in its socket
-    P.dark.push(ell(H(1.11, 0.18, s * 0.45), 0.05, 0.075, 0.065, q(8)));                   // pupil
-    P.stone.push(ell(H(1.15, -0.32, s * 0.36), 0.42, 0.32, 0.36, sph));                   // cheek / whisker pad
-    P.stone.push(ell(H(1.34, -0.52, s * 0.3), 0.3, 0.13, 0.3, small));                    // upper lip
-    P.dark.push(ell(H(1.62, -0.17, s * 0.15), 0.06, 0.05, 0.08, q(8)));                    // nostril
-    P.stone.push(ell(H(-0.12, 0.98, s * 0.74), 0.13, 0.24, 0.12, small, [s * 0.5, 0, 0])); // ear, in the mane
+    P.stone.push(ell([1.16, 8.16, s * 0.38], 0.3, 0.14, 0.34, small, [s * 0.3, 0, 0])); // brow ridge, frowning in
+    P.stone.push(ell([1.2, 8.03, s * 0.43], 0.13, 0.15, 0.15, small));                  // eyeball in its socket
+    P.dark.push(ell([1.31, 8.03, s * 0.46], 0.05, 0.075, 0.065, q(8)));                  // pupil
+    P.stone.push(ell([1.48, 7.36, s * 0.42], 0.4, 0.28, 0.42, sph));                   // whisker pad, the cheeks broad
+    P.stone.push(ell([1.68, 7.13, s * 0.32], 0.3, 0.14, 0.33, small));                  // upper lip
+    P.dark.push(ell([1.92, 7.66, s * 0.16], 0.06, 0.05, 0.09, q(8)));                    // nostril
+    P.stone.push(ell([0.5, 8.32, s * 0.82], 0.12, 0.2, 0.14, small, [s * 0.5, 0, -0.2])); // ear, small and rounded, at the face's corner
     // fangs: two down from the upper jaw, two up from the lower
-    for (const [x, y, z, len, dir] of [[1.5, -0.6, 0.22, 0.17, -1], [1.36, -0.92, 0.2, 0.13, 1]]) {
+    for (const [x, y, z, len, dir] of [[1.8, 7.06, 0.22, 0.19, -1], [1.64, 6.68, 0.2, 0.14, 1]]) {
       const f = new THREE.ConeGeometry(0.05, len, q(6), 1, true);
       if (dir < 0) f.rotateX(Math.PI);
-      P.stone.push(f.translate(...H(x, y + dir * len / 2, s * z)));
+      P.stone.push(f.translate(x, y + dir * len / 2, s * z));
     }
   });
-  P.stone.push(ell(H(1.12, 0.05, 0), 0.3, 0.32, 0.22, small));                          // bridge of the nose
-  P.stone.push(ell(H(1.48, -0.12, 0), 0.24, 0.2, 0.36, small));                         // nose
-  P.dark.push(ell(H(1.27, -0.73, 0), 0.42, 0.25, 0.42, small));                         // the open mouth
-  P.stone.push(ell(H(1.0, -1.02, 0), 0.55, 0.22, 0.48, sph));                           // lower jaw...
-  P.stone.push(ell(H(1.28, -0.98, 0), 0.3, 0.18, 0.32, small));                         // ...and chin
-
-  // ---- the mane: tight scroll curls in rows round the face (each row further back and turned further out), over the
-  // crown and down the nape, mirrored left and right (their spirals too)
-  const cs = q(20), cr = q(6), tpl = [curlGeometry(cs, cr, 1), curlGeometry(cs, cr, -1)];
-  const lock = (x, y, z, n, size) => {
-    const side = z < -0.02 ? 0 : z > 0.02 ? 1 : (R() < 0.5 ? 0 : 1);
-    P.stone.push(placeCurl(tpl[side], new V3(...H(x, y, z)), n, size * (0.92 + 0.16 * R()), (z >= 0 ? 1 : -1) * (0.6 + 0.8 * R())));
-  };
-  // rows: count, x of the ring, its radius, how far its curls face forward (1) / out (0) / back (-), their size, the
-  // arc it spans from the crown (the bottom is the jaw and the chest)
-  const ROWS = [[11, 0.3, 1.04, 0.72, 0.21, 2.2], [13, -0.04, 1.33, 0.38, 0.22, 2.35], [15, -0.44, 1.43, 0.02, 0.23, 2.5], [14, -0.86, 1.27, -0.45, 0.23, 2.6], [10, -1.2, 0.88, -0.8, 0.22, Math.PI]];
-  ROWS.forEach(([n, x, rho, fwd, size, span], row) => {
-    for (let i = 0; i < n; i++) {
-      const t = row === 4 ? i / n : i / (n - 1), phi = -span + t * 2 * span + (row % 2 ? 0.5 : 0) * (2 * span / n);
-      const dy = Math.cos(phi), dz = Math.sin(phi), side = Math.sqrt(Math.max(0, 1 - fwd * fwd));
-      lock(x, dy * rho, dz * rho, new V3(fwd, dy * side, dz * side), size);
-    }
-  });
-  lock(-1.43, 0, 0, new V3(-1, 0, 0), 0.22);
-  // the nape: two rows cascading down behind the neck
-  for (const [n, y, rr, size] of [[7, -1.25, 1.18, 0.22], [6, -1.78, 1.1, 0.22]]) {
-    for (let i = 0; i < n; i++) {
-      const th = Math.PI * (0.64 + 0.72 * i / (n - 1)) + (n % 2 ? 0 : 0.05), c = Math.cos(th), s = Math.sin(th);
-      lock(c * rr - 0.15, y, s * rr, new V3(c, -0.3, s), size);
-    }
-  }
-  const head = new THREE.Matrix4().makeTranslation(HEAD.x, HEAD.y, HEAD.z).scale(new V3(HEAD_S, HEAD_S, HEAD_S)).multiply(new THREE.Matrix4().makeTranslation(-HEAD.x, -HEAD.y, -HEAD.z));
-  for (const g of [...P.stone.slice(n0), ...P.dark.slice(d0)]) g.applyMatrix4(head);
+  const face = new THREE.Matrix4().makeTranslation(FACE.x, FACE.y, 0).scale(new V3(FACE_S, FACE_S, FACE_S)).multiply(new THREE.Matrix4().makeTranslation(-FACE.x + 0.08, -FACE.y, 0));
+  for (const g of [...P.stone.slice(s0), ...P.dark.slice(d0)]) g.applyMatrix4(face);
+  // ---- the mane's hood, its two tiers
+  for (const t of HOOD) P.stone.push(hoodTier(t, q(56), q(16)));
   return P;
+}
+
+// the base's tiles: navy and cobalt in bands round the waves, a pale blue line between
+const TILES = [0x101a3a, 0x1d3672, 0x101a3a, 0x4f6f9e].map(c => new THREE.Color(c));
+/** the base: a low mound of waves in blue mosaic, longer fore and aft than across, rolling out in ridges from under
+ * the statue and rising at its front into a crest; the tiles' blues in rings (vertex colours) */
+function waveBase(lod) {
+  const nr = Math.max(6, Math.round(16 * lod)), na = Math.max(12, Math.round(56 * lod)), pos = [], col = [], uv = [], c = new THREE.Color();
+  for (let j = 0; j <= nr; j++) for (let i = 0; i <= na; i++) {
+    const r = j / nr, a = i / na * Math.PI * 2, front = Math.exp(-Math.pow(Math.atan2(Math.sin(a), Math.cos(a)) / 0.55, 2));
+    const crest = 0.6 * front * ss(0.5, 0.82, r) * (1 - ss(0.86, 1, r)), plan = r * (1 + 0.07 * Math.sin(a * 3 + 0.4) + 0.04 * Math.sin(a * 5 + 1.3));
+    const y = 0.85 * Math.pow(Math.max(0, 1 - Math.pow(r, 4)), 0.35) + 0.12 * Math.sin(r * 16 - 0.8 + 0.8 * Math.sin(a * 2)) * (1 - r) * Math.sqrt(r) + crest;
+    pos.push(0.3 + 3.3 * plan * Math.cos(a), y, 2.4 * plan * Math.sin(a));
+    c.copy(TILES[j % TILES.length]); col.push(c.r, c.g, c.b); uv.push(0, 0);
+  }
+  const g = grid(pos, uv, na, nr, new V3(0.3, -1, 0));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
 }
 
 /** (an extrusion's uv dropped above: a box projection, enough for the mottling) */
@@ -505,6 +532,30 @@ function wheelColour(t, out) {
   return out.copy(WHEEL[i]).lerp(WHEEL[(i + 1) % n], smooth(Math.min(1, (f - i) * 1.6)));
 }
 
+// The park's south side by the water, where OSM's kiosk (a 12 m slab) stood: three low granite steps to sit on,
+// facing the bay, and a small kiosk behind them. Local frame: +x toward the bay, z along the steps.
+const KIOSK_SLAB = 7707, STEPS = { x: 613.4, z: 54.3, yaw: -0.32, len: 14 };
+function southSteps(B, granite, mats) {
+  const F = frameFromAngle(STEPS.x, STEPS.z, STEPS.yaw), colliders = [];
+  const box = (mat, w, h, d, x, y, z) => B.add(mat, new THREE.BoxGeometry(w, h, d).translate(x, y, z), F);
+  for (let k = 0; k < 3; k++) {
+    const h = 0.42 * (k + 1), x = 1.8 - 1.8 * k;
+    box(granite, 1.8, h + 0.3, STEPS.len, x, h / 2 - 0.15, 0);
+    const c = new THREE.Vector3(x, h / 2, 0).applyMatrix4(F);
+    colliders.push({ type: 'box', center: [c.x, c.y, c.z], half: [0.9, h / 2, STEPS.len / 2], yaw: STEPS.yaw });
+  }
+  // the kiosk: a cream box under an overhanging roof, its counter window toward the bay under a teal awning
+  const kx = -5.6, kz = 3.4;
+  box(mats.wall, 3.0, 2.7, 2.4, kx, 1.35, kz);
+  box(mats.roof, 3.9, 0.22, 3.3, kx, 2.81, kz);
+  box(mats.dark, 0.06, 0.95, 1.9, kx + 1.51, 1.45, kz);
+  box(mats.wall, 0.4, 0.08, 2.1, kx + 1.7, 0.96, kz);
+  B.add(mats.awning, new THREE.BoxGeometry(0.9, 0.05, 2.3).rotateZ(-0.3).translate(kx + 1.9, 2.25, kz), F);
+  const c = new THREE.Vector3(kx, 1.35, kz).applyMatrix4(F);
+  colliders.push({ type: 'box', center: [c.x, c.y, c.z], half: [1.5, 1.35, 1.2], yaw: STEPS.yaw });
+  return colliders;
+}
+
 /** the back of the park, by One Fullerton: rain trees in raised granite beds every 12 m, a bench facing the statue
  * between each two and a bin (street furniture the city builder sets out: [kind, x, z, yaw, h]) */
 function parkFurniture(isWater) {
@@ -539,7 +590,8 @@ export function buildMerlion(city, quality, renderer, env = {}) {
   const body = floodlit(tex, lamps, cols, { base: 0xe9e5dc, rough: 0.6, scales: true });
   const stone = floodlit(tex, lamps, cols, { base: 0xe6e1d6, rough: 0.7 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2c2a27, roughness: 0.9 });
-  const plinth = new THREE.MeshStandardMaterial({ color: 0xb8b0a2, roughness: 0.85 });
+  const plinth = new THREE.MeshStandardMaterial({ color: 0x8f8c86, roughness: 0.85 }); // grey granite
+  const waves = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05, vertexColors: true }); // glazed tiles
   const group = new THREE.Group(); group.name = 'Merlion';
   const pois = [], colliders = [];
   const parts = { stone: [], body: [] }, B = new Bucket(), jets = []; // both statues: one draw per material, one for their jets
@@ -547,6 +599,7 @@ export function buildMerlion(city, quality, renderer, env = {}) {
     const F = frameOf(s), P = merlionPieces(s.hero ? 1 : 0.45);
     for (const k of ['stone', 'body']) for (const g of P[k]) parts[k].push(g.applyMatrix4(F));
     for (const g of P.dark) B.add(dark, g, F);
+    for (const g of P.waves) B.add(waves, g, F);
     // platform the statue stands on (main merlion: semicircular viewing deck at the water's edge)
     if (s.hero) {
       const deck = new THREE.CylinderGeometry(4.2, 4.4, 1.8, 32); deck.translate(0, -0.9 + 0.02, 0); B.add(plinth, deck, F);
@@ -563,6 +616,10 @@ export function buildMerlion(city, quality, renderer, env = {}) {
     pois.push({ id: s.id, name: s.name, x: s.x, y: 0, z: s.z });
     colliders.push({ type: 'cylinder', center: [s.x, 4.3 * s.scale, s.z], radius: 2.5 * s.scale, halfHeight: 4.3 * s.scale });
   }
+  colliders.push(...southSteps(B, new THREE.MeshStandardMaterial({ color: 0xa39e95, roughness: 0.8 }), {
+    wall: new THREE.MeshStandardMaterial({ color: 0xebe5d6, roughness: 0.7 }), roof: new THREE.MeshStandardMaterial({ color: 0x4c5054, roughness: 0.6 }),
+    dark, awning: new THREE.MeshStandardMaterial({ color: 0x2b7b80, roughness: 0.6 }),
+  }));
   const sculpture = [];
   for (const [k, mat] of [['stone', stone], ['body', body]]) {
     const g = mergeGeometries(parts[k], false);
@@ -596,7 +653,7 @@ export function buildMerlion(city, quality, renderer, env = {}) {
   return {
     group, colliders, pois, update,
     clearings: [{ x: PLAZA.x, z: PLAZA.z, r: PLAZA.r, inside: (x, z) => x >= PLAZA.west - 2 && !beds.some(b => Math.hypot(b[1] - x, b[2] - z) < 0.5) }],
-    exclusions: [circlePoly(612.5, 22.5, 5, 12)],
+    exclusions: [circlePoly(612.5, 22.5, 5, 12), ...exclusionsForBuildings(city.buildings.filter(b => b.id === KIOSK_SLAB))],
     reflective: group.children.filter(c => c.isMesh),
     furniture,
   };
