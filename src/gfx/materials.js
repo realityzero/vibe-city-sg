@@ -267,26 +267,6 @@ export function createFacadeMaterial({ reflection = false } = {}) {
         if (i < 6.5) return vec3(0.76, 0.20, 0.05);
         return vec3(0.59, 0.07, 0.20);
       }
-      // a backlit ad poster (q: 0..1 across and up it): a colour field with the product in a ring of light (and a price
-      // burst), the headline and a line under it, the brand's strip with its name along the foot; palette, layout from h
-      vec3 adPoster(vec2 q, float h) {
-        float k = floor(h * 6.0);
-        vec3 bg = k < 1.0 ? vec3(0.75, 0.08, 0.1) : k < 2.0 ? vec3(0.05, 0.45, 0.5) : k < 3.0 ? vec3(0.08, 0.12, 0.35)
-                : k < 4.0 ? vec3(0.5, 0.15, 0.55) : k < 5.0 ? vec3(0.95, 0.6, 0.1) : vec3(0.1, 0.5, 0.2);
-        vec3 ink = k < 4.0 ? vec3(1.0, 0.85, 0.25) : vec3(1.0);
-        vec3 c = bg * mix(0.7, 1.1, q.y);
-        float yc = fract(h * 7.0) < 0.5 ? 0.62 : 0.45, r = length((q - vec2(0.5, yc)) * vec2(1.0, 2.0 / 1.3));
-        c = mix(c, ink, 0.35 * (1.0 - smoothstep(0.24, 0.3, r)));
-        c = mix(c, mix(vec3(0.95), bg.zxy, step(0.5, fract(h * 13.0))), 1.0 - smoothstep(0.17, 0.19, r));
-        float rb = length((q - vec2(0.78, yc + 0.13)) * vec2(1.0, 2.0 / 1.3));
-        c = mix(c, vec3(1.0, 0.85, 0.1), (1.0 - smoothstep(0.075, 0.09, rb)) * step(0.4, fract(h * 17.0)));
-        float yt = yc > 0.5 ? 0.28 : 0.8;
-        c = mix(c, vec3(1.0), aaBand(q.y, yt, yt + 0.06) * aaBand(q.x, 0.12, 0.88));
-        c = mix(c, ink, aaBand(q.y, yt - 0.06, yt - 0.03) * aaBand(q.x, 0.25, 0.75));
-        c = mix(c, vec3(0.95), aaBand(q.y, 0.0, 0.09));
-        c = mix(c, bg * 0.6, aaBand(q.y, 0.03, 0.06) * aaBand(q.x, 0.3, 0.7));
-        return c;
-      }
       vec3 shutterCol(float h) {
         if (h < 0.25) return vec3(0.05, 0.22, 0.12);
         if (h < 0.5) return vec3(0.04, 0.13, 0.28);
@@ -298,6 +278,20 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       vec4 signBoard(float idx, vec2 bp, vec2 gx, vec2 gy) {
         vec2 o = vec2(mod(idx, 4.0), floor(idx / 4.0));
         return textureGrad(uSigns, (o + vec2(bp.x, 1.0 - bp.y)) / SIGN_GRID, gx * PIXEL_FOOT / SIGN_GRID, gy * PIXEL_FOOT / SIGN_GRID);
+      }
+      // a backlit ad for a hawker dish (q: 0..1 across and up it, 1.3 x 2 m; dq its screen gradients): the stall's board
+      // colour, the dish's photo and the board's name from its food cell in the atlas, the brand's strip along the foot
+      vec3 adPoster(vec2 q, float h, vec2 dqx, vec2 dqy) {
+        float dish = ${FOOD_FIRST}.0 + floor(h * ${FOOD_COUNT}.0);
+        vec3 bg = textureLod(uSigns, (vec2(mod(dish, 4.0), floor(dish / 4.0)) + vec2(0.245, 0.5)) / SIGN_GRID, 0.0).rgb;
+        vec3 c = bg * mix(0.8, 1.08, q.y);
+        vec2 pq = (q - vec2(0.12, 0.38)) / vec2(0.76, 0.494), sp = vec2(0.2148 / 0.76, 0.86 / 0.494); // a 0.99 m square
+        if (pq.x > 0.0 && pq.x < 1.0 && pq.y > 0.0 && pq.y < 1.0) c = signBoard(dish, vec2(0.0176 + pq.x * 0.2148, 0.07 + pq.y * 0.86), dqx * sp, dqy * sp).rgb;
+        vec2 tq = (q - vec2(0.04, 0.13)) / vec2(0.92, 0.1875), st = vec2(0.735 / 0.92, 0.92 / 0.1875); // the name, 3.2:1
+        if (tq.x > 0.0 && tq.x < 1.0 && tq.y > 0.0 && tq.y < 1.0) c = signBoard(dish, vec2(0.25 + tq.x * 0.735, 0.04 + tq.y * 0.92), dqx * st, dqy * st).rgb;
+        c = mix(c, vec3(0.95), aaBand(q.y, 0.0, 0.09));
+        c = mix(c, bg * 0.6, aaBand(q.y, 0.03, 0.06) * aaBand(q.x, 0.3, 0.7));
+        return c;
       }`,
     fragAfterMetal: /* glsl */`
       float fStyle = floor(vF1.x + 0.5);
@@ -1096,11 +1090,11 @@ ${SHOP_UNIT_SETUP}
           }
         }
         if (front && frW > 9.6) {
-          vec2 q = vec2((frX - frW * 0.5 + 1.95) / 1.3, (fy0 - 0.4) / 2.0);
+          vec2 q = vec2((frX - frW * 0.5 + 1.95) / 1.3, (fy0 - 0.4) / 2.0), dqx = dFdx(q), dqy = dFdy(q);
           float fr = aaBand(q.x, -0.05, 1.05) * aaBand(q.y, -0.03, 1.03);
           if (fr > 0.0) {
             float poster = aaBand(q.x, 0.0, 1.0) * aaBand(q.y, 0.0, 1.0);
-            vec3 ad = adPoster(q, hash12(vec2(floor(frU) * 7.3 + wallId, fSeed * 29.0)));
+            vec3 ad = adPoster(q, hash12(vec2(floor(frU) * 7.3 + wallId, fSeed * 29.0)), dqx, dqy);
             albedo = mix(albedo, mix(vec3(0.16, 0.17, 0.18), ad * 0.7, poster), fr);
             fMetal = mix(fMetal, mix(0.6, 0.0, poster), fr); fRough = mix(fRough, mix(0.4, 0.15, poster), fr);
             fEmis = mix(fEmis, ad * poster * (0.32 + uNight * 0.9), fr);
