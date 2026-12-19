@@ -57,8 +57,10 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 - No texture uploads in steady play beyond what changes every frame (the player's bones): ANGLE on Apple GPUs
   (Safari) writes a texture the GPU may still be reading — sampled earlier in the frame or by a frame in flight — only
   after flushing and waiting for the GPU (`waitUntilCompleted` in the GPU process). three re-uploads a BatchedMesh's
-  draw -> instance list before every pass; the city batches (identity matrices, no colours) keep their first one.
-  `tests/mobile/uploads.mjs` lists the uploads per frame with their callers.
+  draw -> instance list before every pass; the city batches (identity matrices, no colours) keep their first one, and
+  flush there instead (a commit, no wait): a frame committed as one command buffer left ~40 MB more driver memory in
+  the GPU process. The player's bone matrices rotate through three textures. `tests/mobile/uploads.mjs` lists the
+  uploads per frame with their callers.
 - Instanced pools upload only their live prefix (`addUpdateRange`); particle pools hide themselves when empty. Line-of-sight BVHs are built for mission locations during warm-up and the rest in idle time while menus are up.
 - Tools: `tests/hitch.mjs` (start flow + clicks/pause/map with long-task attribution), `tests/profspikes.mjs` (busy spans in a CPU profile), `tests/scratch/newprogs.mjs`, `tests/scratch/matflip.mjs` (materials forcing per-draw program switches), `dev/sky.html` (sky look-dev bench).
 
