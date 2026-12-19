@@ -199,8 +199,9 @@ export class Boats {
     const mat = markMoving(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }));
     this.duckMesh = new THREE.InstancedMesh(duckGeometry(), mat, 1);
     this.duckMesh.castShadow = this.duckMesh.receiveShadow = true; this.duckMesh.name = 'duckTour';
+    const shipMat = mat.clone(); shipMat.stencilWrite = false; // (at anchor: they accumulate like the static world)
     this.ships = [0, 1].map(kind => {
-      const at = ANCHORAGE.filter(a => a[3] === kind), m = new THREE.InstancedMesh(shipGeometry(kind), mat, at.length);
+      const at = ANCHORAGE.filter(a => a[3] === kind), m = new THREE.InstancedMesh(shipGeometry(kind), shipMat, at.length);
       at.forEach(([x, z, yaw], i) => m.setMatrixAt(i, _m.compose(_p.set(x, WATER_LEVEL, z), _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw), _s.set(1, 1, 1))));
       m.castShadow = false; m.receiveShadow = true; m.name = 'shipsAtAnchor'; m.computeBoundingSphere();
       return m;

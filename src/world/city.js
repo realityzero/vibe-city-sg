@@ -297,7 +297,7 @@ export class City {
       return g;
     };
     const mk = (q, shore) => {
-      const m = new THREE.Mesh(build(q), createGroundMaterial(tex, M, { shore }));
+      const m = new THREE.Mesh(build(q), createGroundMaterial(tex, M, { shore, pad }));
       // (not on REFLECT_LAYER: a sheet facing up is never seen from under the mirror plane — ~90k triangles a
       // reflection for nothing)
       m.receiveShadow = true; m.name = shore ? 'groundShore' : 'ground';

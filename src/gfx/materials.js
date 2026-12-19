@@ -83,6 +83,8 @@ export function depthTwin(o) {
 }
 
 const COMMON_U = () => ({ uTime: U.time, uNight: U.night, uWet: U.wet, uRain: U.rain, uOfficeLit: LIT.office, uResiLit: LIT.resi, uDetailDist: U.detailDist });
+// (prepended to a fragHead: its procedural detail is filtered for the displayed pixel, shaderlib.js AA)
+const PIXEL_FOOT_HEAD = 'uniform float uPixelFoot;\n#define PIXEL_FOOT uPixelFoot\n';
 const COMMON_HEAD = /* glsl */`
 uniform float uTime; uniform float uNight; uniform float uWet; uniform float uRain; uniform float uOfficeLit; uniform float uResiLit; uniform float uDetailDist;
 varying vec3 vWPos; varying vec3 vWN;
@@ -195,7 +197,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
     // (window grids, signboards and block numbers filtered for the displayed pixel: shaderlib.js AA)
-    fragHead: 'uniform float uPixelFoot;\n#define PIXEL_FOOT uPixelFoot\n' + COMMON_HEAD + SHOP_UNITS + /* glsl */`
+    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + SHOP_UNITS + /* glsl */`
       varying vec2 vWall; varying vec4 vF1; varying vec4 vF2;
       uniform sampler2D uSigns; uniform sampler2D uInterior; uniform vec3 uSunDirF;
       uniform sampler2D uLamp; uniform vec2 uLampOrigin; uniform vec2 uLampSize; uniform float uStreetGlow;
@@ -564,7 +566,9 @@ ${SHOP_UNIT_SETUP}
           vec3 acc = hdbAccent(fAccent);
           // two-tone repaint scheme: a pastel of the block's accent colour over one or two of every few bays, full height
           float per = 3.0 + floor(fract(fSeed * 11.0) * 3.0);
-          float tone = step(mod(cid.x + floor(fract(fSeed * 19.0) * per), per), 0.5 + step(0.5, fract(fSeed * 29.0))) * step(1.0, cell.y);
+          // (fading to the scheme's share of bays where the bays go sub-pixel, like every other bay layer)
+          float toneN = 1.0 + step(0.5, fract(fSeed * 29.0));
+          float tone = mix(step(mod(cid.x + floor(fract(fSeed * 19.0) * per), per), toneN - 0.5), toneN / per, farA.x) * step(1.0, cell.y);
           vec3 pastel = mix(albedo, acc * 1.15 + 0.08, 0.4);
           if (ground) {
             // void deck back wall: tiled dado, and between the passages lift doors, banks of letterboxes, notice boards
@@ -621,20 +625,26 @@ ${SHOP_UNIT_SETUP}
             float ledge = 1.0 - aaStep(0.09, cf.y);
             albedo = mix(albedo, albedo * 1.08, ledge);
             albedo *= 1.0 - 0.28 * aaBand(cf.y, 0.09, 0.16) * (1.0 - far);
-            float core = step(abs(cid.x - floor(nCols * (0.3 + 0.4 * fract(fSeed * 7.0)))), 0.5) * step(22.0, wallLen) * step(0.5, cell.y);
+            // (the core and shelter columns fade to their share of the pixel where the bays go sub-pixel: box-filtered on
+            // the continuous bay coordinate, as the window grid is)
+            float coreK = floor(nCols * (0.3 + 0.4 * fract(fSeed * 7.0))), coreOn = step(22.0, wallLen) * step(0.5, cell.y);
+            float core = step(abs(cid.x - coreK), 0.5) * coreOn;
+            float bw = max(fw.x, 1e-3), cx = cell.x - coreK;
+            float coreM = mix(core, clamp((min(cx + 0.5 * bw, 1.0) - max(cx - 0.5 * bw, 0.0)) / bw, 0.0, 1.0) * coreOn, farA.x);
             // tall blocks: every third bay is the flats' windowless household-shelter column, in the block's pastel. 40
             // storeys of identical windows edge to edge read as Hong Kong's estates, not Toa Payoh's
-            if (fTop > 45.0 && core < 0.5 && cell.y > 1.0 && mod(cid.x + floor(fract(fSeed * 31.0) * 3.0), 3.0) < 0.5) {
-              albedo = mix(albedo, pastel, 0.75);
-              albedo *= 1.0 - 0.12 * aaBand(cf.x, 0.0, 0.04) - 0.12 * aaBand(cf.x, 0.96, 1.0);   // (its reveals)
-              win = 0.0;
+            if (fTop > 45.0 && core < 0.5 && cell.y > 1.0) {
+              float shel = mix(step(mod(cid.x + floor(fract(fSeed * 31.0) * 3.0), 3.0), 0.5), 1.0 / 3.0, farA.x);
+              vec3 sAlb = mix(albedo, pastel, 0.75) * (1.0 - 0.12 * aaBand(cf.x, 0.0, 0.04) - 0.12 * aaBand(cf.x, 0.96, 1.0));   // (its reveals)
+              albedo = mix(albedo, sAlb, shel);
+              win *= 1.0 - shel;
             }
-            if (core > 0.5) {
+            if (coreM > 0.001) {
               // stair core: accent panel with a column of breeze-block vents
               vec2 bq = fract(vec2(cf.x * cw, cf.y * fh) / 0.3);
               float hole = aaBand(bq.x, 0.25, 0.75) * aaBand(bq.y, 0.25, 0.75) * aaBand(cf.x, 0.3, 0.7) * aaBand(cf.y, 0.25, 0.85) * (1.0 - far);
-              albedo = mix(mix(albedo, acc, 0.55), albedo * 0.25, hole * 0.8);
-              win = 0.0;
+              albedo = mix(albedo, mix(mix(albedo, acc, 0.55), albedo * 0.25, hole * 0.8), coreM);
+              win *= 1.0 - coreM;
             }
             if (cell.y > nFloors - 1.0) albedo = mix(albedo, acc, 0.85);
             // outdoor aircon condensers on the ledge under most windows (0.85 x 0.6 m, fan grille, drip stain)
@@ -662,6 +672,7 @@ ${SHOP_UNIT_SETUP}
           float pil2 = mod(cid.x, 2.0) < 0.5 && !shopFront && !terr ? (1.0 - aaStep(0.09, cf.x)) * step(0.5, cell.y) : 0.0;
           vec3 trim = mix(vec3(0.9, 0.88, 0.82), wallCol * 1.15, 0.25);
           albedo = mix(albedo, trim, max(pil, pil2 * 0.75));
+          win *= 1.0 - max(pil, pil2);   // (the pilaster is solid: no shutter of the next bay through it)
           albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * step(0.5, cell.y);          // pilaster side shadow
           // capitals: the pilaster steps out under each floor's cornice
           float capM = (1.0 - aaStep(0.52, ex)) * step(0.5, cell.y) * (1.0 - far);
@@ -1173,8 +1184,9 @@ vec3 bumpNormal(vec3 n, float h, vec3 viewPos) {
   vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
   return normalize(abs(det) * n - grad);
 }
-// 1 while a pattern of 'freq' cells per metre spans several pixels, fading to 0 before it would alias
-float cellFade(vec2 p, float freq) { float px = max(fwidth(p.x), fwidth(p.y)) * freq; return 1.0 - smoothstep(0.22, 0.55, px); }
+// 1 while a pattern of 'freq' cells per metre spans several pixels, fading to 0 before it would alias. Measured mostly
+// in displayed pixels (PIXEL_FOOT: the upscaler resolves finer than it renders), keeping a margin for the jitter in motion
+float cellFade(vec2 p, float freq) { float px = max(fwidth(p.x), fwidth(p.y)) * freq * mix(1.0, PIXEL_FOOT, 0.7); return 1.0 - smoothstep(0.22, 0.55, px); }
 // gradient (Perlin) noise, ~0.15..0.85 around 0.5: its iso-contours are round, so thresholding it gives pebble-like
 // shapes, where thresholded value noise shows the square lattice
 float gnoise(vec2 p) {
@@ -1248,11 +1260,11 @@ export function createRoadMaterial() {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
   return patch(mat, {
     key: 'road-v10', receiver: true,
-    uniforms: { ...COMMON_U(), ...STREET_U(), uRefl: REFL.tex, uReflMat: REFL.mat, uReflOn: REFL.on, uReflRoad: REFL.road },
+    uniforms: { ...COMMON_U(), ...STREET_U(), uRefl: REFL.tex, uReflMat: REFL.mat, uReflOn: REFL.on, uReflRoad: REFL.road, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD + `attribute vec4 aRoad; attribute vec4 aLanes; attribute vec4 aJunc; varying vec4 vRoad; varying vec4 vLanes; varying vec4 vJunc; uniform mat4 uReflMat; uniform float uReflRoad; varying vec4 vRC;`,
     // street-plane capture (no water on screen): project the actual road point; water-level capture: the old trick
     vertexBody: COMMON_VBODY + `vRoad = aRoad; vLanes = aLanes; vJunc = aJunc; vRC = uReflMat * vec4(vWPos.x, mix(-1.4, vWPos.y, uReflRoad), vWPos.z, 1.0);`,
-    fragHead: COMMON_HEAD + STREET_GLSL + `varying vec4 vRoad; varying vec4 vLanes; varying vec4 vJunc; uniform sampler2D uRefl; uniform float uReflOn; varying vec4 vRC;`,
+    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + STREET_GLSL + `varying vec4 vRoad; varying vec4 vLanes; varying vec4 vJunc; uniform sampler2D uRefl; uniform float uReflOn; varying vec4 vRC;`,
     fragAfterEmissive: `
       normal = bumpNormal(normal, bh, vViewPosition);
       if (uNight > 0.02) {
@@ -1611,14 +1623,19 @@ function grassDetail() {
 
 // shore: the variant for ground cells that touch water (it discards water pixels so the bay shows through); the main
 // land variant has no discard, so the GPU's early depth test skips it wherever roads, pavements or buildings cover it
-export function createGroundMaterial(maskTex, meta, { shore = true } = {}) {
+export function createGroundMaterial(maskTex, meta, { shore = true, pad = 0 } = {}) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0 });
   const sizeW = meta.w * meta.res, sizeH = meta.h * meta.res;
   return patch(mat, {
     key: shore ? 'ground-v8-shore' : 'ground-v8', receiver: true,
-    uniforms: { ...COMMON_U(), ...STREET_U(), uMask: { value: maskTex }, uMaskOrigin: { value: new THREE.Vector2(meta.xmin, meta.zmin) }, uMaskSize: { value: new THREE.Vector2(sizeW, sizeH) }, uGrass: { value: _grassTex || (_grassTex = grassDetail()) } },
+    uniforms: { ...COMMON_U(), ...STREET_U(), uMask: { value: maskTex }, uMaskOrigin: { value: new THREE.Vector2(meta.xmin, meta.zmin) }, uMaskSize: { value: new THREE.Vector2(sizeW, sizeH) }, uGrass: { value: _grassTex || (_grassTex = grassDetail()) }, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD, vertexBody: COMMON_VBODY,
-    fragHead: COMMON_HEAD + STREET_GLSL + `uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize; uniform sampler2D uGrass;
+    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + STREET_GLSL + `uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize; uniform sampler2D uGrass;
+// the slab runs 'pad' metres past the mapped area on every side; across that margin it thins into the haze, so from
+// the air the world's edge melts into the sea's horizon instead of ending as a plateau (heightfog.js FOG_FLOOR)
+const float SLAB_PAD = ${Math.max(pad, 1).toFixed(1)};
+float gFogFloor = 0.0;
+#define FOG_FLOOR gFogFloor
 // The mask's R/G/B channels hold class codes (water R < 0.63; park 1.0, woods 0.71, pitch 0.39 in G; plaza 1.0,
 // sidewalk 0.86, car park 0.78, building apron 0.59 in B) and A each texel's signed distance to the edge of its own
 // class, +-GSMAX m over 0..1 (tools/ground-sdf.mjs, whose classOf() groundClass() mirrors): 0 water, 1 vegetation,
@@ -1643,6 +1660,8 @@ float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w)
       float camD = distance(cameraPosition, vWPos);
       float fnear = 1.0 - smoothstep(12.0, 60.0, camD);
       vec2 wp = vWPos.xz, dwx = dFdx(wp), dwy = dFdy(wp);
+      vec2 beyond = max(uMaskOrigin - wp, wp - uMaskOrigin - uMaskSize);
+      gFogFloor = smoothstep(0.0, SLAB_PAD, max(beyond.x, beyond.y));
       vec2 muv = (wp - uMaskOrigin) / uMaskSize;
       vec4 m = texture2D(uMask, muv);
       bool outside = muv.x < 0.0 || muv.y < 0.0 || muv.x > 1.0 || muv.y > 1.0;
