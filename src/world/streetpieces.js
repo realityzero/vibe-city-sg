@@ -110,6 +110,29 @@ export class Kit {
       if (under) this.tri(cx + r * c0, y0, cz + r * s0, cx + r * c1, y0, cz + r * s1, cx, y1 - 0.02, cz, k % 2 ? under[1] : under[0]);
     }
   }
+  /** a ring in the local y-z plane about (cx, cy, cz): radii r0 (inside) to r1, hx either side of x = cx; 16 segments */
+  ring(cx, cy, cz, r0, r1, hx, col) {
+    const x0 = cx - hx, x1 = cx + hx, P = (r, a) => [cy + r * Math.sin(a), cz + r * Math.cos(a)];
+    for (let k = 0; k < 16; k++) {
+      const a0 = k * Math.PI / 8, a1 = a0 + Math.PI / 8, [o0y, o0z] = P(r1, a0), [o1y, o1z] = P(r1, a1), [i0y, i0z] = P(r0, a0), [i1y, i1z] = P(r0, a1);
+      this.quad(x1, o0y, o0z, x1, o1y, o1z, x0, o1y, o1z, x0, o0y, o0z, col);
+      this.quad(x0, i0y, i0z, x0, i1y, i1z, x1, i1y, i1z, x1, i0y, i0z, col);
+      this.quad(x1, i0y, i0z, x1, i1y, i1z, x1, o1y, o1z, x1, o0y, o0z, col);
+      this.quad(x0, i0y, i0z, x0, o0y, o0z, x0, o1y, o1z, x0, i1y, i1z, col);
+    }
+  }
+  /** a bicycle wheel of radius r in the local y-z plane at x = cx: the tyre, the rim inside it, ten spokes, the hub */
+  tyre(cx, cy, cz, r, col) {
+    this.ring(cx, cy, cz, r - 0.035, r, 0.018, col);
+    this.ring(cx, cy, cz, r - 0.055, r - 0.035, 0.011, C.steel);
+    for (let k = 0; k < 10; k++) {
+      const a = k * Math.PI / 5, uy = Math.sin(a), uz = Math.cos(a), w = 0.005, r0 = 0.03, r1 = r - 0.05;
+      const A = [cy + uy * r0 - uz * w, cz + uz * r0 + uy * w], B = [cy + uy * r1 - uz * w, cz + uz * r1 + uy * w], Cc = [cy + uy * r1 + uz * w, cz + uz * r1 - uy * w], D = [cy + uy * r0 + uz * w, cz + uz * r0 - uy * w];
+      this.quad(cx, ...A, cx, ...B, cx, ...Cc, cx, ...D, C.steel);
+      this.quad(cx, ...D, cx, ...Cc, cx, ...B, cx, ...A, C.steel);
+    }
+    this.box(cx, cy - 0.03, cz, 0.03, 0.06, 0.03, C.steel);
+  }
   /** flat polygon in the local y-z plane at x = cx, both sides (bicycle and cart wheels) */
   wheel(cx, cy, cz, r, col) {
     for (const side of [1, -1]) {
@@ -164,7 +187,7 @@ export const PIECE = {
     const n = 2 + (h > 0.5 ? 1 : 0), col = pick(C.bike, h * 5);
     for (let i = 0; i < n; i++) {
       const x = -0.8 + i * 0.8;
-      K.wheel(x, 0.33, 0.52, 0.33, C.dark); K.wheel(x, 0.33, -0.52, 0.33, C.dark);
+      K.tyre(x, 0.33, 0.52, 0.33, C.dark); K.tyre(x, 0.33, -0.52, 0.33, C.dark);
       K.box(x, 0.62, 0, 0.025, 0.05, 0.5, col);           // top tube
       K.box(x, 0.3, -0.12, 0.025, 0.32, 0.03, col);       // seat tube
       K.box(x, 0.86, -0.12, 0.06, 0.03, 0.12, C.dark);    // saddle
@@ -181,9 +204,13 @@ export const PIECE = {
     K.box(0, 1.85, 0, 1.0, 0.05, 0.62, C.canvas);
     K.wheel(-0.88, 0.28, 0, 0.28, C.dark); K.wheel(0.88, 0.28, 0, 0.28, C.dark);
   },
+  // a glazed pot by a shop's door, a leafy plant in it: a rosette of long arching leaves round a few upright ones
   pot(K, h) {
+    const col = pick(C.shrub, h * 3), H = 1.0 + h * 0.4;
     K.prism(0, 0, 0, 0.5, 0.2, 0.27, 6, pick(C.pot, h), false);
-    K.prism(0, 0, 0.45, 1.15 + h * 0.4, 0.34, 0.1, 5, pick(C.shrub, h * 3));
+    K.prism(0, 0, 0.42, 0.47, 0.25, 0.25, 6, C.soil);
+    for (let k = 0; k < 8; k++) leaf(K, 0, 0, k * Math.PI / 4 + h * 5, 0.07, H * (0.62 + 0.12 * hash(h, k)), 0.42, k % 2 ? col : col.map(v => v * 1.15), 0.45);
+    for (let k = 0; k < 4; k++) leaf(K, 0, 0, k * Math.PI / 2 + h * 5 + 0.4, 0.06, H, 0.16, col.map(v => v * 0.85), 0.45);
   },
   // a shop's wares set out on the five-foot-way: a trestle of produce crates, stacked boxes, a sack
   goods(K, h) {
@@ -228,7 +255,7 @@ export const PIECE = {
     const n = 2 + (h > 0.4 ? 1 : 0);
     for (let i = 0; i < n; i++) {
       const x = -0.75 + i * 0.75, col = C.bicycle[(Math.floor(h * 7) + i * 2) % C.bicycle.length];
-      K.wheel(x, 0.34, 0.5, 0.34, C.dark); K.wheel(x, 0.34, -0.5, 0.34, C.dark);
+      K.tyre(x, 0.34, 0.5, 0.34, C.dark); K.tyre(x, 0.34, -0.5, 0.34, C.dark);
       K.box(x, 0.64, 0, 0.022, 0.04, 0.48, col); K.box(x, 0.3, -0.1, 0.022, 0.34, 0.03, col);
       K.box(x, 0.88, -0.12, 0.06, 0.03, 0.12, C.dark); K.box(x, 0.98, 0.48, 0.26, 0.025, 0.025, C.dark);
       K.box(x, 0.34, 0.48, 0.02, 0.64, 0.02, col);
@@ -239,7 +266,7 @@ export const PIECE = {
   // white logo panel each side, a darker lid
   delivery(K, h) {
     const col = C.bicycle[Math.floor(h * 13) % C.bicycle.length], box = pick(C.delivery, h);
-    K.wheel(0, 0.34, 0.5, 0.34, C.dark); K.wheel(0, 0.34, -0.5, 0.34, C.dark);
+    K.tyre(0, 0.34, 0.5, 0.34, C.dark); K.tyre(0, 0.34, -0.5, 0.34, C.dark);
     K.box(0, 0.64, 0, 0.022, 0.04, 0.48, col); K.box(0, 0.3, -0.1, 0.022, 0.34, 0.03, col);
     K.box(0, 0.88, -0.12, 0.06, 0.03, 0.12, C.dark); K.box(0, 0.98, 0.48, 0.26, 0.025, 0.025, C.dark);
     K.box(0, 0.34, 0.48, 0.02, 0.64, 0.02, col);
