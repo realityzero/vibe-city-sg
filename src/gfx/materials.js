@@ -441,6 +441,18 @@ ${SHOP_UNIT_SETUP}
 
       if (fStyle > 8.5 && fStyle < 9.5) albedo *= 0.88 + 0.12 * aaPulse(vWall.x * 3.0 + 0.5, 0.5); // corrugated cladding
 
+      // plain rendered walls up close: storey-high panels jointed at the bays and floor lines, each a shade apart, the
+      // render's mottling, and rain-splashed dirt along the foot. Faded out by 40 m, so the wall's far look is unchanged
+      float nearW = 1.0 - smoothstep(16.0, 40.0, camDist);
+      if (nearW > 0.0 && !special && !horiz && fStyle > 0.5 && fStyle < 8.5 && !(fStyle > 2.5 && fStyle < 4.5)) {
+        vec2 pn = vec2(vWall.x / (colW > 0.0 ? wallLen / max(1.0, floor(wallLen / colW + 0.5)) : 3.0), fy0 / (fh > 0.5 ? fh : 3.2));
+        float joint = max(aaPulse(pn.x, 0.025 / 3.0), aaPulse(pn.y, 0.03 / 3.2));
+        float panelTone = hash12(floor(pn) + vec2(wallId * 7.0, fSeed * 31.0)) - 0.5;
+        float mottle = vnoise(vWall * vec2(1.1, 1.6) + fSeed * 9.0) - 0.5;
+        float splash = 1.0 - smoothstep(0.06, 0.3 + 0.3 * vnoise(vec2(vWall.x * 1.7 + wallId * 5.0, fSeed * 3.0)), vWall.y);
+        albedo *= 1.0 + nearW * (0.06 * panelTone + 0.12 * mottle - 0.28 * joint - 0.14 * splash);
+      }
+
       // ---- HDB end walls: a gable painted in blocks of the estate's colours (a pastel field, the corner pinstripes, the
       // floor slabs' joints) under a band of the block's accent along the top, carrying its number in fat signwriting:
       // OSM's addr:housenumber ("119B", vF2.z: signAtlas.js blockCode) where mapped — the number residents look for
