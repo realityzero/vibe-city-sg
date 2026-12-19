@@ -1,10 +1,13 @@
-// The city remembers: what the player just did comes back a little later on the radio (a DJ's line over the intro,
-// as a subtitle in the station's colour, when a station is on) or as a text from someone who heard about it — a big
+// The city remembers: what the player just did comes back a little later on the radio (a news bulletin over the
+// station, subtitled in its colour, when a station is on) or as a text from someone who heard about it — a big
 // fine, a clip going viral, beating (or losing to) Ah Beng, driving into the Merlion, a jump over the river, an
 // arrest, the side jobs. Lines are templates per event with the district dropped in, and a district's own colour
-// ({crowd}: who there is talking about it). Text only: nothing here is voiced. One mention at a time, 8-25 s after the
-// fact, at most one every 40 s, never over mission dialogue or another line; a memory nobody got round to fades.
+// ({crowd}: who there is talking about it). On the radio it's the news desk (one newsreader on every station, the way
+// the city's stations share their bulletins), voiced through the radio chain with the music dipped under it; texts
+// are read, not heard. One mention at a time, 8-25 s after the fact, at most one every 40 s, never over mission
+// dialogue or another line; a memory nobody got round to fades.
 import { districtAt } from '../ui/districts.js';
+import { playSeq } from './vodyn.js';
 
 const GAP = 40;              // s between two mentions
 const STALE = 150;           // s a memory keeps
@@ -21,66 +24,91 @@ const CROWD = {
   'Fort Canning': 'the joggers at Fort Canning', 'Gardens by the Bay': 'the tourists at the Supertrees', 'Kallang': 'the fans at the Stadium',
   'Bras Basah': 'the art students in Bras Basah', 'Dhoby Ghaut': 'the queue at Plaza Sing', 'Keppel': 'the dockworkers at Keppel', 'Marina South': 'the ferry crowd at Marina South',
 };
-// [radio lines, [contact, text] lines] per memory; {d} district, {crowd}, {amt}, {what}, {views}, {kmh}, {place}, {n}
+// [radio lines, [contact, text] lines] per memory. A radio line is a few clips the newsreader says back to back
+// (the subtitle is them joined), so the voice-over set stays finite: the district only ever in a "News from {d}."
+// sentence (or the crowd's), the figures rounded the way a newsreader says them (fineSpeak, totalSpeak, viewsSpeak).
+// Texts fill {d} {crowd} {amt} {what} {views} {plates} {place} {n} exactly (texts are read, not heard).
 const LINES = {
   fine: [
-    ['Traffic news: {what} in {d}, S${amt}. The camera would like to thank the driver for their contribution.',
-      'Fine City update from {d}: S${amt} for {what}. Remember folks, the speed limit is a limit, not a target.',
-      'Breaking: a camera in {d} just earned more today than most startups this year. S${amt}, {what}.'],
+    [['News from {d}.', '{fine}', 'The camera would like to thank the driver for their contribution.'],
+      ['Fine City update.', 'News from {d}.', '{fine}', 'Remember folks, the speed limit is a limit, not a target.'],
+      ['News from {d}.', 'A camera there just earned more today than most startups this year.', '{fine}']],
     [['Auntie Mei', 'S${amt} fine?? That one {plates} plates of chicken rice you know. Drive slowly lah.'],
       ['Uncle Ah Seng', '{d} got camera one lah. Uncle drive 30 years never kena. You one day already kena.'],
       ['Claudia (AI)', 'Fine logged: S${amt}, {what}. I have added a "Fines" line to the P&L. It is trending up and to the right.']],
   ],
   fines: [
-    ['A listener in {d} asks if fines are tax deductible. For one founder this week, we really hope so. S${amt} and counting.'],
+    [['News from {d}.', 'A listener asks if fines are tax deductible. For one founder this week, we really hope so.', '{total}']],
     [['Mr. Tan', 'Temasick notes S${amt} in traffic fines this week. We prefer founders who can read a sign.'],
       ['Auntie Mei', 'S${amt} in fines already?! You are burning money faster than your startup.']],
   ],
   erp: [
-    ['Traffic: the ERP gantries in {d} report a very loyal customer today. {n} times and counting.'],
+    [['News from {d}.', 'The ERP gantries report a very loyal customer today. Four times and counting.']],
     [['Uncle Ah Seng', 'ERP {n} times already? You donate to LTA ah? Take the small roads lah.']],
   ],
   viral: [
-    ['Trending right now: a clip from {d} at {views} views, and {crowd} all say they were there. Comments section says confirm kena saman.',
-      'Social media update: {views} people have now watched a car do something in {d} it really should not. Algorithm loves it.'],
+    [['Trending right now.', 'News from {d}.', '{views}', '{crowd} all say they were there.', 'Comments section says confirm kena saman.'],
+      ['News from {d}.', 'A car did something there it really should not, and the internet saw it.', '{views}', 'Algorithm loves it.']],
     [['Chad Brogan', 'BRO. {views} views. The Sandhill group chat is losing it.'],
       ['Jasmine', 'WeHustle is playing your clip on the big screen. {views} views! The kombucha machine is jealous.'],
       ['Priya', '{views} views. Conversion to users: rounding error. But it is a start.']],
   ],
   wonRace: [
-    ['Reports of a street race in {d} last night. The lime hatchback with the pink underglow lost. Badly.',
-      'Word from {d}: Ah Beng has been beaten. Ah Beng says his turbo was sleeping.'],
+    [['News from {d}.', 'Reports of a street race last night. The lime hatchback with the pink underglow lost. Badly.'],
+      ['News from {d}.', 'Ah Beng has been beaten. Ah Beng says his turbo was sleeping.']],
     [['Ah Beng', 'Eh bro. Rematch. Same junction, next time. You bring your car, I bring my new exhaust.'],
       ['Uncle Ah Seng', 'Uncle heard you beat Ah Beng in {d}. Steady lah! But traffic police also heard.']],
   ],
   lostRace: [
-    ['Street racing news from {d}: Ah Beng is still undefeated. His underglow says thank you.'],
+    [['Street racing news.', 'News from {d}.', 'Ah Beng is still undefeated. His underglow says thank you.']],
     [['Ah Beng', 'Bro your car got engine or not? Hahaha. Come back when you got turbo.']],
   ],
   merlion: [
-    ['We interrupt this programme: someone has driven into the Merlion. The Merlion is fine. It is still spitting. The car is not.'],
+    [['We interrupt this programme: someone has driven into the Merlion. The Merlion is fine. It is still spitting. The car is not.']],
     [['Claudia (AI)', 'You drove into the Merlion. The Tourism Board has opened a ticket. Priority: national.'],
       ['Auntie Mei', 'You langgar the Merlion?! Aiyoh. My cousin from Ipoh saw it on Facebook already.']],
   ],
   landmark: [
-    ['Breaking from {d}: a car has had a disagreement with {place}. {place} won.'],
+    [['Breaking: a car has had a disagreement with {place}. {Place} won.']],
     [['Claudia (AI)', 'You hit {place}. I have filed it under "brand activations".']],
   ],
   stunt: [
-    ['A car was seen flying over the water in {d}. LTA would like to remind drivers: cars are not boats. Or planes.',
-      'Unconfirmed reports of a flying car in {d}. Eyewitnesses describe it as "very steady" and "very siao".'],
+    [['News from {d}.', 'A car was seen flying over the water. LTA would like to remind drivers: cars are not boats. Or planes.'],
+      ['News from {d}.', 'Unconfirmed reports of a flying car. Eyewitnesses describe it as "very steady" and "very siao".']],
     [['Chad Brogan', 'Saw the jump on my feed. That is the energy we look for in a founder, bro.'],
       ['Uncle Ah Seng', 'Wah you jump the river ah? Uncle taxi cannot do that one.']],
   ],
   busted: [
-    ['Police in {d} have arrested a startup founder. His lawyer says he was stress testing the product.'],
+    [['News from {d}.', 'Police have arrested a startup founder. His lawyer says he was stress testing the product.']],
     [['Priya', 'Saw the arrest in {d}. Investors call that "regulatory risk". Fix it.']],
   ],
   getaway: [
-    ['Traffic Police report zero offences in the CBD in the last hour. Officers are calling it eerie.'],
+    [['Traffic Police report zero offences in the CBD in the last hour. Officers are calling it eerie.']],
     [['Auntie Mei', 'Uncle Ah Seng told the whole kopitiam you drove his cab with no saman. Wah, model citizen.']],
   ],
 };
+// what a DJ calls a fine of S$150 or more (finecity.js's ticket names and amounts: red-light camera S$400, a slow
+// zone S$150, speeding S$150-1,000), and the figures rounded the way they'd say them on air
+const FINE_WHAT = [[/red/i, 'Running a red light', [400]], [/zone/i, 'Speeding in a slow zone', [150]], [/./, 'Speeding', [150, 200, 300, 1000]]];
+const TOTALS = [800, 1000, 1500, 2000, 3000], VIEWS = [1e5, 2e5, 5e5, 1e6, 2e6, 5e6];
+const sgd = n => `S$${n.toLocaleString('en-SG')}`;
+const fineSpeak = (what, amt) => { const [, w, amts] = FINE_WHAT.find(([re]) => re.test(what || '?')); return `${w}: ${sgd([...amts].reverse().find(v => amt >= v) ?? amts[0])}.`; };
+const totalSpeak = amt => `Over ${sgd([...TOTALS].reverse().find(v => amt >= v) ?? 800)} and counting.`;
+const viewsSpeak = n => { const v = [...VIEWS].reverse().find(x => n >= x) ?? 1e5; return `Over ${v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`} views and climbing.`; };
+const cap = s => s[0].toUpperCase() + s.slice(1);
+/** a radio line's clips: {fine} {total} {views} are whole clips, {d} {crowd} {place} fill their sentence */
+export function radioClips(tpl, d, data) {
+  return tpl.map(c => c === '{fine}' ? fineSpeak(data.what, data.amt || 0) : c === '{total}' ? totalSpeak(data.amt || 0) : c === '{views}' ? viewsSpeak(data.views || 0)
+    : c.replace(/\{(\w+)\}/g, (_, k) => k === 'd' ? d : k === 'crowd' ? cap(CROWD[d] || 'everyone in town') : k === 'place' ? data.place : k === 'Place' ? cap(data.place) : ''));
+}
+/** every clip the news desk can say, for the voice-over generator (districts: every name districtAt returns) */
+export function radioClipSet(districts) {
+  const out = new Set(), places = [...new Set(Object.values(LANDMARKS))].filter(p => p !== 'the Merlion'); // (the Merlion has its own line)
+  const datas = { fine: FINE_WHAT.flatMap(([, what, amts]) => amts.map(amt => ({ what, amt }))), fines: TOTALS.map(amt => ({ amt })), viral: VIEWS.map(views => ({ views })), landmark: places.map(place => ({ place })) };
+  for (const [kind, [radio]] of Object.entries(LINES)) for (const tpl of radio)
+    for (const d of [...districts, 'town']) for (const data of datas[kind] || [{}]) for (const c of radioClips(tpl, d, data)) out.add(c);
+  return [...out];
+}
 // crashing into a landmark: which ones count, and what they're called on air
 const LANDMARKS = { merlion: 'the Merlion', merlion_cub: 'the Merlion', fullerton: 'The Fullerton', mbs_lobby: 'Marina Bay Sands', esplanade: 'the Esplanade', raffles: 'Raffles Hotel', laupasat: 'Lau Pa Sat', flyer: 'the Singapore Flyer', supertrees: 'a Supertree', nationalgallery: 'the National Gallery', victoria: 'the Victoria Theatre' };
 
@@ -138,7 +166,7 @@ export class CityTalk {
     const g = this.game;
     while (this.pending.length && this.t - this.pending[0].t > STALE) this.pending.shift();
     if (!this.pending.length || this.t - this.lastT < GAP) return;
-    if (g.missions.active || g.activities?.busy || g.ui._sub || g.cameraRig.override || g.player.state === 'dead' || g.audio?.voice?.radioActive) return;
+    if (g.missions.active || g.activities?.busy || g.ui._sub || g.cameraRig.override || g.player.state === 'dead' || g.audio?.voice?.busy()) return;
     const m = this.pending.find(m => this.t - m.t >= m.wait);
     if (!m) return;
     this.pending.splice(this.pending.indexOf(m), 1);
@@ -151,7 +179,10 @@ export class CityTalk {
     const r = g.audio?.radio, onAir = !!g.player.vehicle && r?.audible && r.current >= 0;
     if (onAir && Math.random() < 0.75) {
       const meta = r.meta, station = meta.name.includes(':') ? `${meta.name.split(':')[0]} ${meta.freq}` : meta.name;
-      g.ui.subtitle(fill(pick(radio)), { speaker: station, color: meta.color, duration: 6500, source: 'radio' });
+      const clips = radioClips(pick(radio), m.d, m.data), role = 'newsdesk', voice = g.audio.voice;
+      const secs = clips.reduce((s, c) => s + (voice?.lineDuration(role, c) || 0), 0);
+      g.ui.subtitle(clips.join(' '), { speaker: station, color: meta.color, duration: Math.max(6500, secs * 1000 + 1200), source: 'radio' });
+      playSeq(g.audio, role, clips, { radio: true }).catch(() => {});
     } else {
       const [from, text] = pick(texts);
       g.audio?.sfx?.('text_message');

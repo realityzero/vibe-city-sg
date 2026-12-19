@@ -5,7 +5,7 @@
 // over for the siren. Within ~45 m, with him in sight, it goes for him directly: a PIT on his rear quarter when it
 // draws alongside at speed, boxing him in (front, back, sides) once he slows. Out of every unit's sight the stars
 // blink and the search starts: a circle round where he was last seen flashes on the radar, the units comb it, and out
-// of it long enough the stars clear. SPF control's chatter runs as subtitles (text only).
+// of it long enough the stars clear. SPF control's chatter is on the radio (entities/chatter.js), voiced and subtitled.
 import * as THREE from 'three';
 import { Vehicle } from './vehicle.js';
 import { Aircraft } from './aircraft.js';
@@ -13,6 +13,8 @@ import { PathDriver } from './aiDriver.js';
 import { createVehicleModel } from './vehicles/index.js';
 import { CROWD_ANIM as A, CROWD_ACC, HAIR } from './humanoid/index.js';
 import { districtAt } from '../ui/districts.js';
+import { chatterLine, CALL_SIGNS, DIRS } from './chatter.js';
+import { playSeq } from '../missions/vodyn.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // units per star: [motorcycles, patrol cars]
@@ -29,21 +31,6 @@ const _o = { x: 0, y: 0, z: 0 }, _d = { x: 0, y: 0, z: 0 }, _dl = new THREE.Vect
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = THREE.MathUtils.clamp;
-
-// SPF control on the radio: {road}, {dir}, {veh}, {d} (district), {pl} (call sign)
-const CHATTER = {
-  start: ['All units, all units: suspect {veh}, {dir} on {road}. Failed to stop.', 'Control to all stations: suspect {veh} on {road}, {dir}. Proceed with caution.'],
-  bikes: ['{pl} in pursuit on {road}, {dir}. Suspect not stopping, over.', '{pl}: suspect weaving on {road}. Request backup lah.'],
-  cars: ['Patrol cars responding to {road}. Box him in, don\'t chase him into a hawker centre.', 'Fast Response Car joining on {road}. ETA one minute, maybe two if got ERP.'],
-  heli: ['Air Wing overhead. We have eyes on the suspect.', 'Police helicopter on station over {d}. Spotlight ready.'],
-  roadblock: ['Roadblock up on {road}. He won\'t get through.', 'Units setting up a roadblock on {road}. Nobody gets through, can?'],
-  pit: ['Attempting PIT manoeuvre on {road}.', 'Going for the rear quarter. Hold on!'],
-  box: ['Box him in! Box him in!', 'Suspect slowing on {road}. All units close in.'],
-  lost: ['Lost visual near {road}. Set up a search perimeter.', 'Suspect out of sight in {d}. Search the area, check the void decks.'],
-  spotted: ['Visual! Suspect on {road}, heading {dir}.', 'Got him again, {road}. Moving {dir}.'],
-  clear: ['Suspect has left the search area. All units resume patrol.', 'Negative contact. Stand down. Somebody update the KPI.'],
-  suspended: ['Driver\'s licence is suspended, and he is still driving. Wah, steady.'],
-};
 
 class PoliceUnit {
   constructor(game, kind, pos, yaw) {
@@ -557,16 +544,19 @@ export class Wanted {
   }
 
   // ---------------------------------------------------------------- chatter
-  /** a line of SPF control's radio traffic, as a subtitle: not over someone talking, not too often */
+  /** a line of SPF control's radio traffic (voiced, with its subtitle): not over someone talking, not too often */
   say(kind, urgent = false, lane = null) {
     const g = this.game, now = performance.now();
     if (g.ui._sub || g.cameraRig?.override || (!urgent && this.sayT > 0) || now - (this.said.get(kind) ?? -1e9) < 20000) return;
     this.said.set(kind, now); this.sayT = 7;
     const P = g.player.position, v = g.player.vehicle, F = this._fwd;
-    const road = (lane || this.laneAt(P.x, P.z, F.x, F.z, 20)?.lane)?.edge.n || 'the main road';
-    const dir = Math.abs(F.x) > Math.abs(F.z) ? (F.x > 0 ? 'eastbound' : 'westbound') : (F.z > 0 ? 'southbound' : 'northbound');
-    const line = pick(CHATTER[kind]).replace(/\{(\w+)\}/g, (_, k) => k === 'road' ? road : k === 'dir' ? dir : k === 'veh' ? (v ? `in a ${v.spec.name}` : 'on foot') : k === 'd' ? (districtAt(P.x, P.z) || 'the city') : `TP ${20 + Math.floor(Math.random() * 60)}`);
-    g.ui.subtitle(line, { speaker: 'SPF Control', color: '#8ec5ff', duration: 4200, source: 'radio' });
+    const clips = chatterLine(kind, Math.random(), {
+      road: (lane || this.laneAt(P.x, P.z, F.x, F.z, 20)?.lane)?.edge.n, veh: v?.spec.name, d: districtAt(P.x, P.z), pl: pick(CALL_SIGNS),
+      dir: DIRS[Math.abs(F.x) > Math.abs(F.z) ? (F.x > 0 ? 0 : 1) : (F.z > 0 ? 2 : 3)],
+    });
+    const voice = g.audio?.voice, secs = clips.reduce((s, c) => s + (voice?.lineDuration('spf', c) || 0), 0);
+    g.ui.subtitle(clips.join(' '), { speaker: 'SPF Control', color: '#8ec5ff', duration: Math.max(4200, secs * 1000 + 900), source: 'radio' });
+    playSeq(g.audio, 'spf', clips, { interrupt: false }).catch(() => {});
   }
 }
 

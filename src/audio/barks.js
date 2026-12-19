@@ -8,4 +8,4 @@ export const BARKS = {
   auntie: ['Aiyoh, young people nowadays!', 'Eh boy, you eat already or not?', 'Chope! This table mine!', 'Wah, so expensive now, everything also go up!', "Don't anyhow ah!", 'You got girlfriend or not?', 'Last time not like this one!', 'Kopi O kosong, one!', 'Aiyah, so hot today!', 'Go home study lah!'],
 };
 // default voice per kind (overridable via opts.voice)
-export const BARK_VOICE = { hit: ['uncle', 'auntie', 'male', 'female'], nearmiss: ['uncle', 'male', 'auntie', 'female'], carjacked: ['male', 'female', 'uncle'], police: ['police'], tourist: ['tourist', 'female', 'male'], auntie: ['auntie'] };
+export const BARK_VOICE = { hit: ['uncle', 'auntie', 'male', 'female'], nearmiss: ['uncle', 'male', 'auntie', 'female'], carjacked: ['male', 'female', 'uncle'], police: ['police'], tourist: ['tourist', 'female', 'male'], auntie: ['auntie'], admire: ['male', 'female'] };

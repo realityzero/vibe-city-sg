@@ -434,7 +434,7 @@ export class StreetLife {
       at: new THREE.Vector3(cx, 0, cz),
       update: dt => {
         t += dt;
-        if ((sayT -= dt) <= 0) { sayT = rnd(5, 9); this.game.bark?.('admire', pick(boys).pos, 2, { text: LINES[line++ % LINES.length] }); }
+        if ((sayT -= dt) <= 0) { sayT = rnd(5, 9); this.game.bark?.('admire', pick(boys).pos, 2, { text: LINES[line++ % LINES.length], voice: 'nsboy' }); }
         return t < 3 || (t < life && !this.gone(cx, cz));
       },
       // (they walk off, in uniform, each to the nearest footpath)

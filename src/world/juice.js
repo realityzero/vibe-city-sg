@@ -66,7 +66,6 @@ export class Juice {
     if (v.isBoat || v.isAircraft || v.spec.maxSpeed < 66 || v.speed > 3 || v.health <= 0 || now - this.parkT < PARKUP || (m && !m.mission.filmable)) return;
     if (this.watchers(v.position.x, v.position.z, 25) < 3) return;
     this.parkT = now;
-    // (a bark kind with no recordings: the bubble only, and it keeps the crowd's own bark from talking over it)
     g.bark('admire', _p.copy(v.position), 2, { text: ADMIRE[Math.floor(Math.random() * ADMIRE.length)].replace('%s', v.spec.name) });
     this.film(v.position, 'supercar', false, true);
   }

@@ -103,9 +103,10 @@ export class Voice {
   /** loudness 0..1 of the dialogue line playing now (mouth/gesture animation) */
   dialogueLevel() { return this.vo.speaking?.level() ?? 0; }
 
-  /** Radio DJ line; returns null if a dialogue line is busy or the line has no take. */
+  /** Radio DJ line; returns null if a dialogue line is busy or the line has no take. opts.cont: the next clip of a
+   *  line already on air (a pedestrian's bark meanwhile doesn't cut it off). */
   sayRadio(text, role = 'dj', opts = {}) {
-    if (!this.available || this.busy()) return null;
+    if (!this.available || (opts.cont ? this.dialogue > 0 : this.busy())) return null;
     const h = this.vo.play(role, text, { bus: 'radio', volume: opts.volume ?? 1 });
     if (h) { this.radioActive = true; this._radioHandle = h; return h.ended.then(() => { if (this._radioHandle === h) this._radioHandle = null; this.radioActive = false; }); }
     this.noteMissing(role, text);

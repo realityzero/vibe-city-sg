@@ -1,12 +1,17 @@
 // Voice-over coverage: every line the game can say must have a pre-rendered take in public/vo/manifest.json (the game
 // never synthesises speech at runtime). Checks tools/vo/script.json (static lines, from extract.mjs) plus every
-// runtime-built variant (src/missions/vodyn.js, src/ui/minigames/kopi-lingo.js, tools/vo/places.json).
+// runtime-built variant (src/missions/vodyn.js, src/ui/minigames/kopi-lingo.js, tools/vo/places.json, the police
+// chatter in src/entities/chatter.js, City Talk's bulletins in src/missions/citytalk.js).
 //   node tools/vo/coverage.mjs [--all]     (--all also lists the static lines the game doesn't speak today)
 import fs from 'node:fs';
 import { voKey } from '../../src/audio/vokey.js';
 import * as D from '../../src/missions/vodyn.js';
 import { IDEAS } from '../../src/ui/minigames/vibecode-data.js';
 import { allOrders, nameTerms, englishParts, LINES, reactionLines } from '../../src/ui/minigames/kopi-lingo.js';
+import { chatterClips } from '../../src/entities/chatter.js';
+import { radioClipSet } from '../../src/missions/citytalk.js';
+import { VEHICLE_SPECS } from '../../src/entities/vehicles/specs.js';
+import { DISTRICTS } from '../../src/ui/districts.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const man = JSON.parse(fs.readFileSync(ROOT + 'public/vo/manifest.json', 'utf8')).lines;
@@ -54,6 +59,11 @@ const VIP_PERFECT = { chad: 'Bro. This is better than Blue Bottle.', ken: 'Tommy
 for (const [r, t] of Object.entries(VIP_PERFECT)) check('dyn kopi react', r, t);
 for (const [r, t] of [['priya', 'I\'m watching my burn rate.'], ['chad', 'Do you have oat milk? No? Cool, cool. Just —'], ['auntiemei', 'Faster ah, I\'m an investor.'], ['ken', 'TOMMY?! You work here now?! Okay, okay —']]) check('dyn kopi', r, t);
 check('dyn kopi', 'touristm', 'Uh, hi! I don\'t know the words, sorry —'); check('dyn kopi', 'tourist', 'Hello! Can I get —');
+
+const districts = [...new Set(DISTRICTS.map(d => d.name))];
+const roads = [...new Set(JSON.parse(fs.readFileSync(ROOT + 'public/data/city.json', 'utf8')).graph.edges.map(e => e.n).filter(Boolean))];
+for (const t of chatterClips(roads, [...new Set(Object.values(VEHICLE_SPECS).map(v => v.name))], districts)) check('dyn police', 'spf', t);
+for (const t of radioClipSet(districts)) check('dyn citytalk', 'newsdesk', t);
 
 console.log('group'.padEnd(22), 'spoken  voiced');
 let S = 0, O = 0;

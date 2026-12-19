@@ -192,6 +192,8 @@ export class AudioSystem {
     this._duck.cue = false; this._applyDuck();
   }
   _duckVoice(on) { this._duck.voice = on; this._applyDuck(); }
+  /** a DJ talking over the station (City Talk): the music dips under the voice (radio talk joins after radioIn) */
+  _duckTalk(on) { if (this.ctx) smooth(this.radioIn.gain, on ? 0.4 : 1, this.ctx, on ? 0.15 : 0.4, 0); }
   _applyDuck() {
     if (!this.ctx) return;
     smooth(this.radioDuck.gain, (this._duck.cue ? 0.15 : 1) * (this._duck.voice ? 0.35 : 1), this.ctx, 0.12, 0);
@@ -227,11 +229,12 @@ export class AudioSystem {
   // ------------------------------------------------------------------ pedestrian barks
   /**
    * Short Singlish one-liner (recorded take, positional), volume falls off with distance.
-   * Rate-limited (global + per kind); resolves true if spoken, false if skipped.
+   * Rate-limited (global + per kind); resolves true if spoken, false if skipped. A kind without barks of its own
+   * (admire: a line the caller wrote) speaks only that line's take.
    */
   bark(kind, { position, voice, volume = 1, text } = {}) {
-    const lines = BARKS[kind];
-    if (!lines || !this.voice.available) return Promise.resolve(false);
+    const lines = BARKS[kind] || [];
+    if ((!lines.length && !text) || !this.voice.available) return Promise.resolve(false);
     const now = performance.now();
     if (now < this._barkAt || now < (this._barkKindAt[kind] || 0)) return Promise.resolve(false);
     let v = 0.55 * volume;
@@ -247,9 +250,10 @@ export class AudioSystem {
     const shuffled = roles.slice().sort(() => Math.random() - 0.5);
     let role = null, line = null;
     if (text) for (const r of shuffled) if (this.voice.hasVO(r, text)) { role = r; line = text; break; }
-    if (!line && this.voice.vo.ready) {
+    if (!line && lines.length && this.voice.vo.ready) {
       for (let k = 0; k < 8 && !line; k++) { const r = shuffled[k % shuffled.length], t = lines[Math.floor(Math.random() * lines.length)]; if (this.voice.hasVO(r, t)) { role = r; line = t; } }
     }
+    if (!line && !lines.length) { this.voice.noteMissing(shuffled[0], text); return Promise.resolve(false); }
     if (!line) { role = shuffled[0]; line = text || lines[Math.floor(Math.random() * lines.length)]; }
     const p = this.voice.sayBark(line, role, v * (this._state.indoor ? 0.5 : 1), position);
     if (!p) return Promise.resolve(false);

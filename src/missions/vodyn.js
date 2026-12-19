@@ -97,17 +97,23 @@ export const kopiPhraseKey = (part, end) => `kopi english ${end ? 'end' : 'mid'}
 export const kopiPhraseSpeak = (part, end) => end ? `${part}, please?` : `${part},`;
 
 /** play pre-rendered clips back to back as one line; resolves when done or when the line is cut off (Enter, another
- *  line). Plays nothing unless EVERY clip exists (no half-voiced lines). */
-export async function playSeq(audio, role, texts, { interrupt = true } = {}) {
+ *  line). Plays nothing unless EVERY clip exists (no half-voiced lines). radio: on the radio's chain (a DJ over the
+ *  station, the music ducked under it) instead of as dialogue. */
+export async function playSeq(audio, role, texts, { interrupt = true, radio = false } = {}) {
   const v = audio?.voice;
   if (!v || !role || !texts.length || !texts.every(t => v.hasVO?.(role, t))) return false;
-  if (interrupt) v.stopDialogue?.(); else if (v.dialogue > 0) return false;
+  if (radio) { if (v.busy()) return false; } else if (interrupt) v.stopDialogue?.(); else if (v.dialogue > 0) return false;
   v.prefetch?.(role, texts);
-  await new Promise(r => setTimeout(r, 120)); // let the clips decode so the parts join without gaps
-  for (const t of texts) {
-    const t0 = performance.now(), dur = v.lineDuration?.(role, t) || 0;
-    await audio.say(t, { voice: role });
-    if (dur && performance.now() - t0 < dur * 700) return false; // stopped early: drop the rest of the line
-  }
-  return true;
+  if (radio) audio._duckTalk?.(true);
+  try {
+    await new Promise(r => setTimeout(r, 120)); // let the clips decode so the parts join without gaps
+    for (const [i, t] of texts.entries()) {
+      const t0 = performance.now(), dur = v.lineDuration?.(role, t) || 0;
+      const p = radio ? v.sayRadio(t, role, { cont: i > 0 }) : audio.say(t, { voice: role });
+      if (!p) return false;
+      await p;
+      if (dur && performance.now() - t0 < dur * 700) return false; // stopped early: drop the rest of the line
+    }
+    return true;
+  } finally { if (radio) audio._duckTalk?.(false); }
 }

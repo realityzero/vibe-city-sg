@@ -21,6 +21,7 @@ export const SPEAKER_ROLE = {
   Jasmine: 'jasmine',
   Scout: 'scout',
   MC: 'mc',
+  'Ah Beng': 'ahbeng',
 };
 
 const FALLBACK_M = ['Andrew Online (Natural)', 'Brian Online (Natural)', 'Guy Online (Natural)', 'Christopher Online (Natural)', 'Google US English', 'Evan', 'Nathan', 'Aaron', 'Daniel'];
@@ -58,6 +59,10 @@ export const VOICE_CAST = {
   female: { edge: E('en-HK-YanNeural', '+6%'), takes: [E('en-SG-LunaNeural', '+8%', '+3Hz'), E('en-GB-SoniaNeural', '+4%')], female: true, prefer: FALLBACK_SG_F, desc: 'women in the street (Singaporean, plus an expat take)' },
   tourist: { edge: E('en-US-AriaNeural', '+4%'), takes: [E('en-GB-LibbyNeural', '+2%'), E('en-AU-NatashaNeural', '+2%')], female: true, prefer: FALLBACK_F, desc: 'tourists (American, British, Australian)' },
   police: { edge: E('en-IN-PrabhatNeural', '+2%', '-3Hz'), takes: [E('en-SG-WayneNeural', '+6%', '+1Hz')], female: false, prefer: FALLBACK_SG_M, desc: 'SPF officers: firm, procedural' },
+  newsdesk: { edge: E('en-GB-HollieNeural', '+4%'), female: true, prefer: FALLBACK_F, desc: 'the news desk: City Talk bulletins on every station, crisp, measured, a straight face for silly news' },
+  spf: { edge: E('en-IN-NeerjaNeural', '+8%', '-1Hz'), post: 'radio', female: true, prefer: FALLBACK_SG_F, desc: 'SPF control: the dispatcher on the police radio during a chase, brisk and flat (rendered through a radio band)' },
+  ahbeng: { edge: E('en-PH-JamesNeural', '+12%', '+4Hz'), female: false, prefer: FALLBACK_SG_M, desc: 'Ah Beng: young Singlish street racer in a lime hatchback with pink underglow, cocky, loud' },
+  nsboy: { edge: E('en-SG-WayneNeural', '+12%', '+6Hz'), takes: [E('en-IN-PrabhatNeural', '+12%', '+5Hz')], female: false, prefer: FALLBACK_SG_M, desc: 'NS boys on book-out: 19, tired, hungry, joking' },
   dj: { edge: E('en-IE-ConnorNeural', '+6%'), female: false, prefer: FALLBACK_M, desc: 'radio DJs — the generator picks a voice per station (see DJ_BY_STATION)' },
   sgdj: { edge: E('en-SG-LunaNeural', '+4%', '+2Hz'), female: true, prefer: FALLBACK_SG_F, desc: 'KAYA 89.3 Singlish DJ (the only Singlish female voice: shares Luna with Auntie Mei, brighter prosody)' },
   mrt: { edge: E('en-SG-LunaNeural', '-4%', '+1Hz'), female: true, prefer: FALLBACK_SG_F, desc: 'MRT announcements' },
