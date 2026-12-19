@@ -697,6 +697,17 @@ export class StreetDetail {
     this.bins = this.pool(bin, this.propMat, { cap: 200, radius: 150, shadow: true, name: 'bin' });
     this.hydrants = this.pool(hyd, this.propMat, { cap: 160, radius: 140, shadow: true, name: 'hydrant' });
     const nearNode = (x, z, r) => { for (const l of net.lanesNear(x, z, r)) { const n = net.nodes[l.to]; if (n.degree >= 3 && Math.hypot(n.x - x, n.z - z) < n.r + r) return true; } return false; };
+    // on a ground-level carriageway: the back of one road's footway can be another road's paving (a slip road, a
+    // service road alongside), and a bin there stood in the traffic lane
+    const onRoad = (x, z, pad) => net.lanesNear(x, z, 30).some(({ edge: e }) => {
+      if (e.y) return false;
+      const p = e.p, lim = (e.hw + pad) ** 2;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < lim) return true;
+      }
+      return false;
+    });
     let nb = 0, nh = 0, ns = 0;
     const v = new THREE.Vector3(), d = new THREE.Vector3();
     for (const sw of net.sidewalks) {
@@ -705,7 +716,7 @@ export class StreetDetail {
       for (let s = 18 + h0 * 50; s < P.length - 10; s += 95 + hash(s, h0) * 60) {
         P.sample(s, v, d); const rx = -d.z * sw.side, rz = d.x * sw.side; // outward (away from road) for this side
         const x = v.x + rx * 1.1, z = v.z + rz * 1.1;
-        if (nearNode(x, z, 6) || this.blocked(x, z)) continue;
+        if (nearNode(x, z, 6) || this.blocked(x, z) || onRoad(x, z, 0.5)) continue;
         this.bins.add(x, 0, z, Math.atan2(-rx, -rz)); nb++;
       }
       for (let s = 40 + h0 * 80; s < P.length - 10; s += 140 + hash(h0, s) * 80) {

@@ -839,7 +839,10 @@ function treeMaterial(atlas, uFade) {
       .replace('#include <project_vertex>', '#include <project_vertex>\nif (vFadeN > 0.999) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
     sh.fragmentShader = `uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight; uniform float uTime;
       varying float vAO; varying float vKind; varying float vIH; varying float vLY; varying vec3 vTP; varying vec3 vTW; varying vec3 vLP; varying float vFadeN;\n${NOISE}\n` + sh.fragmentShader
-      .replace('#include <alphatest_fragment>', `if (diffuseColor.a < mix(alphaTest, 1.0, vFadeN) || (vKind < 0.5 || vKind > 1.5) && vFadeN > 0.5) discard;\nfloat fAO = vAO;`)
+      // leaf cards within ~2.5 m of the camera erode away the same way: a chase or photo camera pushed into a crown
+      // sees out through it, not a wall of leaves a hand's width from the lens
+      .replace('#include <alphatest_fragment>', `float nearCut = vKind > 0.5 && vKind < 1.5 ? smoothstep(2.6, 1.4, distance(vTW, cameraPosition)) : 0.0;
+      if (diffuseColor.a < max(mix(alphaTest, 1.0, vFadeN), nearCut * 1.01) || (vKind < 0.5 || vKind > 1.5) && vFadeN > 0.5) discard;\nfloat fAO = vAO;`)
       // foliage keeps the clump/crown-outward normal on both faces (no back-face flip): soft volumetric shading
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vKind > 0.5 && vKind < 1.5) normal = normalize(vNormal);')
       .replace('#include <lights_fragment_maps>', IBL_TWEAK)
@@ -874,7 +877,7 @@ function treeMaterial(atlas, uFade) {
       .replace('#include <lights_fragment_begin>', litBegin())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (vKind > 0.5 && vKind < 1.5) ${foliageLight('1.0')}`);
   };
-  m.customProgramCacheKey = () => 'tree-near-v6';
+  m.customProgramCacheKey = () => 'tree-near-v7';
   return withLampField(m);
 }
 // near trees in the sun's shadow map. A leaf card maps a whole atlas tile onto ~2.5 m, so at the mip a 10-13 cm

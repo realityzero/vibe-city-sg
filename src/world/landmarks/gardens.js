@@ -393,8 +393,9 @@ export function buildGardens(city, quality) {
   return {
     group, exclusions, colliders, update, furniture: gardenBeds(city, trees, quality),
     reflective: [...staticMeshes],
-    // the grove stands in an open plaza (park trees around it buried the trunks); the garden outliers in small lawns
-    clearings: [{ x: 1666, z: 564, r: 105 }, ...trees.slice(GROVE.length).map(([x, z, h]) => ({ x, z, r: canopyR(1) * h / ST_H + 4 }))],
+    // the grove stands in an open plaza (park trees around it buried the trunks); the garden outliers in small lawns,
+    // kept on Low where the outliers aren't built (park trees there filled their spots: a different garden per preset)
+    clearings: [{ x: 1666, z: 564, r: 105 }, ...OUTLIERS.map(([x, z, h]) => ({ x, z, r: canopyR(1) * h / ST_H + 4 }))],
     pois: [
       { id: 'supertrees', name: 'Supertree Grove', x: 1665, y: 0, z: 555 },
       { id: 'skyway', name: 'OCBC Skyway', x: 1640, y: 22, z: 560 },

@@ -147,16 +147,24 @@ export class UI {
 
   objective(text, duration = 7000) {
     this._log({ text, objective: true });
+    this._objAt = performance.now();
+    // on a touch screen a tip up now steps aside and comes back once the new objective has been read
+    if (this.touchMode && this._helpEl.classList.contains('vc-show')) this.help(this._tip.text, this._tip.duration);
     this._timedShow(this._objEl, text, duration, 'obj');
     this.goal(text); // (stays up as the one-line objective until the next one or the mission's end)
   }
   /** true while the on-screen touch controls are up (ui/touch.js) */
   get touchMode() { return this.root.classList.contains('vc-touchmode'); }
   /** A controls tip in the player's own terms: the keyboard wording, or the on-screen buttons on a touch screen (there a
-   *  one-line toast that clears itself sooner: the screen is small and the thumbs are busy). */
+   *  small card under the radar that clears itself sooner: the screen is small and the thumbs are busy). */
   hint(keys, touch, duration = 6500) { const t = !!touch && this.touchMode; this.help(t ? touch : keys, t ? Math.min(duration, 5500) : duration); }
   help(text, duration = 6500) {
+    clearTimeout(this._timers.tipWait);
     if (!text) { this._helpEl.classList.remove('vc-show'); return; }
+    // touch: one tip at a time, and none in the first 4 s of a new objective (the small screen reads one thing at once)
+    this._tip = { text, duration };
+    const wait = this.touchMode ? (this._objAt ?? -1e9) + 4000 - performance.now() : 0;
+    if (wait > 0) { this._helpEl.classList.remove('vc-show'); this._timers.tipWait = setTimeout(() => this.help(text, duration), wait); return; }
     this._timedShow(this._helpEl, keyify(text), duration, 'help');
   }
   _timedShow(elm, html, duration, key) {

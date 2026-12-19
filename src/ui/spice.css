@@ -31,7 +31,8 @@
 
 /* ---------------------------------------------------------------- cash floater beside the money (left of the HUD) */
 .vc-hud-col { position: relative; }
-.vc-floater { position: absolute; right: calc(100% + var(--u) * 12.4); top: calc(var(--u) * 5.6); font: italic 800 calc(var(--u) * 3.6)/1 var(--f-hud); letter-spacing: .02em; white-space: nowrap; opacity: 0; pointer-events: none; color: var(--red); }
+.vc-floater { position: absolute; right: calc(100% + var(--u) * 12.4); top: calc(var(--u) * 5.6); font: italic 800 calc(var(--u) * 3.6)/1 var(--f-hud); letter-spacing: .02em; white-space: nowrap; opacity: 0; pointer-events: none; color: var(--red);
+  text-shadow: 0 calc(var(--u) * .35) 0 #000, 0 0 calc(var(--u) * 1.4) rgba(0,0,0,.7); } /* (the HUD's outline, and a shadow under it: it crosses pale walls and sky) */
 .vc-floater[data-tone="erp"] { color: var(--gold); }
 .vc-floater[data-tone="gain"] { color: var(--money); }
 .vc-floater.go { animation: vc-floater 1.9s cubic-bezier(.2,.8,.3,1) both; }
