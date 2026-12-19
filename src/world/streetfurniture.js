@@ -160,7 +160,7 @@ export class StreetFurniture {
     // smoke off every third food stall's hotplate, at the market the camera is at
     const fx = this.game.fx, now = U.time.value;
     if (!market || !fx || now < this.smokeT) return;
-    this.smokeT = now + 0.12;
+    this.smokeT = now + 0.06;
     for (const m of this.markets) if (m.smoke.length && Math.hypot(m.x - c.x, m.z - c.z) < 120) fx.grillSmoke(m.smoke[Math.floor(Math.random() * m.smoke.length)]);
   }
 }
