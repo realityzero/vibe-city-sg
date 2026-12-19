@@ -78,10 +78,10 @@
 /* HUD rearranged around the thumbs */
 .vc-touchmode .vc-radar-wrap { left: calc(var(--u) * 2.6 + var(--sl)); top: calc(var(--u) * 2.6); bottom: auto; width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
 .vc-touchmode .vc-speedo { left: calc(var(--u) * 3 + var(--sl)); top: calc(var(--u) * 28); bottom: auto; }
-/* tips are one-line toasts under the objective, clear of the radar, the HUD and the thumbs */
-.vc-touchmode .vc-help { left: 50%; top: calc(var(--u) * 8.4); transform: translateX(-50%) translateY(-25%); max-width: min(60vw, calc(100vw - var(--u) * 100)); width: max-content;
-  padding: calc(var(--u) * .9) calc(var(--u) * 2) calc(var(--u) * 1); border: 1px solid rgba(255,63,164,.6); border-radius: 99em; text-align: center; font-size: max(calc(var(--u) * 2.4), 11px); line-height: 1.3; }
-.vc-touchmode .vc-help.vc-show { transform: translateX(-50%); }
+/* tips are small cards in the left column under the radar, speedometer and kopi meter: clear of the objective, the
+   HUD and the thumbs (one at a time, held back while a new objective is read: ui/index.js help) */
+.vc-touchmode .vc-help { left: calc(var(--u) * 3 + var(--sl)); top: calc(var(--u) * 42); max-width: min(32vw, calc(var(--u) * 44));
+  padding: calc(var(--u) * 1) calc(var(--u) * 1.6) calc(var(--u) * 1.1); font-size: max(calc(var(--u) * 2.4), 11px); line-height: 1.3; }
 .vc-touchmode .vc-texts { top: calc(var(--u) * 46); left: calc(var(--u) * 3 + var(--sl)); }
 .vc-touchmode .vc-flash-zone { right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--t) * 57 + var(--sb)); }
 .vc-touchmode .vc-flash-vehicle { right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--t) * 57 + var(--u) * 8.5 + var(--sb)); }
