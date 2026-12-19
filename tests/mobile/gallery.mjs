@@ -275,7 +275,9 @@ export const ACTIONS = [
     await page.evaluate(() => { const g = __game; g.player.teleport(new (g.player.position.constructor)(-392, 0, 404), -2.14); g.cameraRig.yaw = -2.14; });
     await page.waitForTimeout(5000);
     await page.evaluate(() => __game.weather.downpour(90));
-    await page.waitForTimeout(3200);
+    // (the sky opens over game time: a loaded phone simulates fewer seconds than the wall clock shows)
+    await until(page, 'downpour at full strength', () => __game.weather.rain > 0.9 && !__game.missions?.weatherLocked, 30000);
+    await page.waitForTimeout(1500);
   } },
   // the Hungry Ghost getai at a void deck: the stage lit up, the singer, the empty front row, joss paper burning
   { name: 'getai', t: 21, stage: async page => {
