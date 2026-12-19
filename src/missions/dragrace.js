@@ -12,6 +12,9 @@ const LENGTH = 400;          // m from the stop line to the finish
 const PRIZE = 800;           // S$
 const COOL = 150;            // s between challenges
 const ASK_MIN = 7;           // s of red left for him to roll up and ask
+// a car this near a racer, along and across its heading, stands in its place: a car length plus a metre, a car width
+// plus half a metre (a car queued behind at the usual gap, and the next lane's, ~3.4 m over, stay)
+const CLEAR_ALONG = 5.5, CLEAR_ACROSS = 2.4;
 const COLOR = 0x86e21c, GLOW = 0xff2fd0; // lime paint, magenta underglow
 const ASK = ['Eh bro, wanna try or not?', 'Your car can go one or not?', 'Oi, one round lah!'];
 const WON = ['Wah, your car steady!', 'Swee lah, you win.', 'Walao, next time I tune my car!'];
@@ -121,6 +124,7 @@ export class DragRace {
     if (this.t > 14 || this.redLeft(this.lane) < 3) return this.finish(null); // couldn't get there in time
     if (!this.drv.done || this.beng.speed > 0.5) return;
     g.bark('admire', this.beng.position, 2, { text: pick(ASK), voice: 'ahbeng' });
+    this.clearRacers();
     this.state = 'ask'; this.t = 0; this.revT = 0;
     g.ui.raceLights({ title: 'Ah Beng wants to race', sub: g.touch?.on ? 'Tap <b>FLASH</b> to take him on' : 'Flash your lights — <b>L</b> — to take him on' });
   }
@@ -130,6 +134,7 @@ export class DragRace {
     this.revs(dt);
     if (this.accepted) {
       this.state = 'count'; this.t = 0; this.lit = -1;
+      this.clearRacers();
       g.traffic.holdWay(this.way, false); // the road ahead cleared, its junctions held (this one by the red until they go)
       g.ui.raceLights({ title: `Street race · ${LENGTH} m`, sub: 'Go on <em>green</em>. Jump it and you lose.', lights: 0 });
       return;
@@ -137,6 +142,20 @@ export class DragRace {
     if (this.redLeft(this.lane) < 2.5 || this.car.speed > 2) {
       g.bark('admire', this.beng.position, 2, { text: 'Chicken lah!', voice: 'ahbeng' });
       this.finish(null);
+    }
+  }
+
+  /** Side by side at the line, no car may stand in either racer's place (one that slipped into his lane as he rolled up
+   * sat wedged between them, overlapping his car): it goes */
+  clearRacers() {
+    const T = this.game.traffic;
+    for (const r of [this.car, this.beng]) {
+      const q = r.quaternion, fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y)), fl = Math.hypot(fx, fz) || 1;
+      for (const c of [...T.cars]) {
+        if (c.state !== 'drive') continue;
+        const dx = c.pos.x - r.position.x, dz = c.pos.z - r.position.z, along = (dx * fx + dz * fz) / fl, across = (dz * fx - dx * fz) / fl;
+        if (Math.abs(along) < CLEAR_ALONG && Math.abs(across) < CLEAR_ACROSS) T.despawn(c);
+      }
     }
   }
 
