@@ -11,7 +11,7 @@ import { Crowd, CROWD_ACC, CROWD_ANIM as A, randomLook } from './humanoid/index.
 import { U } from '../gfx/globals.js';
 import { keepLeft } from './walkways.js';
 
-const OUTER = 250; // m from the camera
+export const OUTER = 250; // m from the camera
 const WALK_STRIDE = 1.25, RUN_STRIDE = 3.0; // ground covered per unit of gait cadence by a 1.78 m person (as pedestrians.js)
 const _p = new THREE.Vector3(), _d = new THREE.Vector3();
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);

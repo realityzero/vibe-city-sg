@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Crowd, randomLook, CROWD_ACC, CROWD_ANIM as A } from './humanoid/index.js';
 import { districtAt } from '../ui/index.js';
 import { Walkways, keepLeft } from './walkways.js';
-import { FarCrowd } from './farcrowd.js';
+import { FarCrowd, OUTER as FAR_OUTER } from './farcrowd.js';
 import { KINDS } from '../world/streetpieces.js';
 import { marketOpen } from '../world/streetfurniture.js';
 import { StreetLife } from '../world/streetlife.js';
@@ -39,8 +39,8 @@ const inHours = (t, a, b) => (a <= b ? t >= a && t < b : t >= a || t < b);
 // ...and where it packs the streets, on top of that: [districts, from, to (hours), times as many people]. Chinatown and
 // the quays out at night, Raffles Place and the CBD at lunch, the town's food centres and MRT exits at meal times
 // (HOTSPOT_RUSH), the heartland estates as people leave for work and school and come home to dinner (ESTATE_RUSH,
-// within ESTATE_R of an estate's playground). The far crowd (entities/farcrowd.js) is FAR_SHARE of the street's and
-// takes the whole rush; the street crowd (the CPU's share: AI, reactions) at most NEAR_RUSH of it.
+// within ESTATE_R of an estate's playground). The far crowd (entities/farcrowd.js) is FAR_SHARE of the High preset's
+// street crowd and takes the whole rush; the street crowd (the CPU's share: AI, reactions) at most NEAR_RUSH of it.
 const RUSH = [
   [new Set(['Chinatown', 'Clarke Quay', 'Boat Quay']), 19, 1, 2.5],
   [new Set(['Kampong Glam', 'Bugis']), 19, 23.5, 1.6],
@@ -90,6 +90,9 @@ const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Matrix4
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pickW = list => { let tot = 0; for (const [, w] of list) tot += w; let r = Math.random() * tot; for (const [v, w] of list) { r -= w; if (r <= 0) return v; } return list[0][0]; };
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz); // crowd yaw that faces along (dx, dz)
+// the street crowd's view radius for `max` walkers, the same people per square metre of view on every preset: the
+// phone's 80 cover a 75 m view, 150 cover ~100 m
+const viewOf = max => Math.round(75 * Math.sqrt(max / 80));
 
 export class Pedestrians {
   constructor(game, { max = 160 } = {}) {
@@ -99,14 +102,16 @@ export class Pedestrians {
     // room for the busiest quarter at its busiest hour (NEAR_RUSH) plus posed scene crowds, diners (world/scenes.js)
     // and staged street scenes
     this.max = Math.round(max * NEAR_RUSH) + 200;
-    // the same people per square metre of view on every preset: the phone's 80 cover a 75 m view, 150 cover ~100 m
-    this.view = Math.round(75 * Math.sqrt(max / 80));
+    this.view = viewOf(max);
     this.keep = this.view * 1.35;   // beyond this anyone not pinned is recycled, seen or not (a few pixels tall)
     this.popDist = this.view * 0.55; // nearer than this nobody appears in plain sight
     this.crowd = new Crowd(this.max, { lod: ['low', 'medium'].includes(game.R?.qualityName) ? 'low' : 'high' }); // low LOD = 45% fewer triangles
     this.crowd.mesh.layers?.enable?.(0);
     game.scene.add(this.crowd.mesh);
-    this.farBase = Math.round(max * FAR_SHARE);
+    // the far crowd at the same people per square metre on every preset too, in the ring from the street crowd's view
+    // out to FAR_OUTER: the phone's street crowd ends nearer, so its far crowd fills a wider ring (~200, High's 180)
+    const ring = v => FAR_OUTER ** 2 - v ** 2;
+    this.farBase = Math.round(FAR_SHARE * 150 * ring(this.view) / ring(viewOf(150)));
     this.far = new FarCrowd(this, { max: Math.round(this.farBase * BOOST_MAX) });
     this._ambient = 0; this._target = 0; this._rush = 1;
     this.peds = [];
