@@ -6,7 +6,7 @@ import { U } from '../gfx/globals.js';
 import { STREET } from '../gfx/materials.js';
 import { REFLECT_LAYER } from './water.js';
 import { atlasMaterial } from './streetdetail.js';
-import { otherDeckAt } from './deckoverlap.js';
+import { deckOver, otherDeckAt } from './deckoverlap.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _d = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -66,7 +66,9 @@ export class Props {
     this.game = game;
     const net = game.roadnet, city = game.city;
     const lamps = [];
-    // street lamps along carriageways (both sides, staggered)
+    // street lamps along carriageways (both sides, staggered); none where a viaduct's deck passes lower than the lamp
+    // over its pole or its head (they stood up through the deck)
+    const deckY = deckOver(city.data.roads);
     for (const e of net.edges) {
       if (e.c > 5 || e.y) continue;
       const pts = []; for (let i = 0; i < e.p.length; i += 2) pts.push([e.p[i], e.p[i + 1]]);
@@ -77,7 +79,7 @@ export class Props {
         while (acc < l) {
           const f = acc / l; const side = (lamps.length % 2) ? 1 : -1;
           const x = ax + dx * f + rx * (e.hw + 0.7) * side, z = az + dz * f + rz * (e.hw + 0.7) * side;
-          if (!city.isWater(x, z)) lamps.push({ x, z, yaw: Math.atan2(rx * side, rz * side) });
+          if (!city.isWater(x, z) && Math.min(deckY(x, z), deckY(x - rx * side * 2.1, z - rz * side * 2.1)) > 10.5) lamps.push({ x, z, yaw: Math.atan2(rx * side, rz * side) });
           acc += 34;
         }
         acc -= l;
