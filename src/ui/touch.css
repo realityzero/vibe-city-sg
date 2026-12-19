@@ -88,10 +88,11 @@
 /* texts drop in under the pause and radio buttons, right of the radar: the whole left column below is the stick's */
 .vc-touchmode .vc-texts { top: calc(max(calc(var(--t) * 8.5), 32px) + var(--u) * 4.6); left: calc(var(--u) * 29 + var(--sl)); }
 .vc-touchmode .vc-text { width: min(38vw, calc(var(--u) * 80)); }
-/* the small screen reads one or two things at once: a speech bubble gives way to dialogue, the views pill and a toast to
-   the clip card (which carries the views and the hashtag), and a clip card to a phone call */
+/* the small screen reads one or two things at once: a speech bubble gives way to dialogue, the views pill to the clip
+   card (which carries the views and the hashtag), a toast to the clip card or a text (it sits where they do), and a
+   clip card to a phone call */
 .vc-touchmode:has(.vc-sub.vc-show) .vc-barks, .vc-touchmode:has(.vc-clip.on) .vc-views, .vc-touchmode:has(.vc-clip.on) .vc-toasts,
-.vc-touchmode:has(.vc-phone.on) .vc-clip { visibility: hidden; }
+.vc-touchmode:has(.vc-text) .vc-toasts, .vc-touchmode:has(.vc-phone.on) .vc-clip { visibility: hidden; }
 .vc-touchmode .vc-flash-zone { right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--t) * 57 + var(--sb)); }
 /* the district's name gives way to the views pill above it; the car's name is on the speedometer already */
 .vc-touchmode:has(.vc-views.on) .vc-flash-zone, .vc-touchmode .vc-flash-vehicle { visibility: hidden; }
