@@ -104,19 +104,21 @@ for (const set of SETS) {
   await page.evaluate(() => { const g = __game; g.durians.carried = 1; g.durians.mrt('Raffles Place'); });
   check(await until('the durian posted', () => __S.acts.some(a => a.startsWith('durian')), 4000), 'a durian through the MRT gantry is posted');
   await page.waitForTimeout(3000);
-  const jw = await page.evaluate(() => {
+  // (a car coming with someone on the pavement there to see it: the phone's thinner crowd may take a few looks)
+  let jw = false;
+  for (let k = 0; k < 15 && !jw; k++) jw = await page.evaluate(() => {
     const g = __game, F = g.fines, V = g.player.position.constructor;
     for (const c of g.traffic.cars) {
-      if (c.speed < 4 || c.pos.distanceTo(g.player.position) > 250) continue;
+      if (c.speed < 4 || c.pos.distanceTo(g.player.position) > 400) continue;
       const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), x = c.pos.x + fx * 18, z = c.pos.z + fz * 18, h = F.laneUnder(x, z, 0, 0, 1.8);
-      if (!h || h.lane.cls > 3 || h.s < h.lane.s0 + 12 || h.s > h.lane.s1 - 12) continue;
+      if (!h || h.lane.cls > 3 || h.s < h.lane.s0 + 12 || h.s > h.lane.s1 - 12 || !g.stomp.witness(x, z)) continue; // (someone on the pavement to see it)
       g.player.teleport(new V(x, 0, z), c.yaw + Math.PI / 2);
       F.jaywalk(x, z);
       const w = g.stomp.witness(x, z);
       return `free ${F.free()} · witness ${w ? `${w.variant} ${w.state} ${Math.round(Math.hypot(w.pos.x - x, w.pos.z - z))} m` : 'none'}`;
     }
     return false;
-  });
+  }) || (await page.waitForTimeout(1000), false);
   check(jw, `a main road with traffic coming to jaywalk across (${jw})`);
   check(jw && await until('the jaywalk posted', () => __S.acts.some(a => a.startsWith('jaywalk')), 5000), 'jaywalking across a main road (ticketed) is posted');
   if (jw) {

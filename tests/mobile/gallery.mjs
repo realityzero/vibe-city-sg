@@ -242,9 +242,21 @@ export const ACTIONS = [
     await page.waitForTimeout(7000);
     await page.evaluate(() => __game.events.emit('litter', { pos: __game.player.position }));
     await until(page, 'an officer', () => __game.stomp.officer?.state === 'come', 12000);
-    await until(page, 'the officer close', () => __game.stomp.officer && __game.stomp.officer.p.pos.distanceTo(__game.player.position) < 3, 25000);
-    // (the camera off his shoulder, facing the officer)
-    await page.evaluate(() => { const g = __game, o = g.stomp.officer?.p, P = g.player.position; if (o) g.cameraRig.yaw = Math.atan2(-(o.pos.x - P.x), -(o.pos.z - P.z)) + 0.5; });
+    await until(page, 'the officer at him', () => __game.stomp.officer?.state === 'write', 25000);
+    // (he turns to the officer; the camera over the officer's shoulder, on whichever side has room for it: the one a
+    // stall pulls it in least)
+    await page.evaluate(async () => {
+      const g = __game, o = g.stomp.officer?.p, P = g.player.position, R = g.cameraRig;
+      if (!o) return;
+      const base = Math.atan2(-(o.pos.x - P.x), -(o.pos.z - P.z));
+      g.player.facing = base;
+      let best = base + Math.PI + 0.5, room = -1;
+      for (const k of [Math.PI + 0.55, Math.PI - 0.55, 1.2, -1.2]) {
+        R.yaw = base + k; R.curDist = R.dist * 2; await new Promise(r => setTimeout(r, 150));
+        if (R.curDist > room + 0.2) { room = R.curDist; best = R.yaw; }
+      }
+      R.yaw = best;
+    });
     await page.waitForSelector('.vc-ticket.go', { timeout: 8000 }).catch(() => log('(no summons)'));
     await page.waitForTimeout(700);
     return { animations: 'disabled' };
