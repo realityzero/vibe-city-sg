@@ -17,9 +17,10 @@ export class Weather {
     this.burst = -99;         // s of downpour left (counts on below 0: the quick clearing after it)
     this.burstDone = false;   // this afternoon's has been (or was skipped)
     // rain streaks: instanced quads, positions wrapped in a box around the camera in the vertex shader. The last
-    // SHEETS instances (aOff.w < 0) are the downpour's far curtains instead: big grey veils on a ring 30-70 m out
-    // that hide the far city behind falling rain (same program and draw call as the streaks)
-    const N = 16000, SHEETS = 14;
+    // SHEETS instances (aOff.w < 0) are the downpour's far curtains instead: grey veils on a ring 30-70 m out that
+    // hide the far city behind falling rain (same program and draw call as the streaks). They stop low: over the
+    // grey sky they barely show, and every metre of them up there is fill the phone pays for
+    const N = 16000, SHEETS = 12;
     const base = new THREE.PlaneGeometry(1, 0.7);
     const g = new THREE.InstancedBufferGeometry();
     g.index = base.index; g.attributes.position = base.attributes.position; g.attributes.uv = base.attributes.uv;
@@ -42,7 +43,7 @@ export class Weather {
             float ang = aOff.x * 6.2832 + uTime * 0.01 * (aOff.z - 0.5);
             vec3 c = uCam + vec3(sin(ang), 0.0, cos(ang)) * (32.0 + aOff.y * 38.0);
             vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(vec3(uCam.x - c.x, 0.0, uCam.z - c.z))));
-            vec3 wp = c + right * position.x * (30.0 + aOff.z * 20.0) + vec3(0.0, uv.y * 70.0 - 20.0, 0.0);
+            vec3 wp = c + right * position.x * (30.0 + aOff.z * 20.0) + vec3(0.0, uv.y * 40.0 - 15.0, 0.0);
             vA = uRain * uRain;
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
             return;
@@ -69,7 +70,7 @@ export class Weather {
             // denser and sparser bands of rain sliding down the veil, soft at its sides and fading out up into the cloud
             float x = vUv.x * 9.0, y = vUv.y * 2.0 + uTime * 0.9;
             float band = 0.55 + 0.25 * sin(x * 2.3 + sin(y * 1.7 + x)) + 0.2 * sin(x * 7.1 - y * 3.0);
-            float a = vA * band * sin(vUv.x * 3.1416) * smoothstep(1.0, 0.45, vUv.y) * 0.3;
+            float a = vA * band * sin(vUv.x * 3.1416) * smoothstep(1.0, 0.4, vUv.y) * 0.3;
             gl_FragColor = vec4(uHaze * 1.15 + uFlash * 0.5, a);
             return;
           }
