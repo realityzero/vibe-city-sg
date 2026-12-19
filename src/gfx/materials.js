@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U } from './globals.js';
 import { NOISE, AA } from './shaderlib.js';
-import { makeSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL } from './signAtlas.js';
+import { getSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL } from './signAtlas.js';
 import { makeInteriorAtlas, INTERIOR } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
 import { RECEIVER_SHADOW_VERTEX } from './shadowfilter.js';
@@ -192,7 +192,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
   });
   return patch(mat, {
     key: 'facade-v4', specMul: 1.35,
-    uniforms: { ...COMMON_U(), uSigns: { value: makeSignAtlas() }, uInterior: { value: makeInteriorAtlas() }, uSunDirF: U.sunDir, uRec: FACADE_REC,
+    uniforms: { ...COMMON_U(), uSigns: { value: getSignAtlas() }, uInterior: { value: makeInteriorAtlas() }, uSunDirF: U.sunDir, uRec: FACADE_REC,
       uLamp: STREET.lamp, uLampOrigin: STREET.lampOrigin, uLampSize: STREET.lampSize, uStreetGlow: STREET.glow, uPixelFoot: U.pixelFoot },
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,

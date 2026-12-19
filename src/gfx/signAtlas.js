@@ -5,8 +5,9 @@
 import * as THREE from 'three';
 
 // row 15 = block-number glyphs (BLOCK_GLYPHS, 20 cells of 102 x 128); rows 16-20 = hawker boards: FOOD_FIRST + k for
-// k < FOOD_COUNT, then tray return, then the sticker
-export const SIGN_COLS = 4, SIGN_ROWS = 21, SIGN_COUNT = 60, FOOD_FIRST = 64, FOOD_COUNT = 18;
+// k < FOOD_COUNT, then tray return, then the sticker; row 21 = the night market's header banners, two to a cell (top
+// and bottom half of PASAR_FIRST + k / 2), then Maxwell's famous chicken rice stall (TIAN_TIAN)
+export const SIGN_COLS = 4, SIGN_ROWS = 22, SIGN_COUNT = 60, FOOD_FIRST = 64, FOOD_COUNT = 18, PASAR_FIRST = 84, TIAN_TIAN = 87;
 export const BLOCK_GLYPHS = '0123456789ABCDEFGHIJ';
 /** an HDB block number ("119B") as the facade record holds it: number + 1000 x suffix letter (A = 1); 0 = none */
 export const blockCode = hn => { const m = /^(\d{1,3})([A-J]?)$/.exec(hn || ''); return m ? +m[1] + 1000 * (m[2] ? m[2].charCodeAt(0) - 64 : 0) : 0; };
@@ -105,6 +106,15 @@ const FOOD = [
   ['蚝煎', 'FRIED OYSTER', '#163a73', '#ffffff', '#ffd84a', 'oyster', '#01-12', 0],
 ];
 
+// night-market stall banners: [name, subtitle, board, text, accent, dish]
+export const PASAR_FOOD = [
+  ['RAMLY BURGER', 'BURGER SPECIAL · TELUR · KEJU', '#c8161c', '#ffe14d', '#ffffff', 'burger'],
+  ['APAM BALIK', 'PEANUT · CORN · 曼煎粿', '#1d7a3e', '#ffffff', '#ffe27a', 'apam'],
+  ['TAKOYAKI', 'たこ焼き · 6 FOR $5', '#f4f1ea', '#b3121a', '#1c1c1c', 'takoyaki'],
+  ['TURKISH ICE CREAM', 'DONDURMA · REAL GOAT MILK', '#1d4f9c', '#ffffff', '#ffd84a', 'icecream'],
+  ['LOK LOK', '串串 · 60¢ A STICK', '#f28a1e', '#5a1010', '#ffffff', 'loklok'],
+  ['MALA XIANG GUO', '麻辣香锅 · 小辣 中辣 大辣', '#141414', '#ff3a1e', '#ffd84a', 'mala'],
+];
 // a dish photo in a square at (x, y) of side s: a plate or bowl seen from above, food painted with a few primitives
 function dishPhoto(g, x, y, s, dish, rnd) {
   g.save(); g.beginPath(); g.rect(x, y, s, s); g.clip();
@@ -138,6 +148,12 @@ function dishPhoto(g, x, y, s, dish, rnd) {
     case 'duck': plate(); blob(cx - R * 0.3, cy, R * 0.4, R * 0.5, 0, '#f3ead2'); for (let k = 0; k < 5; k++) blob(cx + R * 0.28, cy - R * 0.45 + k * R * 0.22, R * 0.3, R * 0.1, -0.3, k % 2 ? '#5a2a12' : '#6e3818'); dots('#4f8f30', 3, R * 0.08); break;
     case 'ytf': bowl('#e2cf9a'); for (let k = 0; k < 6; k++) { const a = k * 1.05, px = cx + Math.cos(a) * R * 0.4, py = cy + Math.sin(a) * R * 0.4; g.fillStyle = k % 2 ? '#f4e7b8' : '#f6f2e6'; g.fillRect(px - R * 0.12, py - R * 0.1, R * 0.24, R * 0.2); } dots('#3f7a2a', 6, R * 0.09, R * 0.3); break;
     case 'oyster': plate(); blob(cx, cy, R * 0.66, R * 0.56, 0.3, '#e9b84a'); dots('#8a8478', 8, R * 0.07, R * 0.45); dots('#3f7a2a', 6, R * 0.05, R * 0.5); disc(cx + R * 0.6, cy - R * 0.5, R * 0.14, '#d8321e'); break;
+    case 'burger': disc(cx, cy, R * 0.95, '#d89a42'); disc(cx, cy, R * 0.82, '#5a2a12'); blob(cx, cy, R * 0.86, R * 0.5, 0.4, '#f2e8c0'); disc(cx, cy, R * 0.62, '#f2b01e'); disc(cx - R * 0.2, cy - R * 0.2, R * 0.28, '#d8321e'); dots('#7cb85a', 6, R * 0.08, R * 0.6); break;
+    case 'apam': blob(cx, cy, R * 0.9, R * 0.62, 0, '#e8b85a'); blob(cx, cy + R * 0.1, R * 0.78, R * 0.4, 0, '#f2d08a'); dots('#a8642a', 26, R * 0.06, R * 0.6); dots('#f6e05a', 8, R * 0.07, R * 0.5); break;
+    case 'takoyaki': g.fillStyle = '#e9e6dc'; g.fillRect(cx - R * 0.9, cy - R * 0.62, R * 1.8, R * 1.24); for (let k = 0; k < 6; k++) { const px = cx - R * 0.55 + (k % 3) * R * 0.55, py = cy - R * 0.28 + Math.floor(k / 3) * R * 0.56; disc(px, py, R * 0.25, '#b8742a'); disc(px - R * 0.06, py - R * 0.06, R * 0.12, '#5a2a12'); } strands('#f4f1ea', 6, s * 0.01, R * 0.8); dots('#4f8f30', 8, R * 0.04); break;
+    case 'icecream': g.fillStyle = '#d8a050'; g.beginPath(); g.moveTo(cx - R * 0.35, cy - R * 0.05); g.lineTo(cx + R * 0.35, cy - R * 0.05); g.lineTo(cx, cy + R * 0.9); g.fill(); disc(cx, cy - R * 0.3, R * 0.42, '#f6f2e6'); disc(cx + R * 0.15, cy - R * 0.55, R * 0.25, '#f2b8c8'); break;
+    case 'loklok': for (let k = 0; k < 5; k++) { const px = cx - R * 0.6 + k * R * 0.3; g.strokeStyle = '#c9a46a'; g.lineWidth = s * 0.02; g.beginPath(); g.moveTo(px, cy + R * 0.9); g.lineTo(px + R * 0.1, cy - R * 0.9); g.stroke(); for (let m = 0; m < 3; m++) blob(px + R * 0.05 * m, cy - R * 0.55 + m * R * 0.3, R * 0.12, R * 0.09, 0, ['#e0782a', '#f6f2e6', '#c8281e', '#8a5a2a', '#3f7a2a'][(k + m) % 5]); } break;
+    case 'mala': bowl('#a8180e'); strands('#e8c860', 10, s * 0.02); dots('#3f7a2a', 8, R * 0.09); dots('#f6f2e6', 6, R * 0.1, R * 0.5); dots('#e04a1a', 10, R * 0.05); break;
     case 'tray': g.fillStyle = '#e9e6dc'; g.fillRect(cx - R * 0.8, cy - R * 0.55, R * 1.6, R * 1.1); disc(cx - R * 0.35, cy, R * 0.3, '#ffffff'); disc(cx + R * 0.35, cy, R * 0.3, '#ffffff'); disc(cx + R * 0.35, cy, R * 0.2, '#e6e1d6'); break;
   }
   // soft shading over the square: a little vignette and a top highlight, like a backlit photo
@@ -180,7 +196,10 @@ function fit(g, text, font, maxW, size) {
   return s;
 }
 
-export function makeSignAtlas() {
+/** the atlas, made once: the facade shader's boards and the night market's banners share it */
+let signAtlas = null;
+export const getSignAtlas = () => signAtlas ||= makeSignAtlas();
+function makeSignAtlas() {
   const W = 2048, bw = W / SIGN_COLS, bh = 128, H = bh * SIGN_ROWS;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -247,6 +266,17 @@ export function makeSignAtlas() {
     g.fillStyle = '#1d4f9c'; g.font = `900 78px ${SANS}`; g.fillText('A', x + bh / 2, y + bh * 0.5);
     g.font = `bold 13px ${SANS}`; g.fillText('NEA', x + bh / 2, y + bh * 0.86);
   }
+  // the night market's banners, half a cell each: dish photo at the left, the name big, a subtitle under it
+  PASAR_FOOD.forEach(([en, sub, bg, fg, acc, dish], k) => {
+    const [x, y0] = cell(PASAR_FIRST + (k >> 1)), y = y0 + (k & 1) * 64, h = 64;
+    g.fillStyle = '#f2f0ea'; g.fillRect(x, y, bw, h); g.fillStyle = bg; g.fillRect(x + 3, y + 3, bw - 6, h - 6);
+    dishPhoto(g, x + 6, y + 6, h - 12, dish, rnd);
+    g.textAlign = 'center'; g.fillStyle = fg; fit(g, en, `900 $px ${SANS}`, bw - h - 24, 34);
+    g.fillText(en, x + h + (bw - h) / 2, y + 23);
+    g.fillStyle = acc; fit(g, sub, `bold $px ${CN_SANS}`, bw - h - 30, 15);
+    g.fillText(sub, x + h + (bw - h) / 2, y + 49);
+  });
+  foodBoard(g, ...cell(TIAN_TIAN), bw, bh, ['天天海南鸡饭', 'TIAN TIAN HAINANESE CHICKEN RICE', '#f6b21a', '#9c1518', '#1c1c1c', 'chicken', '#01-10', 0], rnd);
   const tex = new THREE.CanvasTexture(c);
   tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
