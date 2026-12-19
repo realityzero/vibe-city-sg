@@ -195,7 +195,7 @@ class Seating {
     this.active = new Map();   // id -> its people
     this.placed = 0;
     const phone = game.peds.maxWalkers < 100;
-    this.budget = phone ? 70 : 110; this.reach = phone ? 55 : 75;
+    this.budget = phone ? 100 : 110; this.reach = phone ? 55 : 75;
     this.t = 0; this._c = []; this.at = new THREE.Vector3(1e9, 0, 0); this.fresh = false;
   }
 
