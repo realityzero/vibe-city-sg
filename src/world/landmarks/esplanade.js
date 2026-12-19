@@ -42,7 +42,7 @@ function domePlan(ring, n = 140, passes = 3, round = 0.65) {
  * away long and low on the other; and lower toward that far end (`low`: its height there, a share of H).
  * crest: [along, across] the plan's long axis, a share of its half length. Returns { geo, rows } (rows: Vector3 rings).
  */
-function shellGeometry(plan, H, { crest, low, sides = 0.55, k = 28 }) {
+function shellGeometry(plan, H, { crest, low, sides = 0.55, k = 26 }) {
   const n = plan.length, P = pca(plan), [ux, uz] = P.dir, c = areaCentroid(plan), half = P.len / 2;
   const cx = c[0] + (ux * crest[0] - uz * crest[1]) * half, cz = c[1] + (uz * crest[0] + ux * crest[1]) * half;
   const rows = [];
@@ -110,7 +110,7 @@ export function buildEsplanade(city, quality) {
   const spikes = [];
   const exList = [];
   domes.forEach(d => {
-    const plan = domePlan(ringOf(d), 180), S = SHELLS[d.n], { geo, rows } = shellGeometry(plan, S.H, S), c = areaCentroid(plan);
+    const plan = domePlan(ringOf(d), 160), S = SHELLS[d.n], { geo, rows } = shellGeometry(plan, S.H, S), c = areaCentroid(plan);
     B.add(glassMat, geo);
     const k = rows.length - 1, n = rows[0].length;
     // every shade on every preset (they are one instanced draw, and the spikes are what make the domes read), up to the
