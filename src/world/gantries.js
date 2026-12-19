@@ -186,5 +186,6 @@ export class Gantries {
     for (const g of groups) if (!g.children.length) game.scene.remove(g);
   }
 
-  update() { this.faceMat.emissiveIntensity = 0.05 + U.night.value * 0.5; }
+  // (retroreflective sheeting: a face against the light still reads by day, and the headlamps light it up at night)
+  update() { this.faceMat.emissiveIntensity = 0.22 + U.night.value * 0.35; }
 }
