@@ -35,7 +35,7 @@ export class Services {
     for (const s of this.sprays) s.m = new Marker(game.scene, s.pos, { radius: 3.5, height: 3, color: 0x39f0ff, arrow: false });
     this.save = { pos: walk(SAFEHOUSE.pos.x, SAFEHOUSE.pos.z), m: null, cool: 0 };
     this.save.pos.addScaledVector(new THREE.Vector3(1, 0, 0), 4);
-    this.save.m = new Marker(game.scene, this.save.pos, { radius: 1.1, height: 2, color: 0x6ad1ff });
+    this.save.m = new Marker(game.scene, this.save.pos, { radius: 0.9, beam: false, arrow: false, color: 0x6ad1ff }); // (by the hotel door, the spawn: no beacon in the opening shot)
     const avoid = game.activities?.list.map(a => a.pos) || [];
     this.food = [[-336, 190], [-673, 177], [-476, 709], [-260, 846], [167, 706], [-657, 1155], [1712, 614]].map(([x, z]) => {
       let p = walk(x + 4, z + 4);
