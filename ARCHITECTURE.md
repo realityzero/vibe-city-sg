@@ -225,7 +225,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   programs, compiled with the first frame (the warm-up). Memory: two RGBA8 histories (~3 MB each) and the RG8 motion
   target (~0.4 MB; the composer needs no stencil); the canvas has no depth buffer. `tests/scratch/motionvec.mjs`
   shows the motion target, `motioncost.mjs` times it. `?notaa` (FXAA and a spatial upscale) and `?noupscale` (canvas at the internal resolution) for A/B;
-  `tests/scratch/phoneimgshots.mjs` (stills of variants on the same frame),
+  `tests/scratch/phoneimgshots.mjs` (stills of variants on the same frame), `taascore.mjs` (the phone image in motion
+  scored against the converged still view: pans, a dolly, a followed and a passing car with its trail; `--ghost` water
+  and rain; shader variants interleaved), `taacost.mjs` (the pass's cost, the view still and moving),
   `taamotion.mjs` (consecutive frames stepped at 1/60 s: crawl and ghosting), `passcost.mjs` / `phoneimgab.mjs`
   (cost). Wide phones see no more across than a 16:9 screen while playing (`camera.zoom` from `CameraRig`; FOVs stay
   vertical — read `camera.getEffectiveFOV()`), which frees the draws that pay for the extra pixels; shots that frame a

@@ -7,14 +7,21 @@
 // left (ghosting). Score: the mean of the camera scenes' PSNR, the car's and its trail's (dB, higher is better).
 // The still view itself must not change for the worse: with --base (another run's --out) each scene's converged still
 // is compared with that run's (stillBase: PSNR, ~42 dB is the same image), and stillGrad is its own sharpness.
+// --ghost scores instead what the motion vectors don't describe, the camera still and the clock running (dt 1/60):
+// the bay's animated water and a downpour, each against its own last frame held (the clock stopped) until converged.
+// The margin that keeps a still view's sub-sample detail must not hold these as a smear or as trails.
+// --variants runs shader variants of the resolve interleaved with the unpatched one in the same page (A, B, A, B per
+// scene and repetition): each a list of in-page patches, as --patch, applied over --patch.
 //   node tests/scratch/taascore.mjs --url http://127.0.0.1:5205/ [--reps 3] [--only pan-slow,follow] [--out dir]
 //                                   [--base dir] [--patch a.js,b.js (run in the page after load)] [--json out.json]
+//                                   [--variants "name:a.js+b.js;name2:c.js"] [--ghost]
 import { launch } from '../mobile/lib.mjs';
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const URL0 = arg('url', 'http://127.0.0.1:5205/'), REPS = +arg('reps', 3), ONLY = arg('only', ''), OUT = arg('out', ''), BASE = arg('base', ''), PATCH = arg('patch', ''), JSON_OUT = arg('json', '');
-const HOUR = +arg('t', 16), MOVE = 40, CONVERGE = 64;
+const VARIANTS = [['base', []], ...arg('variants', '').split(';').filter(Boolean).map(v => { const [n, ps] = v.split(':'); return [n, ps.split('+')]; })];
+const HOUR = +arg('t', 16), MOVE = 40, CONVERGE = 64, GHOST = process.argv.includes('--ghost');
 if (OUT) fs.mkdirSync(OUT, { recursive: true });
 
 // Each scene: setup(g, V) in the page returns its state (s.v: a car to follow on screen); pose(g, V, s, i) sets frame
@@ -51,6 +58,14 @@ const SCENES = [
 // guards, not in the score: the same moves with the clock running (wind in the leaves, clouds), so history that
 // should have been refused shows as smear against the still, whose clock stops at the move's last frame
 for (const n of ['pan-slow', 'follow']) SCENES.push({ ...SCENES.find(s => s.name === n), name: n + '-live', dt: 1 / 60 });
+const GHOST_SCENES = [
+  // the bay below the Merlion: its surface's animated normals, reprojected as if they stood still
+  { name: 'water', dt: 1 / 60, crops: [[0, 330, 1266, 255]], setup: (g, V) => stand(g, V, [652, 7, 62], [611, 7, 22]), pose: (g, V, s) => { g.cameraRig.override = s.o; } },
+  // a downpour down the street at the new game's spawn: the streaks fall ~9 rendered px a frame (no motion vectors)
+  { name: 'rain', dt: 1 / 60, crops: [[0, 0, 1266, 585]],
+    setup: (g, V) => { g.weather.force(1); g.weather.lightningStrike = () => { }; g.U.wet.value = 1; return stand(g, V, [-375, 1.7, 406], [-350, 1.5, 385]); },
+    pose: (g, V, s) => { g.cameraRig.override = s.o; } },
+];
 // (page-side helpers: stringified into the page with each scene)
 function road(g, V) {
   if (!g.__scoreRoad) {
@@ -60,6 +75,12 @@ function road(g, V) {
     g.__scoreRoad = { v, p: v.root.position.clone(), f };
   }
   return g.__scoreRoad;
+}
+function stand(g, V, pos, look) {
+  // (the player near what the camera looks at, as the gallery's views: the city streams in round them)
+  const at = new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25);
+  g.player.teleport(g.safe.find(at) || at, 0); g.player.root.visible = false;
+  return { o: { position: new V(...pos), lookAt: new V(...look), snap: true } };
 }
 function carBox(g, V, s) {
   const d = s.v.model.dims, cam = g.camera, W = g.R.renderer.getContext().drawingBufferWidth, H = g.R.renderer.getContext().drawingBufferHeight;
@@ -120,7 +141,8 @@ const savePng = (rgba, w, h, f) => execFileSync('ffmpeg', ['-y', '-loglevel', 'e
 
 // ---------------------------------------------------------------- run
 const h = await launch('chromium', { exclusive: false });
-const errs = []; h.page.on('pageerror', e => errs.push(e.message));
+const errs = [], consoleErrs = []; h.page.on('pageerror', e => errs.push(e.message));
+h.page.on('console', m => { if (m.type() === 'error') consoleErrs.push(m.text()); }); // (a patch that fails to compile shows only here)
 // the page's Math.random seeded (mulberry32): tree variants, spawns and the like come out the same every load
 await h.ctx.addInitScript(() => { let a = 0x2545f491; Math.random = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
 await h.page.goto(`${URL0}?skipTitle&newgame&freeroam=8&t=${HOUR}&q=low&fixedres&rain=0`, { waitUntil: 'load' }); // (dry from the start: the afternoon downpour greyed the haze before it could be stopped)
@@ -128,7 +150,12 @@ await h.page.waitForFunction(() => window.__game?.worldReady && __game.state ===
 await h.page.evaluate(() => { __game.timeScale = 0; document.getElementById('ui').style.display = 'none'; });
 await h.page.waitForTimeout(2000);
 for (const f of PATCH ? PATCH.split(',') : []) await h.page.evaluate(fs.readFileSync(f, 'utf8'));
-await h.page.evaluate(([roadSrc, boxSrc, MOVE]) => {
+await h.page.evaluate(() => { window.__shaders = ['resolve', 'present'].map(k => [k, __game.R.taa[k].fragmentShader]); });
+const useVariant = async ps => {
+  await h.page.evaluate(() => { for (const [k, src] of __shaders) { const m = __game.R.taa[k]; m.fragmentShader = src; m.needsUpdate = true; } });
+  for (const f of ps) await h.page.evaluate(fs.readFileSync(f, 'utf8'));
+};
+await h.page.evaluate(([roadSrc, boxSrc, standSrc, MOVE]) => {
   const g = __game;
   g.__tick = g.tick; g.tick = () => { };
   g.paused = true; // (the sim stands still; camera, render and TAA run)
@@ -137,7 +164,7 @@ await h.page.evaluate(([roadSrc, boxSrc, MOVE]) => {
   for (const p of [...[...T.types.values()].map(t => t.pool), ...Object.values(T.wheelPools), ...Object.values(T.farPools)]) p.mesh.visible = false;
   T.pools.visible = false; g.traffic.cars.length = 0;
   for (const c of [g.peds.crowd, g.peds.far.crowd]) { c.mesh.visible = false; c.setCount(0); }
-  window.road = (0, eval)(`(${roadSrc})`); window.carBox = (0, eval)(`(${boxSrc})`); window.MOVE = MOVE;
+  window.road = (0, eval)(`(${roadSrc})`); window.carBox = (0, eval)(`(${boxSrc})`); window.stand = (0, eval)(`(${standSrc})`); window.MOVE = MOVE;
   // steps the game n frames at dt; returns the canvas (RGBA, bottom row first) after the last
   window.__frame = (pose, s, i, dt, read) => {
     pose(g, g.camera.position.constructor, s, i);
@@ -150,15 +177,18 @@ await h.page.evaluate(([roadSrc, boxSrc, MOVE]) => {
     let bin = ''; for (let k = 0; k < px.length; k += 0x8000) bin += String.fromCharCode.apply(null, px.subarray(k, k + 0x8000));
     return { box, w, h: hh, rgba: btoa(bin) };
   };
-}, [road.toString(), carBox.toString(), MOVE]);
+}, [road.toString(), carBox.toString(), stand.toString(), MOVE]);
 
 const results = [];
 let frames = 0;
-for (const sc of SCENES) {
+for (const sc of GHOST ? GHOST_SCENES : SCENES) {
   if (ONLY && !ONLY.split(',').includes(sc.name)) continue;
   await h.page.evaluate(([setup, pose]) => { const g = __game; window.__s = (0, eval)(`(${setup})`)(g, g.camera.position.constructor); window.__pose = (0, eval)(`(${pose})`); g.camera.fov = 62; g.camera.updateProjectionMatrix(); },
     [sc.setup.toString(), sc.pose.toString()]);
-  for (let rep = 0; rep < REPS; rep++) {
+  // (after a teleport the city round the new spot streams in before the first settle)
+  if (GHOST) for (let k = 0; k < 300; k++) { await h.page.evaluate(() => __frame(__pose, __s, -1, 1 / 60, false)); if (k % 10 === 9) await h.page.waitForTimeout(60); }
+  for (let rep = 0; rep < REPS; rep++) for (const [variant, ps] of VARIANTS) {
+    if (VARIANTS.length > 1) await useVariant(ps);
     const step = (i, dt, read = false) => h.page.evaluate(([i, dt, read]) => __frame(__pose, __s, i, dt, read), [i, dt, read]);
     // settle: streaming (in real time: workers), LOD hand-overs, a converged history at the start pose; then the eye
     // adaptation (which runs on the wall clock) is set to this view's and held through the move and the still
@@ -178,7 +208,7 @@ for (const sc of SCENES) {
     const W = mv.w, H = mv.h, A = Buffer.from(mv.rgba, 'base64'), B = Buffer.from(ref.rgba, 'base64');
     const ya = luma(A, W, H), yb = luma(B, W, H), yc = luma(Buffer.from(ref2.rgba, 'base64'), W, H);
     const m = cropMask(W, H, sc.crops);
-    const r = { scene: sc.name, rep, psnr: psnr(ya, yb, m), ssim: ssim(ya, yb, W, H, m), grad: gradEnergy(ya, W, H, m) / gradEnergy(yb, W, H, m), floor: psnr(yc, yb, m), stillGrad: gradEnergy(yb, W, H, m) };
+    const r = { variant, scene: sc.name, rep, psnr: psnr(ya, yb, m), ssim: ssim(ya, yb, W, H, m), grad: gradEnergy(ya, W, H, m) / gradEnergy(yb, W, H, m), floor: psnr(yc, yb, m), stillGrad: gradEnergy(yb, W, H, m) };
     if (BASE && fs.existsSync(`${BASE}/${sc.name}-still.rgba`)) r.stillBase = psnr(luma(fs.readFileSync(`${BASE}/${sc.name}-still.rgba`), W, H), yb, m);
     if (sc.car) {
       const car = boxes[MOVE - 1], pad = ([x0, y0, x1, y1], p) => [x0 - p, y0 - p, x1 + p, y1 + p];
@@ -190,23 +220,30 @@ for (const sc of SCENES) {
     }
     results.push(r);
     console.log(Object.entries(r).map(([k, v]) => `${k}=${typeof v === 'number' ? v.toFixed(k === 'rep' ? 0 : 3) : v}`).join(' '));
-    if (OUT && rep === 0) { savePng(A, W, H, `${OUT}/${sc.name}-move.png`); savePng(B, W, H, `${OUT}/${sc.name}-still.png`); fs.writeFileSync(`${OUT}/${sc.name}-still.rgba`, B); }
+    const dir = VARIANTS.length > 1 ? `${OUT}/${variant}` : OUT;
+    if (OUT && rep === 0) { fs.mkdirSync(dir, { recursive: true }); savePng(A, W, H, `${dir}/${sc.name}-move.png`); savePng(B, W, H, `${dir}/${sc.name}-still.png`); fs.writeFileSync(`${dir}/${sc.name}-still.rgba`, B); }
   }
 }
 const med = xs => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
 const span = xs => { const s = xs.filter(Number.isFinite); return s.length ? Math.max(...s) - Math.min(...s) : NaN; };
-console.log('\nscene        psnr (range)      ssim    grad   floor  stillGrad stillBase   car psnr (range) ssim   trail psnr (range)');
-const per = {};
-for (const name of [...new Set(results.map(r => r.scene))]) {
-  const R = results.filter(r => r.scene === name), M = k => med(R.map(r => r[k])), S = k => span(R.map(r => r[k]));
-  per[name] = Object.fromEntries(['psnr', 'ssim', 'grad', 'floor', 'stillGrad', 'stillBase', 'carPsnr', 'carSsim', 'trailPsnr'].map(k => [k, M(k)]));
-  console.log(`${name.padEnd(12)} ${M('psnr').toFixed(2)} (${S('psnr').toFixed(2)})`.padEnd(30) + ` ${M('ssim').toFixed(4)}  ${M('grad').toFixed(3)}  ${M('floor').toFixed(1)}   ${M('stillGrad').toFixed(2)}     ${Number.isFinite(M('stillBase')) ? M('stillBase').toFixed(1) : '-'}`
-    + (R[0].carPsnr != null ? `      ${M('carPsnr').toFixed(2)} (${S('carPsnr').toFixed(2)}) ${M('carSsim').toFixed(4)}   ${M('trailPsnr').toFixed(2)} (${S('trailPsnr').toFixed(2)})` : ''));
+const summary = {};
+for (const [variant] of VARIANTS) {
+  console.log(`\n[${variant}] scene  psnr (range)      ssim    grad   floor  stillGrad stillBase   car psnr (range) ssim   trail psnr (range)`);
+  const per = {};
+  for (const name of [...new Set(results.map(r => r.scene))]) {
+    const R = results.filter(r => r.scene === name && r.variant === variant), M = k => med(R.map(r => r[k])), S = k => span(R.map(r => r[k]));
+    per[name] = Object.fromEntries(['psnr', 'ssim', 'grad', 'floor', 'stillGrad', 'stillBase', 'carPsnr', 'carSsim', 'trailPsnr'].map(k => [k, M(k)]));
+    console.log(`${name.padEnd(12)} ${M('psnr').toFixed(2)} (${S('psnr').toFixed(2)})`.padEnd(30) + ` ${M('ssim').toFixed(4)}  ${M('grad').toFixed(3)}  ${M('floor').toFixed(1)}   ${M('stillGrad').toFixed(2)}     ${Number.isFinite(M('stillBase')) ? M('stillBase').toFixed(1) : '-'}`
+      + (R[0].carPsnr != null ? `      ${M('carPsnr').toFixed(2)} (${S('carPsnr').toFixed(2)}) ${M('carSsim').toFixed(4)}   ${M('trailPsnr').toFixed(2)} (${S('trailPsnr').toFixed(2)})` : ''));
+  }
+  // the score: the camera scenes' PSNR, the passing car's own box (its edges) and its trail (ghosting), equally weighted
+  const parts = Object.entries(per).filter(([n]) => !n.endsWith('-live')).flatMap(([n, p]) => n === 'passby' ? [p.carPsnr, p.trailPsnr] : [p.psnr]);
+  const score = parts.reduce((a, x) => a + x, 0) / parts.length;
+  console.log(`[${variant}] score (mean of ${parts.length} parts, dB): ${score.toFixed(3)}`);
+  summary[variant] = { per, score };
 }
-// the score: the camera scenes' PSNR, the passing car's own box (its edges) and its trail (ghosting), equally weighted
-const parts = Object.entries(per).filter(([n]) => !n.endsWith('-live')).flatMap(([n, p]) => n === 'passby' ? [p.carPsnr, p.trailPsnr] : [p.psnr]);
-const score = parts.reduce((a, x) => a + x, 0) / parts.length;
-console.log(`\nscore (mean of ${parts.length} parts, dB): ${score.toFixed(3)}   frames stepped: ${frames}   page errors: ${errs.length}`);
+console.log(`\nframes stepped: ${frames}   page errors: ${errs.length}   console errors: ${consoleErrs.length}`);
+if (consoleErrs.length) console.log('console errors:', consoleErrs.slice(0, 3).map(t => t.slice(0, 300)));
 if (errs.length) console.log('page errors:', errs.slice(0, 3));
-if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ url: URL0, patch: PATCH, results, per, score, errors: errs.length, frames }, null, 1));
+if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ url: URL0, patch: PATCH, variants: VARIANTS, results, summary, errors: errs.length, frames }, null, 1));
 await h.browser.close();
