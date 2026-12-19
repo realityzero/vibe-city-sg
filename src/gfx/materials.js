@@ -597,6 +597,16 @@ ${SHOP_UNIT_SETUP}
         win = mix(win, winF.x * winF.y * step(cell.y, nFloors) * step(0.0, cell.y), far);
         if (frUnit) win = (1.0 - aaStep(2.5, abs(frX))) * aaBand(fy0, 0.1, frTop);   // (one shopfront under its board)
         if (deckShop || wallShop) win = (1.0 - aaStep(shopBw * 0.5 - 0.3, abs(unitX))) * aaBand(fy0, 0.12, unitTop);
+        // refuge floors (the fire code's open storey in every 20 or so of a tower over 40 m): no glazing, louvres on a
+        // curtain wall, open between the columns on the rest. One storey in rN filtered over its own period, so it holds
+        // rN times further out than the window grid: a distant tower keeps a rhythm where its floors have gone to the mean
+        if (fStyle < 2.5 && nFloors > 13.5) {
+          float rN = 15.0 + floor(fract(fSeed * 7.31) * 6.0), rY = (cell.y - rN + 1.0) / rN;
+          float refuge = aaPulse(rY, 1.0 / rN) * step(0.0, rY) * step(cell.y, nFloors - 2.0);
+          vec3 rc = fStyle < 0.5 ? vec3(0.3, 0.31, 0.32) * (0.8 + 0.2 * aaPulse(fy0 * 6.0, 0.5)) : mix(albedo * 0.22, albedo, aaPulse(cell.x + 0.06, 0.12));
+          albedo = mix(albedo, rc, refuge);
+          win *= 1.0 - refuge;
+        }
 
         float h = hash13(vec3(cid, fSeed * 97.0 + wallId));
         float h2 = hash13(vec3(cid.yx + 17.0, fSeed * 31.0 + wallId * 3.0));
