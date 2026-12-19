@@ -544,7 +544,11 @@ for a while, so allocation *churn* during the load matters as well as what stays
   from out of sight; critters, scooters and carts are instanced (`Prop`: one draw each, only while out). The 4 pm
   storm (`Weather.downpour`, most afternoons 15:30-16:30) takes over: people with no
   umbrella to open run for cover (a sight-only ceiling above, else the wall), a kerb floods (one alpha-mapped sheet)
-  and splashes whoever stands by it when the player drives through. `tests/scratch/spicelife.mjs` frames all of it.
+  and splashes whoever stands by it when the player drives through. The afternoon goes dark with it (`sky.js`: grey
+  fill and haze, fog x12, exposure down; `renderer.js` lowers the eye-adaptation ceiling and the saturation, so the
+  auto exposure can't lift it back to daylight); the rain streaks are never under 1.5 px wide, and the same draw ends
+  in 12 far rain sheets that veil the city 30-70 m out; it opens with a lightning strike.
+  `tests/scratch/spicelife.mjs` frames all of it.
 - `world/spice.js` (owned by Scenes): "no durians" signs at every MRT entrance (merged static, lit at night); the
   Hungry Ghost getai, nightly from 19:30 at the nearest HDB estate (void-deck tables, playgrounds) with a clear 14 m
   square — one assembly moved there while nobody sees it: stage, lit backdrop, two blinking bulb sets, stools with the
