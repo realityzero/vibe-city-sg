@@ -4,19 +4,23 @@
 // phone-shaped camera at the filmer's eye into a small half-float target (180x320, ~1/4 of the phone's own frame),
 // graded (their exposure, ACES, sRGB, a phone camera's punch) into an 8-bit one, and read back without a stall
 // (readRenderTargetPixelsAsync: a pixel-pack buffer and a fence) into the card's canvas. The card animates the still
-// in CSS (push-in, handheld sway, comments rising): nothing runs per frame. Everything is made at load and the grade
-// program compiled then; the scene pass uses the programs the main render already has (a render target bound: linear
-// output, no tone mapping — the same keys as the composer's).
+// in CSS (push-in, handheld sway, comments rising): nothing runs per frame. A still that came out black or one flat
+// colour (the phone saw the inside of a shelter, a canopy, a wall) is shot again from the next filmer, or a creator's
+// phone held up higher, once; failing that there's no card (the views still count). Everything is made at load and the
+// grade program compiled then; the scene pass uses the programs the main render already has (a render target bound:
+// linear output, no tone mapping — the same keys as the composer's).
 import * as THREE from 'three';
 import { U } from '../gfx/globals.js';
 import { districtAt } from '../ui/districts.js';
 import { makeClipCard } from '../ui/spice.js';
+import { clearLine } from '../core/visibility.js';
 
 const W = 180, H = 320;        // px of the still (9:16)
 const COOL = 30;               // s between two crowd clips getting a card (a creator's always does)
 const CHANCE = 0.55;           // of a crowd clip getting one
 const MIN_VIEWS = 8000;        // smaller clips don't make the feed
-const _to = new THREE.Vector3(), _d = new THREE.Vector3(), _cp = new THREE.Vector3();
+const DARK = 0.06, FLAT = 0.04; // a still darker than this (mean luminance), or flatter (spread / mean), is no clip
+const _to = new THREE.Vector3(), _d = new THREE.Vector3(), _cp = new THREE.Vector3(), _aim = new THREE.Vector3();
 
 // who posts it, and what the comments say (Singlish; the last pool is any clip's)
 const HANDLES = ['@kopi.kakis', '@ahma.drives', '@sgroads.kakis', '@shiok.sia', '@hdb.uncle', '@lepak.lah', '@chope.queen', '@makan.mafia', '@jiak.png', '@steady.bom'];
@@ -69,6 +73,7 @@ export class BystanderClips {
     this.job = null; this.busy = false; this.coolT = 0;
     this.hid = []; // beacons hidden for the still
     this.cost = 0; // ms of main-thread time the last still took (tests/scratch/clipcost.mjs)
+    this.still = null; // the last still's { mean, spread } of luminance (tests/scratch/hudpile.mjs)
     // the targets and the grade's program now, not when the first clip comes
     const R = game.R.renderer, prev = R.getRenderTarget();
     R.initRenderTarget(this.scene);
@@ -82,35 +87,36 @@ export class BystanderClips {
     if (this.job || this.busy || g.state !== 'play' || !g.ui.hud.visible || g.cameraRig.override) return;
     // (a crowd's clip only in free roam or a job about being filmed: a story mission's screen is busy enough)
     if (!e.by && (now < this.coolT || e.views < MIN_VIEWS || Math.random() > CHANCE || (g.missions.active && !g.missions.active.mission.filmable))) return;
-    const eye = e.by ? this.creatorEye(e.by) : this.filmer();
+    const who = e.by || this.filmer(), eye = who && (e.by ? this.creatorEye(who) : this.eyeOf(who));
     if (!eye) return;
     this.coolT = now + COOL;
     const kind = COMMENTS[e.kind] ? e.kind : 'crash', pool = [...COMMENTS[kind]], any = [...COMMENTS.any], comments = [];
     for (let i = 0; i < 3; i++) { const from = i === 1 || !pool.length ? any : pool; comments.push(from.splice(Math.floor(Math.random() * from.length), 1)[0]); }
     const p = e.pos || g.player.position;
-    this.job = { eye, handle: e.handle || pick(HANDLES), tag: e.tag, where: districtAt(p.x, p.z) || 'Singapore', views: e.views, comments,
+    this.job = { eye, who, creator: !!e.by, retake: false, handle: e.handle || pick(HANDLES), tag: e.tag, where: districtAt(p.x, p.z) || 'Singapore', views: e.views, comments,
       likes: Math.round(e.views * (0.04 + Math.random() * 0.05)), roll: (Math.random() - 0.5) * 0.14 };
   }
+
+  /** what the phone aims at: the car's middle, or his chest */
+  aim(out = _aim) { const P = this.game.player, v = P.vehicle; return v ? out.copy(v.position).setY(v.position.y + 0.7) : out.copy(P.position).setY(P.position.y + 1); }
 
   /** the eye of someone filming (a crowd person, or a set piece's { pos, hs }) */
   eyeOf(p, out = new THREE.Vector3()) { return out.set(p.pos.x, p.pos.y + 1.47 * (p.hs || 1), p.pos.z); }
 
-  /** the person filming with the best view: 6-35 m off (~15 best), nothing solid and nobody between their phone and
-   *  the player */
-  filmer() {
-    const g = this.game, P = g.player.position;
+  /** the person filming with the best view: 6-35 m off (~15 best), nothing solid, no roof or canopy (the sight
+   *  blockers) and nobody between their phone and the player; not one in `skip` */
+  filmer(skip) {
+    const g = this.game, P = g.player.position, aim = this.aim();
     let best = null, bd = Infinity;
     for (const p of g.peds.peds) {
-      if (p.state !== 'film') continue;
+      if (p.state !== 'film' || p === skip) continue;
       const d = Math.hypot(p.pos.x - P.x, p.pos.z - P.z);
       if (d < 6 || d > 35 || Math.abs(d - 15) >= bd) continue;
       const eye = this.eyeOf(p, _cp);
-      if (!this.unblocked(eye, p)) continue;
-      _to.set(P.x - eye.x, P.y + 0.8 - eye.y, P.z - eye.z); const L = _to.length();
-      if (g.physics.raycast(eye, _to.multiplyScalar(1 / L), L - 2.5)) continue;
+      if (!this.unblocked(eye, p) || !clearLine(g, eye, aim)) continue;
       best = p; bd = Math.abs(d - 15);
     }
-    return best && this.eyeOf(best);
+    return best;
   }
 
   /** a creator's phone: at eye height, or held up overhead, or a step aside — whichever sees past the people around */
@@ -144,7 +150,7 @@ export class BystanderClips {
     const job = this.job; if (!job) return;
     this.job = null; this.busy = true;
     const g = this.game, R = g.R.renderer, cam = this.cam, t0 = performance.now();
-    const P = g.player, v = P.vehicle, aim = v ? _to.copy(v.position).setY(v.position.y + 0.7) : _to.copy(P.position).setY(P.position.y + 1);
+    const aim = this.aim(_to);
     // the phone a hand's length in front of the face, aimed at the player, held a little crooked and zoomed in so
     // the subject fills about a third of the frame (phones zoom; a car 40 m off would be a speck)
     _d.subVectors(aim, job.eye).setY(0);
@@ -172,8 +178,28 @@ export class BystanderClips {
     sm.autoUpdate = auto; sm.needsUpdate = needs;
     this.cost = performance.now() - t0;
     R.readRenderTargetPixelsAsync(this.out, 0, 0, W, H, this.px)
-      .then(() => { this.ctx2d.putImageData(this.img, 0, 0); this.card(job); })
+      .then(() => {
+        if (!this.blank()) { this.ctx2d.putImageData(this.img, 0, 0); this.card(job); return; }
+        if (job.retake) return;
+        // once more: a creator's phone held up overhead, or the next-best filmer in the crowd
+        const who = job.creator ? job.who : this.filmer(job.who);
+        if (who) this.job = { ...job, retake: true, eye: job.creator ? job.eye.setY(job.eye.y + 0.6) : this.eyeOf(who) };
+      })
       .catch(e => console.warn('bystander clip', e))
       .finally(() => { this.busy = false; });
+  }
+
+  /** the still read back is near black, or one flat colour (8x8 samples over its middle three quarters, clear of the
+   *  lens falloff) */
+  blank() {
+    const px = this.px; let s = 0, s2 = 0;
+    for (let k = 0; k < 64; k++) {
+      const x = Math.floor(W * (0.125 + 0.75 * ((k & 7) + 0.5) / 8)), y = Math.floor(H * (0.125 + 0.75 * ((k >> 3) + 0.5) / 8)), i = (y * W + x) * 4;
+      const l = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+      s += l; s2 += l * l;
+    }
+    const mean = s / 64, spread = Math.sqrt(Math.max(0, s2 / 64 - mean * mean));
+    this.still = { mean, spread };
+    return mean < DARK || spread < FLAT * mean;
   }
 }

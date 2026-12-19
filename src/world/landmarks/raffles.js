@@ -12,12 +12,13 @@ import {
   exclusionsForBuildings, signedArea, fixWinding, roofCorners,
 } from './common.js';
 
-// parts by site: centroid inside the zone, a building part taller than the podiums around it
+// parts by site: centroid inside the zone, a building part taller than the podiums around it (Republic Plaza's
+// chamfered corners step in at 83, 181 and 263 m: the lowest is its own, not a podium's)
 const SITES = {
   oub: { zone: rectPoly(233, 258, 28, 28), minH: 100 },
   uob1: { zone: rectPoly(135, 170, 30, 30), minH: 100 },
   uob2: { zone: rectPoly(242, 175, 22, 24), minH: 100 },
-  republic: { zone: rectPoly(214, 443, 26, 26), minH: 100 },
+  republic: { zone: rectPoly(214, 443, 26, 26), minH: 60 },
 };
 const SLOT = 0.7; // half width of the OUB's slot between its prisms
 
@@ -90,16 +91,22 @@ function footCanopy(B, mats, ring, kerb, y = 5.2) {
   B.add(mats.light, extrudeFootprint(e, y - 0.06, y + 0.02, { top: false, bottom: true }));
 }
 
+/** a tower's crown: the broadest of its parts that reach its top (not one of UOB Plaza's wing tips beside it) */
+function crownPart(site) {
+  const top = Math.max(...site.map(o => o.h)), area = o => Math.abs(signedArea(ringOf(o)));
+  return site.filter(o => o.h >= top - 0.5).reduce((m, o) => (area(o) > area(m) ? o : m));
+}
+
 export function buildRaffles(city) {
   const parts = {};
   for (const [k, s] of Object.entries(SITES)) parts[k] = city.buildings.filter(b => b.pt && b.h >= s.minH && pointInRing(...centroidOf(ringOf(b)), s.zone));
   // champagne aluminium with punched windows; silver aluminium with ribbon windows; granite with glass strips. The
   // aluminium is bright and mostly metal, the glass in it dark: they stand out pale against the CBD's glass towers
-  const oubSkin = facadeMaterial({ wall: 0xddd8d2, glass: 0x252e36, cell: [1.7, 3.6], frame: [0.27, 0.3, 0.24], lit: 0.5, seed: 81, wallRough: 0.3, wallMetal: 0.82, glassMetal: 0.5, litIntensity: 1.0 });
-  const uobSkin = facadeMaterial({ wall: 0xd8dcdf, glass: 0x2c3841, cell: [3.0, 3.9], frame: [0.015, 0.4, 0.16], lit: 0.5, seed: 82, wallRough: 0.28, wallMetal: 0.85, glassMetal: 0.5, litIntensity: 1.0 });
-  const republicSkin = facadeMaterial({ wall: 0xc3b8b1, glass: 0x3f6378, cell: [2.2, 3.9], frame: [0.27, 0.02, 0.02], lit: 0.5, seed: 83, wallRough: 0.45, wallMetal: 0.15, glassMetal: 0.55, litIntensity: 1.0 });
+  const oubSkin = facadeMaterial({ wall: 0xddd8d2, glass: 0x252e36, cell: [1.7, 3.6], frame: [0.27, 0.3, 0.24], lit: 0.7, seed: 81, wallRough: 0.3, wallMetal: 0.82, glassMetal: 0.5, litIntensity: 1.0 });
+  const uobSkin = facadeMaterial({ wall: 0xd8dcdf, glass: 0x2c3841, cell: [3.0, 3.9], frame: [0.015, 0.4, 0.16], lit: 0.7, seed: 82, wallRough: 0.28, wallMetal: 0.85, glassMetal: 0.5, litIntensity: 1.0 });
+  const republicSkin = facadeMaterial({ wall: 0xc3b8b1, glass: 0x3f6378, cell: [2.2, 3.9], frame: [0.27, 0.02, 0.02], lit: 0.7, seed: 83, wallRough: 0.45, wallMetal: 0.15, glassMetal: 0.55, litIntensity: 1.0 });
   // blue glass banded with white spandrels and balconies (The Sail, Suntec City)
-  const bandSkin = facadeMaterial({ wall: 0xe8edef, glass: 0x3b6a86, cell: [2.6, 3.4], frame: [0.03, 0.34, 0.06], lit: 0.5, seed: 84, wallRough: 0.45, glassMetal: 0.45, litIntensity: 1.0 });
+  const bandSkin = facadeMaterial({ wall: 0xe8edef, glass: 0x3b6a86, cell: [2.6, 3.4], frame: [0.03, 0.34, 0.06], lit: 0.7, seed: 84, wallRough: 0.45, glassMetal: 0.45, litIntensity: 1.0 });
   const crown = nightGlowMaterial(0xf2f6ff, 2.4, { base: 0xdfe3e6, rough: 0.35, metal: 0.6 });
   // the raked crowns' roofs: pale fritted glass (dark mirror glass read as black ellipses from above)
   const crownRoof = new THREE.MeshStandardMaterial({ color: 0xaebcc3, roughness: 0.32, metalness: 0.45 });
@@ -112,8 +119,14 @@ export function buildRaffles(city) {
   const B = new Bucket(), colliders = [], tops = [], extra = [], aviation = [];
   // red aviation lights at two corners of a roof (its height there from `y`)
   const lights = (ring, y) => { const c = roofCorners(ring, 0); for (let i = 0; i < c.length; i += 3) aviation.push(c[i], y(c[i], c[i + 2]) + 0.6, c[i + 2]); };
+  // a part over another stands on the nearest roof of its tower below it (OSM leaves Republic Plaza's crown tiers 5 m
+  // over its roof)
+  const seat = b => {
+    const below = b.m ? (Object.values(parts).find(l => l.includes(b)) || []).map(o => o.h).filter(h => h <= b.m + 0.01) : [];
+    return below.length ? Math.max(...below) : b.m || 0;
+  };
   const add = (skin, b, ring = ringOf(b), lit = true) => {
-    B.add(skin, extrudeFootprint(ring, b.m || 0, b.h));
+    B.add(skin, extrudeFootprint(ring, seat(b), b.h));
     if (!b.m) { const g = extrudeFootprint(ring, 0, Math.min(b.h, 40)); colliders.push({ type: 'trimesh', vertices: new Float32Array(g.attributes.position.array), indices: new Uint32Array([...Array(g.attributes.position.count).keys()]) }); }
     if (lit) tops.push([ring, b]);
   };
@@ -164,20 +177,18 @@ export function buildRaffles(city) {
   // a canopy over the pavement at the foot of every tower (round the outline of its parts that stand on the ground)
   for (const site of [...Object.values(parts), ...extra.map(b => [b])].filter(l => l.some(b => !b.m))) footCanopy(B, canopy, hull(site.filter(b => !b.m).flatMap(ringOf)), kerb);
   // a line of light round the roof edges of each tower's crown tiers; Republic Plaza's traced in warm bands
-  const tierWash = new Map();
+  const tierWash = nightGlowMaterial(0xffe9c8, 2.4, { base: 0xc3b8b1, rough: 0.45 });
   for (const [ring, b] of tops) {
     const site = Object.values(parts).find(list => list.includes(b)) || [b], top = Math.max(...site.map(o => o.h));
     if (b.h <= top - 30) continue;
-    if (site === parts.republic) {
-      if (!tierWash.has(b.h)) tierWash.set(b.h, uplitMaterial(0xffe9c8, 3.0, { y0: b.h - 2.4, y1: b.h, floor: 0.6, base: 0xc3b8b1, rough: 0.45 }));
-      B.add(tierWash.get(b.h), sidesOnly(offsetRing(ring, 0.1), b.h - 2.4, b.h));
-    } else B.add(crown, sidesOnly(offsetRing(ring, 0.06), b.h - 0.7, b.h));
+    if (site === parts.republic) B.add(tierWash, sidesOnly(offsetRing(ring, 0.1), b.h - 2.4, b.h));
+    else B.add(crown, sidesOnly(offsetRing(ring, 0.06), b.h - 0.7, b.h));
   }
-  for (const site of [parts.oub, parts.uob1, parts.uob2, parts.republic]) if (site.length) { const b = site.reduce((m, o) => (o.h > m.h ? o : m)); lights(ringOf(b), () => b.h); }
+  for (const site of [parts.oub, parts.uob1, parts.uob2, parts.republic]) if (site.length) { const b = crownPart(site); lights(ringOf(b), () => b.h); }
   // UOB Plaza: its crown's top storey and a band below it washed white (One taller than Two)
   for (const site of [parts.uob1, parts.uob2]) {
     if (!site.length) continue;
-    const b = site.reduce((m, o) => (o.h > m.h ? o : m)), ring = offsetRing(ringOf(b), 0.12);
+    const b = crownPart(site), ring = offsetRing(ringOf(b), 0.12);
     for (const [y0, y1] of site === parts.uob1 ? [[b.h - 5, b.h], [b.h - 13, b.h - 10.5]] : [[b.h - 4, b.h]]) {
       B.add(uplitMaterial(0xeef4ff, 3.2, { y0, y1, floor: 0.6, base: 0xd8dcdf, rough: 0.3, metal: 0.8 }), sidesOnly(ring, y0, y1));
     }

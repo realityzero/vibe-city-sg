@@ -70,6 +70,26 @@ function pathsMeet(A, B) {
   return false;
 }
 
+// a car whose box comes within LENS_IN m of the follow camera's lens is hidden, and shown again once it is LENS_OUT off;
+// so is one within SIGHT_NEAR m lying between the lens and the subject, seen from above (under the boom or across the
+// sight of the subject), for LENS_HOLD s after it last did
+const LENS_IN = 1.2, LENS_OUT = 1.6, SIGHT_NEAR = 3, LENS_HOLD = 0.3;
+const _T = [0, 1];
+// clips the segment's [t0, t1] (in T) to the slab lo < p + t d < hi: is any of it left?
+function clipSlab(p, d, lo, hi, T) {
+  if (Math.abs(d) < 1e-9) return p > lo && p < hi;
+  let a = (lo - p) / d, b = (hi - p) / d;
+  if (a > b) { const t = a; a = b; b = t; }
+  if (a > T[0]) T[0] = a;
+  if (b < T[1]) T[1] = b;
+  return T[0] < T[1];
+}
+/** does the segment p -> q (on the ground plane) cross the rectangle |x| < hx, |z| < hz? */
+function crossesRect(px, pz, qx, qz, hx, hz) {
+  _T[0] = 0; _T[1] = 1;
+  return clipSlab(px, qx - px, -hx, hx, _T) && clipSlab(pz, qz - pz, -hz, hz, _T);
+}
+
 let carIds = 0;
 export class Traffic {
   constructor(game, { target = 90, radius = 340, farFrom = 170, parked = { max: 28, radius: 140 } } = {}) {
@@ -260,7 +280,7 @@ export class Traffic {
   /** swap a car between the full model (with a body) and its far stand-in */
   _setFar(car, far) {
     if (far === car.far) return;
-    car.far = far;
+    car.far = far; car.lensHidden = false;
     this.renderer.remove(car.rid);
     car.rid = this.renderer.add(car.type, car.color, { far });
     if (car.kq) this._pose(car);
@@ -459,6 +479,9 @@ export class Traffic {
           if (car.committed !== car.lane && !this.way?.conns.has(car.nextConn)) this._stop(remain - half - 1);
         }
         const node = this.net.nodes[car.lane.to];
+        // a yellow box: in only with room for the whole car past it, as the law has it (one held up inside blocks the
+        // cross traffic, and the junction locks up)
+        if (node.box && (canStop || car.speed < 1) && this._gs < 2 && this._gap < remain - half + car.nextConn.path.length + 1.5 + car.len + car.gap0) this._stop(remain - half - 1);
         if ((canStop || car.speed < 1) && car.wait < 8) {
           // unsignalised junction: yield if occupied by crossing traffic (unless already too close to stop)
           if (sig === 'none' && node.degree >= 3 && car.wait < 4) {
@@ -581,6 +604,36 @@ export class Traffic {
     }
     this.parking.update(dt);
     this.renderer.update(dt);
+  }
+
+  /** A car at the follow camera's lens, or right in front of it between the lens and the subject, is hidden, like a
+   * trunk there: one stopped behind the player's car, or parked by the kerb the player walks along, lay under the boom
+   * and filled the bottom of the view (the near plane can't cut it away without cutting the road at the screen's foot).
+   * The boom doesn't stop at traffic for the same reason. Run by CameraRig once the lens has moved (a cut or a teleport
+   * shows no frame of it) with the subject's position; `look` null (a cutscene's shot) shows every car. */
+  lens(dt, cam, look) {
+    let changed = false;
+    for (const c of this.cars) {
+      if (c.far) continue;
+      let hide = false;
+      if (look) {
+        // the lens and the subject in the car's frame: x across, y up from its wheels, z along
+        const s = c.spec, cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), ax = cam.x - c.pos.x, az = cam.z - c.pos.z;
+        const lx = ax * cs - az * sn, lz = ax * sn + az * cs, ly = cam.y - c.pos.y;
+        const d = Math.hypot(Math.max(0, Math.abs(lx) - s.width / 2), Math.max(0, ly - s.height, -ly), Math.max(0, Math.abs(lz) - s.length / 2));
+        if (d < SIGHT_NEAR) {
+          const bx = look.x - c.pos.x, bz = look.z - c.pos.z;
+          if (crossesRect(lx, lz, bx * cs - bz * sn, bx * sn + bz * cs, s.width / 2, s.length / 2)) c.lensT = LENS_HOLD;
+          else c.lensT = (c.lensT || 0) - dt;
+          hide = d < (c.lensHidden ? LENS_OUT : LENS_IN) || c.lensT > 0;
+        } else c.lensT = 0;
+      } else c.lensT = 0;
+      if (hide === !!c.lensHidden) continue;
+      c.lensHidden = hide; changed = true;
+      this.renderer.setHidden(c.rid, hide);
+      if (!hide && c.state === 'parked') this._pose(c); // (a moving car is posed again next frame)
+    }
+    if (changed) this.renderer.flush();
   }
 
   /** is p (a car-sized sphere about it) inside the view frustum? */

@@ -1,7 +1,7 @@
 // Modern CBD icons: CapitaSpring (Green Oasis + rooftop garden), Guoco Tower (finned glass, stepped crown),
 // Oasia Hotel Downtown (red mesh + creepers + sky-garden voids), PARKROYAL COLLECTION Pickering (contoured terraces,
-// sky gardens with palms), The Pinnacle@Duxton (7 towers + 26th/50th storey skybridges), Marina One (green Heart +
-// louvred residences) and wave crowns on the Marina Bay Financial Centre towers. At night: CapitaSpring's Green Oasis
+// sky gardens with palms), The Pinnacle@Duxton (7 towers + 26th/50th storey skybridges), Marina One (green Heart,
+// louvred offices and residences) and wave crowns on the Marina Bay Financial Centre towers. At night: CapitaSpring's Green Oasis
 // glows green, the MBFC crowns and Marina One's roofs are washed in light, and the tall roofs carry red aviation
 // lights (index.js draws every landmark's in one go).
 import {
@@ -55,10 +55,11 @@ export function buildSkyline(city, quality) {
   const has = id => byId.has(id);
 
   // ---- materials (shared across the cluster)
-  const finGlass = facadeMaterial({ wall: 0xe4e7e8, glass: 0x415a68, cell: [1.6, 4.2], frame: [0.17, 0.035, 0.02], lit: 0.55, seed: 71, litIntensity: 1.1, wallGlow: 0.08, glassRough: 0.05 });
+  const finGlass = facadeMaterial({ wall: 0xe4e7e8, glass: 0x415a68, cell: [1.6, 4.2], frame: [0.17, 0.035, 0.02], lit: 0.7, seed: 71, litIntensity: 1.1, wallGlow: 0.08, glassRough: 0.05 });
   const pickGlass = facadeMaterial({ wall: 0xf3f3ef, glass: 0x38545e, cell: [3.0, 3.6], frame: [0.04, 0.24, 0.1], lit: 0.6, seed: 72, warm: 0xffe2b0, litIntensity: 1.1, homes: true });
   const hdb = facadeMaterial({ wall: 0xd6d3cc, glass: 0x2f383d, cell: [2.6, 2.94], frame: [0.16, 0.28, 0.2], lit: 0.5, seed: 73, litIntensity: 1.1, wallRough: 0.85, glassMetal: 0.3, glassRough: 0.3, accent: 0.05, accentA: 0xaab8c4, accentB: 0xd9ccb2, warm: 0xfff0c8, cool: 0xe8f4ff, homes: true });
   const louvre = facadeMaterial({ wall: 0xf4f4f0, glass: 0x34444c, cell: [2.4, 3.3], frame: [0.05, 0.42, 0.05], lit: 0.5, seed: 74, litIntensity: 1.1, homes: true });
+  const louvreOffice = facadeMaterial({ wall: 0xf4f4f0, glass: 0x34444c, cell: [2.4, 4.2], frame: [0.05, 0.36, 0.05], lit: 0.7, seed: 75, litIntensity: 1.1 });
   const oTex = oasiaTexture();
   const oasiaMesh = new THREE.MeshStandardMaterial({ map: oTex, roughness: 0.75, metalness: 0.25, emissive: 0xff5a3c, emissiveMap: oTex });
   oasiaMesh.onBeforeCompile = sh => { sh.uniforms.uNight = U.night; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 0.22 * uNight;'); };
@@ -227,8 +228,18 @@ export function buildSkyline(city, quality) {
     exList.push(...bridgeIds.map(i => byId.get(i)));
   }
 
-  // ===================================================== Marina One: louvred residences + the green Heart
+  // ===================================================== Marina One: louvred offices and residences round the green Heart
   {
+    // the two office towers (their curved faces to the Heart) and the cores beside them, in the residences' white louvres
+    for (const id of [6156, 6157, 6158, 6159]) if (has(id)) {
+      const b = byId.get(id), r = ring(id);
+      B.add(louvreOffice, extrudeFootprint(r, 0, b.h));
+      // (its own outline, not a box: a box over the curved face would wall off the Heart's edge)
+      const g = extrudeFootprint(r, 0, 40);
+      colliders.push({ type: 'trimesh', vertices: new Float32Array(g.attributes.position.array), indices: new Uint32Array([...Array(g.attributes.position.count).keys()]) });
+      exList.push(b);
+      if (id < 6158) aviation.push(...roofCorners(r, b.h + 0.6));
+    }
     for (const id of [6168, 6169]) if (has(id)) {
       const b = byId.get(id); const r = ring(id);
       B.add(louvre, extrudeFootprint(r, 0, b.h, { top: false }));

@@ -63,7 +63,8 @@ output `dist`) or run `vercel` from the repo root; `.vercelignore` keeps the CLI
   Chinatown lantern strings, bus shelters, street lamps, working traffic lights, ERP gantries.
 - Real time of day (sunset ~19:00), tropical thunderstorms with wet roads, planar water reflections.
 - Tropical sky: fair-weather cumulus with sun-lit tops and self-shadowed bases, high cirrus, humid horizon haze,
-  an orange light-pollution dome and city-lit clouds at night. Storms bring multi-stroke lightning (forked bolts
+  towering cumulus on the horizon through the afternoon, an orange-grey light-pollution dome and city-lit clouds at
+  night. Storms bring multi-stroke lightning (forked bolts
   on the horizon, clouds lighting up) with thunder delayed by the strike's distance.
 - Photographic finish: physically-based bloom (no threshold halos), split toning and fine film grain, eye
   adaptation that won't blow a daytime sky out to white, and opens up in the golden hour.

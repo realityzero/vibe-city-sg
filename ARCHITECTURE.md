@@ -119,18 +119,22 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
   colour is the haze: `SkySystem.captureHaze()` renders the sky at 6.5° in 8 directions into an 8x1 target with each
   env refresh and reads it back asynchronously; the sky shader blends its lowest band into the same colour, so the
   sea plane and the farthest towers dissolve into the horizon at every time of day.
-- The grade aims at a pastel postcard by day and magenta/violet at night. Day: a cyan-leaning dome over a turquoise
-  haze (`skyGain` dims Preetham's white-paper horizon). Golden hour (~17:30-19:15) and dusk live in the sky shader (a
-  coral-to-lilac dome held bright until sunset, pink-lit cumulus, sun-side glow and glare, Belt of Venus, a violet
-  twilight dome after sunset; the environment capture adds a gold flare toward the low sun, so glass facing it
-  glows), `SkySystem.update` (sun colour temperature, peach fill and warm bounce, a little more haze) and
-  `FilmGradeEffect` (`uGolden` warms the white balance of sunlit warm tones, `uNight` the violet/magenta neon grade).
-  Night: the urban sky glow (a mauve band over the skyline, violet zenith, city-lit cloud bases) is also the haze
-  colour, so towers stand in it. Night light is emissive only, no lights: `world/nightglow.js` (shop light pools on
-  the pavements and neon on the shop fronts — framed signboards, blade signs, eave lines — instanced near the camera,
-  thick in the nightlife quarters), street-lamp coronas (`Props`), and the baked street-light map (street lamps, lane
-  and plaza lights), which lights roads, pavements, people, cars and the facades' lower floors; facades also take the
-  shop light from under their five-foot-ways, fading up the wall, while the upper storeys see only the sky glow.
+- The grade aims at a humid tropical postcard by day and Singapore's light-polluted night. Day: a soft blue dome
+  paling to the bright, faintly warm white of the haze low down, over a light blue-grey haze (`skyGain` dims
+  Preetham's white-paper horizon), towering cumulus standing on the horizon from early afternoon to dusk (`uTowers`:
+  billowing columns drawn in azimuth-elevation space in the cloud shader), a warm split grade. Golden hour
+  (~17:30-19:15) and dusk live in the sky shader (an apricot-to-peach dome held bright until sunset, gold-lit cumulus,
+  sun-side glow and glare, Belt of Venus, a deep blue twilight dome over a salmon band after sunset; the environment
+  capture adds a gold flare toward the low sun, so glass facing it glows), `SkySystem.update` (sun colour temperature,
+  peach fill and warm bounce, a little more haze) and `FilmGradeEffect` (`uGolden` warms the white balance of sunlit
+  warm tones, `uNight` a rose-warm neon grade over near-neutral shadows). Night: the urban sky glow (an orange-grey
+  dome over the skyline, a blue-grey zenith, sodium-lit cloud bases) is also the haze colour, so towers stand in it.
+  Night light is emissive only, no lights: `world/nightglow.js` (shop light pools on the pavements and neon on the
+  shop fronts — framed signboards, blade signs, eave lines — instanced near the camera, thick in the nightlife
+  quarters), street-lamp coronas (`Props`), and the baked street-light map (street lamps, lane and plaza lights),
+  which lights roads, pavements, people, cars, the facades' lower floors and tree crowns (these at a fraction, their
+  green turned olive: `LAMP_GAIN` in `lampfield.js`; lawns turn olive under the lamps too); facades also take the shop
+  light from under their five-foot-ways, fading up the wall, while the upper storeys see only the sky glow.
 - Budget at High, 1800x1125 on an M2: ~5-8 ms GPU for reflection + main render, 450-580 draw calls (incl. shadow and
   reflection passes), 2.5-3.3M triangles. `node tests/perf.mjs` drives Claudia's autopilot route Tanjong Pagar -> Marina
   Bay; `tests/gpuframe.mjs` measures per-feature render cost (interleaved A/B), `tests/gpuprof.mjs` per-draw GPU time,
@@ -237,9 +241,13 @@ for a while, so allocation *churn* during the load matters as well as what stays
   coverage-anti-aliased lines (MBS lasers), alpha blending to the mip-averaged coverage (Supertree lattice), an average
   normal + wider roughness once facets are a few pixels big (Esplanade shades), and in opaque near detail (HDB
   laundry) a collapse: each vertex's normal holds the way to the point it shrinks to as it goes under a pixel (a pole
-  onto its centre line, a shirt to its hook), and the piece is shaded by its face (`createStructMaterial`). Window
+  onto its centre line, a shirt to its hook), its colour greying out first so a far shirt isn't a dead pixel, and the
+  piece is shaded by its face (`createStructMaterial`). Window
   grids are box-filtered per axis (landmark `facadeMaterial`): a frame narrower than a pixel fades to its share of the
-  cell, so far floors stay calm bands; MBS's hotel rooms light at an even occupancy and blur into those bands.
+  cell, so far floors stay calm bands. Offices light by the tenant (`shaderlib.js` TENANCY, city and landmark towers
+  alike): whole floors, filtered to their block's share and only then the building's, so a far tower keeps lighter
+  and darker blocks, and a dark floor keeps a corridor glow that rises as floors near a pixel (no zebra stripes on a
+  phone); MBS's hotel rooms light at a high occupancy drifting by stacks of floors and blur into its bands.
   Leaves go under a pixel too: on Low a near tree keeps its impostor as a dark shell inside its crown, set back from
   the viewer (`Vegetation.crownShell`), so the gaps between its leaf cards show the crown's shaded inside, not sky or
   street, and across the near/impostor hand-over its leaves erode away over a whole impostor rather than a half-eroded
@@ -331,12 +339,20 @@ for a while, so allocation *churn* during the load matters as well as what stays
   `tests/scratch/boatroutes.mjs` checks every loop sample and anchorage against the water mask and sails the fleet.
 - The follow camera uses frame-rate independent smoothing, a softer vertical follow and a fast-but-not-instant pull-in.
   Its collision sweeps a ball, not a ray, back along the boom against the city, the landmarks, the sight blockers and
-  other vehicles (`FILTER.cameraBoom`: a bus stopped behind held the lens inside it; a car's roof lies under the boom),
-  and the near plane never reaches past the free room round the lens, so it can't cut into a wall
-  beside the boom; pulled in to the subject's head (a wall at their back), the player is hidden.
-  Thin occluders between it and Tommy (trunks, lamp posts, traffic-light poles: `core/occluders.js`, from the tree /
-  lamp grids) are cut by pushing the near plane just past them — never into the subject or the ground at the screen's
-  foot. On phone-sized screens the chase view sits further back and higher. Cutscene overrides can `track(camera, dt)`
+  the vehicles one can take (`FILTER.cameraBoom`; not traffic, see below), and the near plane never reaches past the
+  free room round the lens, so it can't cut into a wall beside the boom; pulled in to the subject's head (a wall at
+  their back), the player is hidden. A boom pinned short (under 60% for 0.4 s) while the player stands and nobody
+  steers the view swings round to whichever heading ±20° / ±40° has the most room (`CameraRig.swingRound`, one ball
+  cast a frame). Occluders between it and the player (`core/occluders.js`, from the tree / lamp grids and the bus
+  stops): a trunk's bark is collapsed in the tree shader (`Vegetation.cutTrees`, up to four; the crown stays) and a bus
+  shelter left out (`StreetProps.cutShelters`), which works hard by a wall too, where the near plane must stay short of
+  the wall; lamp posts and traffic-light poles are cut by pushing the near plane just past them — never into the
+  subject or the ground at the screen's foot. Traffic is hidden instead of swept: a car whose box comes within 1.2 m of
+  the lens, or within 3 m and between the lens and the subject seen from above (`Traffic.lens`, run once the camera
+  has moved). As colliders on the boom, a car parked behind pressed the lens into the player's back and one queued
+  behind the player's car cramped the view down over it; under the boom, they filled the bottom of the view. A
+  pedestrian the lens is pressed into (people aren't in the sweep) is hidden too. Cutscene shots show everything. On
+  phone-sized screens the chase view sits further back and higher. Cutscene overrides can `track(camera, dt)`
   (run after the world moved, so a tracking shot stays locked to the interpolated car); `blendFrom()` eases a
   cutscene's last shot into the follow view.
 - Driving juice (`world/juice.js`): near misses (boxes on the ground plane followed through the pass) pay cash and hype

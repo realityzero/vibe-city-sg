@@ -23,7 +23,7 @@ export function sunDirection(hours, out = new THREE.Vector3()) {
 
 const EXTRA_HEAD = /* glsl */`
 uniform float uNight; uniform float uRain; uniform float uEnv; uniform vec3 uMoonDir; uniform float uTimeS; uniform float uRainbow; uniform float uSkyGain; uniform vec4 uBolt;
-uniform vec3 uFogCol; uniform float uCapture;
+uniform vec3 uFogCol; uniform float uCapture; uniform float uTowers;
 float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // 0 on the ground .. 1 from ~450 m up (a helicopter, an aerial view): the humid haze is then a layer below the camera
 // (the environment and haze captures see the sky from the ground)
@@ -33,12 +33,13 @@ float skyAloft() { return uEnv > 0.5 || uCapture > 0.5 ? 0.0 : smoothstep(30.0, 
 // runs through less of the haze, so the low sky stays blue instead of milky white
 const AIR_MASS = /* glsl */`float zenithAngle = acos( clamp( direction.y + 0.18 * skyAloft(), 0.0, 1.0 ) );`;
 const EXTRA_TAIL = /* glsl */`
-  // ---- night: stars, moon, urban sky glow (orange/purple light pollution)
+  // ---- night: stars, moon, urban sky glow (orange-grey light pollution)
   {
     float up = max(direction.y, 0.0);
-    // a Singapore night sky is never black: the city's sodium/LED light scattered in the humid air is a bright warm
-    // mauve band over the skyline (the haze the towers stand in), fading to a deep violet-blue zenith
-    vec3 glow = mix(vec3(0.0043, 0.0046, 0.0127), vec3(0.06, 0.033, 0.03), exp(-up * 4.5)) * (1.0 + uRain * 1.5);
+    // a Singapore night sky is never black, and rarely purple: the city's sodium and LED light scattered in the humid
+    // air is a low dome of orange-grey over the skyline (the haze the towers stand in), browning upward to a dull
+    // blue-grey zenith
+    vec3 glow = mix(vec3(0.005, 0.0064, 0.011), vec3(0.064, 0.042, 0.025), exp(-up * 4.5)) * (1.0 + uRain * 1.5);
     vec3 nightCol = glow;
     vec2 sp = vec2(atan(direction.z, direction.x) * 120.0, direction.y * 240.0);
     vec2 cell = floor(sp); vec2 f = fract(sp) - 0.5;
@@ -55,24 +56,26 @@ const EXTRA_TAIL = /* glsl */`
   texColor *= uSkyGain;
   // (seen from high up, the pale low sky and the horizon's haze band thin out)
   float aloft = skyAloft();
-  // humid tropical air: the dome is a softer, cyan-leaning blue (the pastel postcard sky, not a dry sky's deep blue),
-  // and the low sky pales into a turquoise haze toward the horizon all round (sun-side glow is kept)
+  // humid tropical air: the dome is a softer blue (the pastel postcard sky, not a dry sky's deep blue), and the low sky
+  // pales all round into the bright, faintly warm white of the haze (sun-side glow is kept)
   {
-    float lowSky = 1.0 - smoothstep(0.0, mix(0.42, 0.16, aloft), max(direction.y, 0.0)); lowSky *= lowSky;
+    float lowSky = 1.0 - smoothstep(0.0, mix(0.5, 0.16, aloft), max(direction.y, 0.0)); lowSky *= lowSky;
     float awaySun = 1.0 - smoothstep(0.55, 0.95, dot(direction, vSunDirection));
     float k = (1.0 - uNight) * (1.0 - uRain * 0.7);
-    float cyan = k * smoothstep(0.12, 0.4, vSunDirection.y);
-    texColor.g = mix(texColor.g, texColor.b, 0.3 * cyan); texColor.r *= 1.0 - 0.12 * cyan;
-    // (and a little dimmer low down by day: Preetham's bright horizon tone-mapped to white paper)
-    vec3 milk = vec3(dot(texColor, vec3(0.3, 0.45, 0.25))) * mix(vec3(1.02, 1.03, 1.06), vec3(0.68, 1.03, 1.07) * (1.0 - 0.35 * lowSky), cyan);
-    texColor = mix(texColor, milk, k * (0.1 + 0.42 * lowSky * awaySun));
+    float day = k * smoothstep(0.12, 0.4, vSunDirection.y);
+    texColor.g = mix(texColor.g, texColor.b, 0.15 * day); texColor.r *= 1.0 - 0.05 * day;
+    // (no brighter low down than overhead: Preetham's bright horizon tone-mapped to white paper)
+    vec3 milk = vec3(dot(texColor, vec3(0.3, 0.45, 0.25))) * mix(vec3(1.02, 1.03, 1.06), vec3(0.92, 0.99, 1.05) * (1.0 - 0.18 * lowSky), day);
+    // (a far tower's sunlit crown stands out of the haze it rises from)
+    texColor = mix(texColor, milk, k * (0.2 + 0.55 * lowSky * awaySun) * (1.0 - 0.6 * towerA));
   }
   // ---- golden hour (~17:30-19:15) and dusk. Preetham alone keeps a deep blue dome that dims ~12x between 17:30 and
   // sunset (vSunE^1.5) and goes navy, then black within minutes. The real sky over the bay stays bright until the sun
-  // touches the horizon: coral-peach low all round (apricot-gold toward the sun), rose and lilac higher up, a soft
-  // violet-blue overhead, a rose Belt of Venus opposite the sun, and a wide glare round the disc. Clouds keep their own
-  // (sunlit pink) colour and just share the lift. Once the sun has set, a violet twilight dome (dimming ~4x per 5 deg of
-  // sun depression) with a magenta band low down and an ember glow where it went down.
+  // touches the horizon, warm through the haze: apricot-orange low all round (gold toward the sun), a peach with a
+  // touch of rose higher up, a soft blue overhead, a rose Belt of Venus opposite the sun, and a wide glare round the
+  // disc. Clouds keep their own (sunlit gold) colour and just share the lift. Once the sun has set, a deep blue
+  // twilight dome (dimming ~4x per 5 deg of sun depression) over a salmon band low down and an ember glow where it went
+  // down.
   float sunSide = 0.0, flare = 0.0;
   if (vSunDirection.y < 0.42 && vSunDirection.y > -0.3) { // (the same for every pixel: no cost by day or at night)
     float se = vSunDirection.y, up = max(direction.y, 0.0);
@@ -82,7 +85,7 @@ const EXTRA_TAIL = /* glsl */`
     sunSide = sunAz * exp(-up * 4.0) * gold;
     // (lifted only part of the way: the auto exposure meters the sky too, and a sky as bright as noon's dimmed the city)
     float lift = 1.0 + (clamp(pow(130.0 / max(vSunE, 1.0), 1.5), 1.0, 3.2) - 1.0) * gold * (1.0 - sunSide);
-    vec3 grad = mix(mix(mix(vec3(1.7, 0.74, 0.58), vec3(1.6, 0.92, 0.5), sunAz), vec3(1.35, 0.72, 1.05), smoothstep(0.0, 0.3, up)), vec3(0.55, 0.78, 1.65), smoothstep(0.12, 0.65, up));
+    vec3 grad = mix(mix(mix(vec3(1.75, 0.88, 0.46), vec3(1.7, 1.0, 0.4), sunAz), vec3(1.45, 0.95, 0.66), smoothstep(0.0, 0.3, up)), vec3(0.58, 0.88, 1.5), smoothstep(0.12, 0.65, up));
     texColor = mix(texColor * lift, dot(texColor, vec3(0.3, 0.45, 0.25)) * lift * grad, gold * 0.85 * (1.0 - cloudA));
     vec3 glowTint = mix(vec3(2.0, 0.78, 0.3), vec3(1.7, 1.02, 0.5), smoothstep(-0.02, 0.2, se));
     texColor *= mix(vec3(1.0), glowTint, sunSide);
@@ -98,7 +101,7 @@ const EXTRA_TAIL = /* glsl */`
     float depth = max(-se, 0.0);
     float tw = smoothstep(0.03, -0.01, se) * (1.0 - uRain * 0.6);
     float Z = 0.12 * exp(-depth * 16.0) * tw;
-    vec3 dome = vec3(0.26, 0.2, 0.85) * mix(1.7, 1.0, smoothstep(0.0, 0.45, up)) + vec3(0.3, 0.08, 0.22) * (1.0 - smoothstep(0.0, 0.25, up));
+    vec3 dome = vec3(0.12, 0.26, 0.82) * mix(1.6, 1.0, smoothstep(0.0, 0.45, up)) + vec3(0.36, 0.15, 0.09) * (1.0 - smoothstep(0.0, 0.25, up));
     vec3 ember = vec3(1.0, 0.36, 0.2) * pow(azS * 0.5 + 0.5, 4.0) * exp(-up * (7.0 + depth * 50.0)) * 3.0;
     texColor += (dome + ember) * Z;
     sunSide = max(sunSide, pow(azS * 0.5 + 0.5, 4.0) * exp(-up * 6.0) * tw * smoothstep(-0.16, -0.02, se));
@@ -170,7 +173,7 @@ const EXTRA_TAIL = /* glsl */`
 // toward the sun) on a low layer, wispy cirrus high up, both fading into the haze at the horizon. Rain thickens the
 // cumulus into an overcast deck.
 const CLOUDS = /* glsl */`
-      float cloudA = 0.0; // (cumulus cover, for the golden-hour sky tint in EXTRA_TAIL)
+      float cloudA = 0.0, towerA = 0.0; // (cumulus and far-tower cover, for the haze and golden tint in EXTRA_TAIL)
       if ( direction.y > -0.02 && cloudCoverage > 0.0 ) {
         float dy = max(direction.y, 0.0);
         float dayFactor = smoothstep( -0.08, 0.3, vSunDirection.y );
@@ -196,6 +199,41 @@ const CLOUDS = /* glsl */`
         float light = exp( -occl * 5.0 );
         // thick cores have darker flat bases; thin edges glow (forward scattering toward the sun)
         float core = smoothstep( 0.1, 0.55, field );
+        // ---- the afternoon's towering cumulus 20-40 km off, standing on the horizon in clusters (uTowers: their growth
+        // through the day). Drawn in azimuth-elevation space (the cloud plane flattens anything that far into streaks):
+        // round the horizon in cells of 15 deg, a cell's tower stands at a random place in it, 5-17 deg tall (tall
+        // enough to stand over the skyline): a column narrowing up to a round crown, its outline (a distance field) churned by two octaves of billows scaled to its width, so it boils up in
+        // turrets like cauliflower. Lit by the sun's side and height through that column's normal (grey when backlit),
+        // bases darker, sunlight unextinguished by the long sight line (the aerial mix below thins them instead). Not in
+        // the haze capture: the haze is the air, not the clouds in it.
+        float tD = 0.0;
+        if ( uTowers > 0.0 && dy < 0.35 && uCapture < 0.5 ) {
+          vec2 ring = direction.xz / max( length( direction.xz ), 1e-4 ), sunH = normalize( vSunDirection.xz + vec2( 1e-4 ) );
+          float az = atan( ring.y, ring.x ) * 3.8197186;   // (24 cells round the horizon)
+          float cluster = smoothstep( 0.35, 0.5, noise( ring * 1.6 + 3.1 ) * 0.5 + 0.5 ) * uTowers;
+          float tE = 1.0, tH = 1.0; vec2 tN = vec2( 0.0, 1.0 );
+          for ( int k = -1; k <= 1; k ++ ) {
+            float c = floor( az ) + float( k ), cm = mod( c, 24.0 );
+            vec2 r1 = gradient( vec2( cm, 17.0 ) ) * 0.5 + 0.5, r2 = gradient( vec2( cm, 31.0 ) ) * 0.5 + 0.5;
+            float H = ( 0.09 + 0.2 * r2.x * r2.x ) * step( r2.y, 0.75 ) * cluster;
+            if ( H > 0.02 ) {
+              float W = min( H * ( 0.3 + 0.2 * r1.y ), 0.1 );   // (half-width: kept inside its neighbours' cells)
+              vec2 p = vec2( ( az - c - 0.25 - 0.5 * r1.x ) * 0.2618, dy ), a = vec2( p.x, p.y - clamp( p.y, 0.0, H - W ) );
+              vec2 q = p / W + r1 * 9.0;
+              float e = length( a ) - W * ( 1.0 - 0.15 * p.y / H ) + ( noise( q * 2.2 ) * 0.2 + noise( q * 5.7 ) * 0.1 ) * W;
+              if ( e < tE ) { tE = e; tH = H; tN = a / max( length( a ), 1e-5 ); }
+            }
+          }
+          tD = smoothstep( 0.003, -0.002, tE );
+          if ( tD > 0.0 ) {
+            float back = smoothstep( -0.4, 0.85, dot( ring, sunH ) );
+            vec2 sL = normalize( vec2( ring.x * sunH.y - ring.y * sunH.x, vSunDirection.y + 0.15 ) );
+            float bil = noise( ring * 80.0 + dy * 120.0 ) * 0.5 + 0.5;
+            float tLight = mix( 1.0, 0.32, back ) * ( 0.45 + 0.55 * max( dot( tN, sL ), 0.0 ) ) * mix( 0.5, 1.0, smoothstep( 0.0, 0.7, dy / tH ) ) * ( 0.8 + 0.3 * bil );
+            light = mix( light, tLight, tD ); core = mix( core, 0.4, tD ); dens = max( dens, tD );
+            sunColor = mix( sunColor, vSunE * 0.0095 * vec3( 1.0, 0.95, 0.88 ), tD );
+          }
+        }
         float cosT = dot( direction, vSunDirection );
         float silver = pow( max( cosT, 0.0 ), 8.0 ) * ( 1.0 - core ) * 1.6;
         vec3 baseCol = skyAmbient * 1.15 + sunColor * 0.18;
@@ -205,20 +243,20 @@ const CLOUDS = /* glsl */`
         cloudColor = mix( cloudColor, vec3( dot( cloudColor, vec3( 0.33 ) ) ) * 0.55, clamp( ( cov - 0.6 ) * 2.0, 0.0, 1.0 ) );
         cloudColor *= max( dayFactor, 0.035 );
         // low sun: the cumulus deck catches the light longer than the ground and is brighter than the sky round it —
-        // sunlit flanks peach toward the sun and pink away from it, thin rims hot pink, thick bases mauve
+        // sunlit flanks gold-orange toward the sun and salmon away from it, thin rims orange, thick bases a dusky rose
         float cGold = smoothstep( 0.4, 0.14, vSunDirection.y ) * smoothstep( -0.1, 0.0, vSunDirection.y );
         if ( cGold > 0.0 ) {
           float skyL = dot( texColor, vec3( 0.3, 0.45, 0.25 ) ), lit = light * ( 1.0 - core * 0.45 );
-          vec3 g = mix( vec3( 0.8, 0.6, 0.8 ), mix( vec3( 1.0, 0.64, 0.48 ), vec3( 1.0, 0.52, 0.64 ), smoothstep( 0.3, -0.6, cosT ) ), lit ) * ( 1.2 + 1.8 * lit );
-          g += vec3( 1.0, 0.4, 0.55 ) * ( 1.0 - core ) * ( 0.5 + silver );
+          vec3 g = mix( vec3( 0.8, 0.64, 0.56 ), mix( vec3( 1.0, 0.7, 0.4 ), vec3( 1.0, 0.6, 0.5 ), smoothstep( 0.3, -0.6, cosT ) ), lit ) * ( 1.2 + 1.8 * lit );
+          g += vec3( 1.0, 0.52, 0.32 ) * ( 1.0 - core ) * ( 0.5 + silver );
           cloudColor = mix( cloudColor, g * skyL, cGold * 0.9 );
         }
-        // at night the cloud deck is lit from below by the city, brighter than the sky behind it: peach-grey low over
-        // the skyline, violet higher up; thick bases glow most
-        vec3 cityLit = mix( vec3( 0.02, 0.0155, 0.012 ), vec3( 0.021, 0.017, 0.022 ), smoothstep( 0.05, 0.5, dy ) );
-        cloudColor += cityLit * ( 1.0 - dayFactor ) * ( 0.55 + core * 0.6 ) * ( 1.0 + cov );
+        // at night the cloud deck is lit from below by the city, brighter than the sky behind it: sodium orange-grey
+        // low over the skyline, a dimmer brown-grey higher up; thick bases glow most
+        vec3 cityLit = mix( vec3( 0.026, 0.0185, 0.0118 ), vec3( 0.019, 0.0155, 0.0125 ), smoothstep( 0.05, 0.5, dy ) );
+        cloudColor += cityLit * ( 1.0 - dayFactor ) * ( 0.6 + core * 0.7 ) * ( 1.0 + cov );
         float horizon = smoothstep( -0.01, 0.06, direction.y );
-        float alpha = dens * horizon; cloudA = alpha;
+        float alpha = dens * horizon; cloudA = alpha; towerA = tD * horizon;
         // ---- cirrus (~9 km): stretched streaks, very thin
         vec2 C = direction.xz / ( dy + 0.12 ) * 0.5 + time * cloudSpeed * 1500.0;
         vec2 Cs = vec2( C.x * 0.35 + C.y * 0.2, C.y * 1.6 - C.x * 0.3 );
@@ -226,8 +264,9 @@ const CLOUDS = /* glsl */`
         float cirA = cir * 0.16 * smoothstep( 0.02, 0.2, direction.y ) * ( 1.0 - clamp( ( cov - 0.55 ) * 2.5, 0.0, 1.0 ) );
         vec3 cirCol = ( skyAmbient * 0.9 + sunColor * ( 0.9 + pow( max( cosT, 0.0 ), 4.0 ) * 1.2 ) ) * max( dayFactor, 0.035 );
         texColor = mix( texColor, mix( texColor, cirCol, clamp( dot( Fex, vec3( 0.3, 0.45, 0.25 ) ) * 0.8 + 0.2, 0.0, 1.0 ) ), cirA );
-        // grey (not per-channel) aerial mix: per-channel extinction tinted cloud edges purple against the low sun
-        vec3 cloudAerial = mix( texColor, cloudColor, clamp( dot( Fex, vec3( 0.3, 0.45, 0.25 ) ) * 1.4, 0.0, 1.0 ) );
+        // grey (not per-channel) aerial mix: per-channel extinction tinted cloud edges purple against the low sun (the
+        // towers, a solid wall of cloud, stand out of the haze that thins the deck's far edge to nothing)
+        vec3 cloudAerial = mix( texColor, cloudColor, max( clamp( dot( Fex, vec3( 0.3, 0.45, 0.25 ) ) * 1.4, 0.0, 1.0 ), tD * 0.8 ) );
         texColor = mix( texColor, cloudAerial, alpha );
       }
 `;
@@ -243,6 +282,7 @@ export class SkySystem {
     this.boltU = { value: new THREE.Vector4() }; this.lightning = 0;
     { const qs = new URLSearchParams(location.search); if (qs.get('skygain')) this.skyGain = +qs.get('skygain'); if (qs.get('turb')) this.turbBase = +qs.get('turb'); } // look-dev
     this.rainbowU = { value: 0 };
+    this.towersU = { value: 0 };
     this.peakRain = 0; this.rainbowT = 0;
     this.sun = new THREE.Vector3();
     this.moon = new THREE.Vector3(0, -1, 0);
@@ -252,7 +292,7 @@ export class SkySystem {
       const m = sky.material;
       m.uniforms.uNight = U.night; m.uniforms.uRain = U.rain; m.uniforms.uEnv = { value: env ? 1 : 0 };
       m.uniforms.uMoonDir = { value: this.moon }; m.uniforms.uTimeS = U.time; m.uniforms.uRainbow = this.rainbowU; m.uniforms.uSkyGain = this.skyGainU; m.uniforms.uBolt = this.boltU;
-      m.uniforms.uFogCol = U.fogColor; m.uniforms.uCapture = { value: 0 };
+      m.uniforms.uFogCol = U.fogColor; m.uniforms.uCapture = { value: 0 }; m.uniforms.uTowers = this.towersU;
       // swap the stock single-layer cloud sheet for tropical cumulus + cirrus (see CLOUDS)
       let fs = m.fragmentShader;
       const c0 = fs.indexOf('// Clouds'), c1 = fs.indexOf('gl_FragColor = vec4( texColor, 1.0 );');
@@ -343,6 +383,9 @@ export class SkySystem {
     if (this.rainbowT > 0) this.rainbowT -= dt;
     const rbTarget = this.rainbowT > 0 ? Math.min(1, this.rainbowT / 20) * (1 - this.rain * 3) : 0;
     this.rainbowU.value += (Math.max(0, rbTarget) - this.rainbowU.value) * Math.min(1, dt * 0.5);
+    // towering cumulus build through the early afternoon, stand lit through golden hour and are lost in the dark within
+    // the hour after sunset (lit only by the city from below, they stood as flat brown cut-outs on the night skyline)
+    this.towersU.value = THREE.MathUtils.smoothstep(t, 12.5, 15.5) * (1 - THREE.MathUtils.smoothstep(t, 18.8, 19.8));
     // directional light: sun by day, moon by night
     const useSun = sunY > -0.04;
     const ld = useSun ? this.sun : this.moon;
@@ -406,12 +449,13 @@ export class SkySystem {
     // by day the haze is thinner (humid, but the far city keeps its colour); golden hour: the humid air glows — a
     // little more of the peach haze between the camera and the far city
     const gold = (1 - THREE.MathUtils.smoothstep(sunY, 0.12, 0.32)) * THREE.MathUtils.smoothstep(sunY, -0.1, 0.0) * (1 - this.rain);
-    this.scene.fog.density = this.fogBase * THREE.MathUtils.lerp(0.64, 1, night) * (1 + this.rain * 11) * (1 + 0.5 * gold);
+    this.scene.fog.density = this.fogBase * THREE.MathUtils.lerp(0.8, 1, night) * (1 + this.rain * 11) * (1 + 0.5 * gold);
     U.fogColor.value.copy(fog); U.fogDensity.value = this.scene.fog.density;
 
-    // window lighting schedules (fraction of windows lit)
+    // window lighting schedules (fraction of windows lit). The CBD works late: most office floors stay lit through the
+    // evening, emptying from 21:00
     const h = t;
-    const officeSched = h < 6 ? 0.1 : h < 8 ? 0.3 : h < 18 ? 0.6 : h < 21 ? 0.55 - (h - 18) * 0.1 : h < 24 ? 0.25 - (h - 21) * 0.04 : 0.12;
+    const officeSched = h < 6 ? 0.1 : h < 8 ? 0.3 : h < 18 ? 0.6 : h < 21 ? 0.68 - (h - 18) * 0.05 : h < 24 ? 0.53 - (h - 21) * 0.12 : 0.12;
     const resiSched = h < 5 ? 0.06 : h < 7 ? 0.2 : h < 18 ? 0.12 : h < 23 ? 0.5 : 0.28;
     LIT.office.value = officeSched * Math.max(night, 0.0) + (1 - night) * 0.0;
     LIT.resi.value = resiSched * night;
@@ -455,8 +499,8 @@ export class SkySystem {
 
   // The haze colour: the sky (without lightning or rainbow) at 6.5 deg elevation in 8 directions, rendered one
   // pixel each into an 8x1 target (log-encoded, see EXTRA_TAIL) and read back asynchronously — no GPU stall. By day
-  // it is paled toward a light turquoise a shade darker than the sky: humid tropical air scatters near-white, not
-  // Rayleigh blue, but a white haze flattened the far city.
+  // it is paled toward a light blue-grey a shade darker than the sky: humid tropical air scatters near-white, not
+  // Rayleigh blue, but a pure white haze flattened the far city.
   captureHaze() {
     const r = this.renderer;
     const rt = this._hazeRT || (this._hazeRT = new THREE.WebGLRenderTarget(8, 1, { type: THREE.UnsignedByteType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false }));
@@ -483,7 +527,7 @@ export class SkySystem {
       for (let k = 0; k < 3; k++) c[k] /= ws;
       const T = this.hazeTarget.setRGB(...c.map(v => 2 ** (v / 255 * 16 - 12)));
       const l = 0.2126 * T.r + 0.7152 * T.g + 0.0722 * T.b, pale = 0.65 * THREE.MathUtils.smoothstep(sunY, 0.12, 0.4);
-      T.lerp(this._hc.setRGB(l * 0.64, l * 0.95, l * 0.97), pale);
+      T.lerp(this._hc.setRGB(l * 0.86, l * 0.95, l * 1.0), pale);
       if (this._hazeSnap) { this.haze.copy(T); this._hazeSnap = false; }
     }).catch(() => { }); // (a lost readback keeps the last haze colour; the next env refresh tries again)
   }

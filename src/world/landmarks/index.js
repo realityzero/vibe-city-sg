@@ -100,7 +100,7 @@ export async function createLandmarks({ THREE = THREE_NS, city, renderer, qualit
     perLandmark[name] = { tris: triCount(r.group), calls };
   }
   // red aviation lights on every tall roof, the landmarks' and the city's: one draw, at night only
-  const lights = aviationLights([...aviation, ...cityTowerLights(city, exclusions, crowned)]);
+  const lights = aviationLights([...aviation, ...cityTowerLights(city, exclusions, crowned)], quality === 'low');
   group.add(lights);
   updaters.push(() => { lights.visible = U.night.value > 0.02; });
   const stats = { tris: Object.values(perLandmark).reduce((a, b) => a + b.tris, 0), calls: Object.values(perLandmark).reduce((a, b) => a + b.calls, 0), perLandmark };

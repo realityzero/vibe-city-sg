@@ -119,7 +119,7 @@ class Signal {
 export class RoadNet {
   constructor(city) {
     const g = city.data.graph;
-    this.nodes = g.nodes.map(([x, z], i) => ({ id: i, x, z, out: [], inc: [], degree: 0, maxHalfW: 3, signal: null, edges: [] }));
+    this.nodes = g.nodes.map(([x, z], i) => ({ id: i, x, z, out: [], inc: [], degree: 0, maxHalfW: 3, signal: null, box: false, edges: [] }));
     this.lanes = [];
     this.sidewalks = [];
     this.edges = g.edges;
@@ -253,6 +253,10 @@ export class RoadNet {
         l.phase = a < Math.PI / 4 ? 1 : 0; // 0 aligned with ref axis, 1 perpendicular
       }
       n.signal = new Signal(this, Math.random() * 46);
+      // a yellow box (streetdetail paints the hatch; traffic doesn't enter it without room past it): most signalised
+      // crossroads of four-lane roads and wider
+      const h = Math.sin(n.x * 12.9898 + n.z * 78.233) * 43758.5453;
+      n.box = n.degree >= 4 && n.maxHalfW >= 6 && h - Math.floor(h) < 0.75;
     }
   }
 

@@ -132,8 +132,9 @@ export const ANIMS = {
   flee: {
     loop: true, fn: (P, t, c) => {
       gait(P, t, RUN, c);
-      const ph = t / RUN.T * 2 * PI;
-      arm(P, -1, 0.9 + 0.5 * Math.sin(ph * 1.3), 0.7, 0.7 + 0.3 * Math.sin(ph)); arm(P, 1, 1.0 + 0.5 * Math.sin(ph * 1.3 + 2), 0.75, 0.6);
+      // arms pumping hard, elbows tight, hands up by the chest (as the crowd's: held out wide they read as a T-pose)
+      const a = Math.sin(t / RUN.T * 2 * PI);
+      arm(P, -1, 0.35 - 0.85 * a, 0.22, 1.75 + 0.25 * Math.max(0, -a), 0.2, 0.1); arm(P, 1, 0.35 + 0.85 * a, 0.22, 1.75 + 0.25 * Math.max(0, a), 0.2, 0.1);
       add(P, B.head, 0.1, 0.9 * Math.max(0, Math.sin(t * 1.7)), 0); add(P, B.neck, 0, 0.4 * Math.max(0, Math.sin(t * 1.7)), 0);
     },
   },

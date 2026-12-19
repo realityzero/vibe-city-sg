@@ -65,10 +65,10 @@ installTextureRelease();
 const params = new URLSearchParams(location.search);
 const HOSPITAL = new THREE.Vector3(-1585, 0, 818);      // Singapore General Hospital, Outram
 const POLICE_HQ = new THREE.Vector3(-1088, 0, 860);     // Bukit Merah East NPC / Cantonment
-// (facing down Mosque Street to South Bridge Road and the mosque's gate: the first frame of play is the street)
-// (facing the mosque wall, not down the street: a new game fills the safehouse view at load and then cuts to the cold
-// open; looking down busy Mosque Street costs ~80 MB more at that load-to-intro hand-over on the phone)
-export const SAFEHOUSE = { pos: new THREE.Vector3(-392, 0, 404), facing: Math.PI / 2, name: 'Galaxy Pods Capsule Hotel' };
+// (on Mosque Street's kerb, 4 m off Masjid Jamae's wall: pressed to it, the follow view was half wall with a trunk at
+// the lens. Facing along the mosque, not down the street: a new game fills the safehouse view at load and then cuts to
+// the cold open; looking down busy Mosque Street costs ~80 MB more at that load-to-intro hand-over on the phone)
+export const SAFEHOUSE = { pos: new THREE.Vector3(-388.8, 0, 402), facing: Math.PI / 2, name: 'Galaxy Pods Capsule Hotel' };
 const JUMP_KEY = 'vc-jump';
 const START_PARAMS = ['checkpoint', 'mission', 'freeroam', 'skipTitle', 'autostart', 'newgame'];
 
@@ -596,11 +596,14 @@ export class Game {
 
   wireEvents() {
     const ev = this.events;
+    // controls tips wait for a calm moment (ui/attention.js): no chase, race or side job, and not driving fast (with a
+    // margin either side of 30 km/h, so one doesn't flicker at a cruise)
+    this.ui.attention.calm = () => { this._fast = this.player.speed * 3.6 > (this._fast ? 24 : 32); return !this.busy && !this._fast; };
     ev.on('playerDied', r => this.playerDown(r || 'died'));
     ev.on('playerBusted', () => this.playerArrested());
     ev.on('enterVehicle', v => {
       if (this.player.controlsEnabled) this.driveHint(); // (a cutscene that seats Tommy gives it once he has the wheel)
-      this.ui.hud.flashVehicle(v.spec.name); const st = this.audio?.radio; if (st && st.current < 0 && !v.isBike) st.setStation(Math.floor(Math.random() * Math.min(5, st.stations.length))); });
+      const st = this.audio?.radio; if (st && st.current < 0 && !v.isBike) st.setStation(Math.floor(Math.random() * Math.min(5, st.stations.length))); });
     ev.on('exitVehicle', () => { });
     ev.on('vehicleImpact', ({ vehicle, damage }) => { if (vehicle === this.player.vehicle) { this.cameraRig.shake(Math.min(1, damage / 60)); if (damage > 140 && !vehicle.isAircraft) this.player.damage((damage - 140) * 0.03, 'crash'); } });
     ev.on('carjack', () => this.progress.stats.carjacks++);
@@ -965,7 +968,7 @@ export class Game {
       if (v.health <= 0) {
         v.burnT = (v.burnT || 0) + dt;
         // fair warning, GTA-style: the engine burns for six seconds before it goes up
-        if (!v.fireWarned && v === this.player.vehicle) { v.fireWarned = true; this.ui.hint('<b>She\'s on fire!</b> Get out — press <b>F</b> — and run.', '<b>She\'s on fire!</b> Tap <b>EXIT</b> and run.', 4000); this.audio?.sfx?.('wanted_up'); }
+        if (!v.fireWarned && v === this.player.vehicle) { v.fireWarned = true; this.ui.hint('<b>She\'s on fire!</b> Get out — press <b>F</b> — and run.', '<b>She\'s on fire!</b> Tap <b>EXIT</b> and run.', 4000, { urgent: true }); this.audio?.sfx?.('wanted_up'); }
         if (v.burnT > 6) this.explodeVehicle(v);
       }
     }

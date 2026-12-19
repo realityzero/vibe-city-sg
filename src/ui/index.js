@@ -11,6 +11,7 @@ import { Phone } from './phone.js';
 import { showChoice } from './choice.js';
 import { makeStunt, makeFare, makePhoto, makeBarks, makeCollectibles, makeCheat } from './extras.js';
 import { makeTicket, makeFloater, makeViews, makeGoal, makeRaceLights } from './spice.js';
+import { Attention } from './attention.js';
 import { el, wait, keyify, lineMs, fmtMoney, escapeHtml, restartClass } from './util.js';
 
 export { DISTRICTS, districtAt, LANDMARKS } from './districts.js';
@@ -36,6 +37,7 @@ export class UI {
     this.controls = DEFAULT_CONTROLS;
     this.logEntries = [];
     this._gameTime = null;
+    this.attention = new Attention(); // (who may be on screen at once: ui/attention.js)
 
     // gameplay layers (bottom to top)
     const game = layer('vc-layer-game');
@@ -90,11 +92,27 @@ export class UI {
     this._fx.appendChild(this._slowmo);
     this._shave = el('div', 'vc-shave', '<div class="t">Close Shave</div><div class="c"></div>');
     this._fx.appendChild(this._shave);
-    // Fine City tickets, cash floaters, the filming view counter, the one-line objective, drag-race lights (spice.js)
+    this.attention.add('shave', { show: ({ cash, combo }) => {
+      this._shave.lastChild.innerHTML = `+${fmtMoney(cash)}${combo > 1 ? `<span class="x">×${combo}</span>` : ''}`;
+      restartClass(this._shave, 'go');
+      clearTimeout(this._timers.shave); this._timers.shave = setTimeout(() => this.attention.done('shave'), 1500);
+    } });
+    // the note card: mission notes and controls tips take turns in it; one stepped aside for something else comes back
+    // after if it was hardly read
+    const note = name => ({
+      show: n => { n.at = performance.now(); this._timedShow(this._helpEl, keyify(n.text), n.duration, 'help', () => this.attention.done(name)); },
+      yield: n => { this._timedShow(this._helpEl, null, 0, 'help'); if (performance.now() - n.at < n.duration / 2) this.attention.request(name, n); },
+    });
+    this.attention.add('help', note('help'));
+    this.attention.add('tip', note('tip'));
+    this.attention.add('objective', { show: () => { clearTimeout(this._timers.read); this._timers.read = setTimeout(() => this.attention.done('objective'), 4000); } });
+    // Fine City tickets (in the column under the cash), the filming view counter (under them), cash floaters, the
+    // one-line objective, drag-race lights (spice.js)
     this.ticket = makeTicket(this);
-    this.floater = makeFloater(this.hud);
     this.views = makeViews(this.hud.topRight);
+    this.floater = makeFloater(this.hud);
     this.goal = makeGoal(game);
+    this.radar.onSearch = this.goal.search;
     this.raceLights = makeRaceLights(this);
 
     window.addEventListener('keydown', e => {
@@ -147,32 +165,28 @@ export class UI {
 
   objective(text, duration = 7000) {
     this._log({ text, objective: true });
-    this._objAt = performance.now();
-    // on a touch screen a tip up now steps aside and comes back once the new objective has been read
-    if (this.touchMode && this._helpEl.classList.contains('vc-show')) this.help(this._tip.text, this._tip.duration);
+    // (a touch screen reads one thing at once: the note card waits while the new objective is read)
+    if (this.touchMode) this.attention.request('objective');
     this._timedShow(this._objEl, text, duration, 'obj');
     this.goal(text); // (stays up as the one-line objective until the next one or the mission's end)
   }
   /** true while the on-screen touch controls are up (ui/touch.js) */
   get touchMode() { return this.root.classList.contains('vc-touchmode'); }
   /** A controls tip in the player's own terms: the keyboard wording, or the on-screen buttons on a touch screen (there a
-   *  small card under the radar that clears itself sooner: the screen is small and the thumbs are busy). */
-  hint(keys, touch, duration = 6500) { const t = !!touch && this.touchMode; this.help(t ? touch : keys, t ? Math.min(duration, 5500) : duration); }
-  help(text, duration = 6500) {
-    clearTimeout(this._timers.tipWait);
-    if (!text) { this._helpEl.classList.remove('vc-show'); return; }
-    // touch: one tip at a time, and none in the first 4 s of a new objective (the small screen reads one thing at once)
-    this._tip = { text, duration };
-    const wait = this.touchMode ? (this._objAt ?? -1e9) + 4000 - performance.now() : 0;
-    if (wait > 0) { this._helpEl.classList.remove('vc-show'); this._timers.tipWait = setTimeout(() => this.help(text, duration), wait); return; }
-    this._timedShow(this._helpEl, keyify(text), duration, 'help');
+   *  small card under the radar that clears itself sooner: the screen is small and the thumbs are busy). It waits for a
+   *  calm moment with nothing else up (ui/attention.js); urgent: a warning that names a control, shown at once. */
+  hint(keys, touch, duration = 6500, { urgent = false } = {}) {
+    const t = !!touch && this.touchMode, text = t ? touch : keys;
+    if (text) this.attention.request(urgent ? 'help' : 'tip', { text, duration: t ? Math.min(duration, 5500) : duration });
   }
-  _timedShow(elm, html, duration, key) {
+  /** a mission's note on the card (a new one replaces it; on a touch screen it waits for a new objective to be read) */
+  help(text, duration = 6500) { if (text) this.attention.request('help', { text, duration }); }
+  _timedShow(elm, html, duration, key, onEnd) {
     clearTimeout(this._timers[key]);
     if (!html) { elm.classList.remove('vc-show'); return; }
     elm.innerHTML = html;
     elm.classList.add('vc-show');
-    if (duration > 0) this._timers[key] = setTimeout(() => elm.classList.remove('vc-show'), duration);
+    if (duration > 0) this._timers[key] = setTimeout(() => { elm.classList.remove('vc-show'); onEnd?.(); }, duration);
   }
   interactPrompt(text) {
     if (text === this._lastPrompt) return;
@@ -290,10 +304,7 @@ export class UI {
   }
 
   /** near-miss popup (world/juice.js): CLOSE SHAVE, the cash, and the chain multiplier from the second in a row */
-  closeShave(cash, combo = 1) {
-    this._shave.lastChild.innerHTML = `+${fmtMoney(cash)}${combo > 1 ? `<span class="x">×${combo}</span>` : ''}`;
-    restartClass(this._shave, 'go');
-  }
+  closeShave(cash, combo = 1) { this.attention.request('shave', { cash, combo }); }
 
   /** Replay look for stunt slow-motion: vignette, thin bars, blinking REPLAY tag. */
   slowmo(on) { this._slowmo.classList.toggle('on', !!on); this.root.classList.toggle('vc-slowmo-on', !!on); }

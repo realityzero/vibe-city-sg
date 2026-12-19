@@ -273,7 +273,7 @@ export const ACTIONS = [
   // the 4 pm storm: the sky opens in seconds and the street runs for the five-foot ways
   { name: 'storm', t: 16, stage: async page => {
     // (the new game's spawn, down the pavement past the five-foot way)
-    await page.evaluate(() => { const g = __game; g.player.teleport(new (g.player.position.constructor)(-392, 0, 404), -2.14); g.cameraRig.yaw = -2.14; });
+    await page.evaluate(() => { const g = __game; g.player.teleport(new (g.player.position.constructor)(-388.8, 0, 402), -2.14); g.cameraRig.yaw = -2.14; });
     await page.waitForTimeout(5000);
     await page.evaluate(() => __game.weather.downpour(90));
     // (the sky opens over game time: a loaded phone simulates fewer seconds than the wall clock shows)
@@ -298,7 +298,7 @@ export const ACTIONS = [
   } },
   // six o'clock in free roam: Claudia texts what's on tonight, and each event gets a star on the radar
   { name: 'whatson', t: 18, stage: async page => {
-    await page.evaluate(() => { const g = __game; g.player.teleport(new (g.player.position.constructor)(-392, 0, 404), -2.14); g.cameraRig.yaw = -2.49; });
+    await page.evaluate(() => { const g = __game; g.player.teleport(new (g.player.position.constructor)(-388.8, 0, 402), -2.14); g.cameraRig.yaw = -2.49; });
     await page.waitForFunction(() => [...document.querySelectorAll('.vc-text')].some(t => /What's on tonight/.test(t.textContent)), null, { timeout: 30000, polling: 250 });
     await page.waitForTimeout(1200);
   } },
@@ -338,12 +338,19 @@ async function shoot(set, list) {
       const g = __game, V = g.camera.position.constructor, ui = document.getElementById('ui');
       ui.style.display = hud ? '' : 'none';
       if (hud === 'drive') { g.cameraRig.override = null; void g.debugTp(-60, 1000, 0); void g.debugCar('infernus'); g.autopilot.engage({ x: 900, z: 250 }); }
-      else if (hud === 'foot') { g.cameraRig.override = null; g.player.teleport(new V(-392, 0, 404), -2.14); } // (the new game's spawn: game.js SAFEHOUSE)
+      else if (hud === 'foot') { g.cameraRig.override = null; g.player.teleport(new V(-388.8, 0, 402), -2.14); } // (the new game's spawn: game.js SAFEHOUSE)
       else {
         // the player stands near what the camera looks at: traffic and crowds spawn around them, as they would in play
         const at = new V(look[0] + (pos[0] - look[0]) * 0.25, 0, look[2] + (pos[2] - look[2]) * 0.25);
         g.player.teleport(g.safe.find(at) || at, 0); // (on land: one dropped in the bay swam in shot)
         g.cameraRig.override = { position: new V(...pos), lookAt: new V(...look), snap: true, fov: 62 };
+        // traffic kept off the lens: the Flyer's view stands on Sheares Avenue's deck, where a passing van filled it
+        const cam = g.cameraRig.override.position, keep = () => {
+          if (g.cameraRig.override?.position !== cam) return;
+          for (const c of [...g.traffic.cars]) if (c.state === 'drive' && c.pos.distanceTo(cam) < 14) g.traffic.despawn(c);
+          setTimeout(keep, 100);
+        };
+        keep();
       }
     }, [pos, look, hud]);
     await h.page.waitForTimeout(hud === 'drive' ? 9000 : 3500);

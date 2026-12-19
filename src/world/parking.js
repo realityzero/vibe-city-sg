@@ -17,6 +17,7 @@ export class Parking {
     this.roads = new Map(); // cell -> service roads passing through it
     this.cells = new Map(); // cell -> its spots, once found
     this.spots = [];        // spots holding a car now
+    this.shut = new Map();  // id -> an area kept clear of parked cars (an event's footprint), see keepClear
     this.t = 0;
     const roads = game.city.data.roads;
     for (let i = 0; i < roads.length; i++) {
@@ -80,6 +81,18 @@ export class Parking {
     return out;
   }
 
+  /** keep area { x, z, yaw, x0, x1, z0, z1 } (x0..x1 across, z0..z1 along its own frame) clear of parked cars while
+   *  something stands there (the getai's stage and chairs), or give it back (null): cars parked in it go at once */
+  keepClear(id, area) { if (area) this.shut.set(id, area); else this.shut.delete(id); this.t = 0; }
+  _shut(s) {
+    for (const a of this.shut.values()) {
+      const c = Math.cos(a.yaw), sn = Math.sin(a.yaw), dx = s.x - a.x, dz = s.z - a.z, lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      // (a spot's centre within half a car of the area: its body would stand in it)
+      if (lx > a.x0 - 2.5 && lx < a.x1 + 2.5 && lz > a.z0 - 2.5 && lz < a.z1 + 2.5) return true;
+    }
+    return false;
+  }
+
   update(dt) {
     if ((this.t -= dt) > 0) return;
     this.t = 0.5;
@@ -96,10 +109,10 @@ export class Parking {
     const idx = []; for (let i = 0; i < want.length; i += 2) idx.push(i);
     idx.sort((a, b) => want[a] - want[b]);
     const keep = new Set(); for (let k = 0; k < Math.min(this.max, idx.length); k++) keep.add(want[idx[k] + 1]);
-    for (const s of this.spots) if (!keep.has(s)) { if (s.car) T.despawn(s.car); s.car = null; s.gone = false; }
+    for (const s of this.spots) if (!keep.has(s) || (s.car && this._shut(s))) { if (s.car) T.despawn(s.car); s.car = null; s.gone = false; }
     this.spots = [...keep];
     // (not into a spot where a real vehicle stands: the player's car after a teleport, say)
     const vs = this.game.vehicles || [];
-    for (const s of this.spots) if (!s.car && !s.gone && !vs.some(v => Math.hypot(v.position.x - s.x, v.position.z - s.z) < 6)) s.car = T.park(s);
+    for (const s of this.spots) if (!s.car && !s.gone && !vs.some(v => Math.hypot(v.position.x - s.x, v.position.z - s.z) < 6) && !this._shut(s)) s.car = T.park(s);
   }
 }

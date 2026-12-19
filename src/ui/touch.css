@@ -88,14 +88,21 @@
 /* texts drop in under the pause and radio buttons, right of the radar: the whole left column below is the stick's */
 .vc-touchmode .vc-texts { top: calc(max(calc(var(--t) * 8.5), 32px) + var(--u) * 4.6); left: calc(var(--u) * 29 + var(--sl)); }
 .vc-touchmode .vc-text { width: min(38vw, calc(var(--u) * 80)); }
-/* the small screen reads one or two things at once: a speech bubble gives way to dialogue, the views pill to the clip
-   card (which carries the views and the hashtag), a toast to the clip card or a text (it sits where they do), and a
-   clip card to a phone call */
-.vc-touchmode:has(.vc-sub.vc-show) .vc-barks, .vc-touchmode:has(.vc-clip.on) .vc-views, .vc-touchmode:has(.vc-clip.on) .vc-toasts,
+/* a text is one line, sender and the start of it, until tapped open (ui/phone.js tapText): a chevron says there's more */
+.vc-touchmode .vc-text:not(.open) { grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; padding-top: calc(var(--u) * .8); padding-bottom: calc(var(--u) * .8); }
+.vc-touchmode .vc-text:not(.open) .ic { grid-row: auto; width: calc(var(--u) * 2.8); height: calc(var(--u) * 2.8); }
+.vc-touchmode .vc-text:not(.open) .fr span { display: none; }
+.vc-touchmode .vc-text:not(.open) .msg { margin-top: 0; max-height: 1.35em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; animation: none; }
+.vc-touchmode .vc-text.more:not(.open)::after { content: "▾"; font: 700 calc(var(--u) * 2.2)/1 var(--f-ui); color: var(--cyan-hi); }
+.vc-touchmode .vc-text.open { animation-name: vc-textopen; animation-timing-function: ease; }
+@keyframes vc-textopen { 0% { opacity: 1; transform: none; } 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-30%); } }
+/* the small screen reads one or two things at once: a speech bubble gives way to dialogue, a toast to the clip card or
+   a text (it sits where they do), and a clip card to a phone call */
+.vc-touchmode:has(.vc-sub.vc-show) .vc-barks, .vc-touchmode:has(.vc-clip.on) .vc-toasts,
 .vc-touchmode:has(.vc-text) .vc-toasts, .vc-touchmode:has(.vc-phone.on) .vc-clip { visibility: hidden; }
 .vc-touchmode .vc-flash-zone { right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--t) * 57 + var(--sb)); }
-/* the district's name gives way to the views pill above it; the car's name is on the speedometer already */
-.vc-touchmode:has(.vc-views.on) .vc-flash-zone, .vc-touchmode .vc-flash-vehicle { visibility: hidden; }
+/* the district's name gives way to the views pill above it */
+.vc-touchmode:has(.vc-views.on) .vc-flash-zone { visibility: hidden; }
 .vc-touchmode .vc-phone { right: auto; left: calc(var(--u) * 3 + var(--sl)); bottom: calc(var(--t) * 34 + var(--sb)); scale: .62; transform-origin: bottom left; }
 .vc-touchmode .vc-bottom { bottom: calc(var(--u) * 3.5 + var(--sb)); width: min(70vw, calc(100vw - var(--t) * 112), calc(var(--u) * 120)); }
 .vc-touchmode .vc-map-zoom button { width: max(calc(var(--u) * 4.4), 40px); height: max(calc(var(--u) * 4.4), 40px); }

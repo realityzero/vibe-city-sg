@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../../gfx/globals.js';
+import { NOISE, TENANCY } from '../../gfx/shaderlib.js';
 
 export { THREE, U };
 
@@ -488,8 +489,9 @@ float lmWinBox(float f, float w, float a, float b) {
  * Facade material with procedural window grid driven by the `facade` attribute (metres along wall, metres up).
  * opts: wall, glass colors; cell [colW, floorH]; frame [marginX, sill, head]; lit fraction; warm/cool lights.
  * At night rooms light the way the city's towers do (gfx/materials.js), in levels of detail each the mean of the one
- * below, so a far skyline reads as floors lit and never as confetti: the room; its tenancy (an office floor's span of
- * 6-12 bays, two or three rooms of a hotel or flat: `homes`); a block of 6 floors, as one full-width band; the building.
+ * below, so a far skyline reads as floors lit and never as confetti. Offices light by the tenant (gfx/shaderlib.js
+ * TENANCY: whole floors, all round or one side of the core) over a lobby lit all evening; a hotel's or flat's two or
+ * three rooms light together (`homes`), in blocks of 6 floors lit about the building's share.
  * A `hotel` lights room by room at an even occupancy instead (no tenancies, no blocks): its rooms blur into each
  * floor's band once they are a few pixels wide, the bands into the building once floors are about two.
  */
@@ -532,16 +534,18 @@ export function facadeMaterial(opts = {}) {
     sh.uniforms.uAccA = { value: new THREE.Color(o.accentA) };
     sh.uniforms.uAccB = { value: new THREE.Color(o.accentB) };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 facade;\nvarying vec2 vFacade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 facade;\nvarying vec2 vFacade;\nvarying vec2 vSide;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;\nvSide = (modelMatrix * vec4(objectNormal, 0.0)).xz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec2 vFacade;
+varying vec2 vFacade, vSide;
 uniform float uNight, uLit, uLitI, uSeed, uBands, uYMin;
 uniform vec3 uWall, uGlass, uFrame, uWarm, uCool, uWallGlow, uWallGlowY, uAccA, uAccB; uniform float uAccent, uCurtains, uVary, uHomes, uHotel;
 uniform vec2 uCell; uniform vec4 uRough;
 ${GLSL_HASH}
 ${GLSL_WINBOX}
+${NOISE}
+${TENANCY}
 float fWin, fFar; vec2 fId, fF, fFw;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
@@ -566,47 +570,60 @@ float fWin, fFar; vec2 fId, fF, fFw;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uNight > 0.0 && uHotel > 0.5) {
   // a hotel: a room is lit at its floor's occupancy, brighter or dimmer by its lamps and curtains. The occupancy drifts
-  // smoothly from floor to floor (value noise over three floors), so floors of fuller and emptier rooms make gentle
-  // horizontal bands. Rooms under ~4 px wide melt into their floor's band, and the bands into the building once three
-  // floors are under ~2 px: no blotches of lit and dark rooms on a far tower, and no stripes finer than a pixel to crawl
+  // smoothly from floor to floor (value noise over three floors) about a coarser drift (over ten floors, and along
+  // ~40 m of facade), so floors of fuller and emptier rooms make gentle horizontal bands. Rooms under ~4 px wide melt
+  // into their floor's band, and the bands into the coarse drift once three floors are under ~2 px: no blotches of lit
+  // and dark rooms on a far tower, no stripes finer than a pixel to crawl, and no flat even glow either. A dark room
+  // keeps a little light (the corridor's under its door, the city's on its curtains): not a black hole in the slab
+  float dc = fId.y / 10.0, ci = floor(dc), ct = smoothstep(0.0, 1.0, dc - ci);
+  float coarse = uLit * (0.82 + 0.36 * mix(lmHash(vec2(ci * 0.53 + 7.0, uSeed * 13.0)), lmHash(vec2(ci * 0.53 + 7.53, uSeed * 13.0)), ct)) * (0.9 + 0.2 * vnoise(vec2(vFacade.x / 40.0, uSeed)));
   float dy = fId.y / 3.0, di = floor(dy), dt = smoothstep(0.0, 1.0, dy - di);
-  float floorLit = uLit * (0.85 + 0.3 * mix(lmHash(vec2(di * 0.71 + 2.0, uSeed * 31.0)), lmHash(vec2(di * 0.71 + 2.71, uSeed * 31.0)), dt));
+  float floorLit = min(coarse * (0.88 + 0.24 * mix(lmHash(vec2(di * 0.71 + 2.0, uSeed * 31.0)), lmHash(vec2(di * 0.71 + 2.71, uSeed * 31.0)), dt)), 1.0);
   float hr = lmHash(fId * 1.37 + uSeed), dh = lmHash(fId * 2.1 + 9.0);
-  float room = (hr < floorLit ? 1.0 : 0.0) * (dh < uCurtains ? 0.6 + 0.2 * dh / uCurtains : 0.88 + 0.12 * dh);
+  float room = (hr < floorLit ? 1.0 : 0.12) * (dh < uCurtains ? 0.6 + 0.2 * dh / uCurtains : 0.88 + 0.12 * dh);
   float roomAvg = uCurtains * 0.7 + (1.0 - uCurtains) * (0.88 + 0.06 * (1.0 + uCurtains));
   // (floor-to-ceiling glass: lit rooms side by side run together into the floor's band)
   float pane = (0.8 + 0.2 * smoothstep(0.0, 0.3, min(fF.x, 1.0 - fF.x))) * (0.75 + 0.25 * (1.0 - fF.y));
   vec2 lod = vec2(smoothstep(0.2, 0.45, max(fFw.x, fFw.y * 0.8)), smoothstep(0.8, 1.6, fFw.y));
-  float L = mix(mix(room * pane, floorLit * roomAvg * 0.8, lod.x), uLit * roomAvg * 0.8, lod.y);
+  float L = mix(mix(room * pane, mix(0.12, 1.0, floorLit) * roomAvg * 0.8, lod.x), mix(0.12, 1.0, coarse) * roomAvg * 0.8, lod.y);
   vec3 col = mix(mix(uWarm, uCool, step(0.7, lmHash(fId + 3.1 + uSeed))), mix(uWarm, uCool, 0.3), lod.x);
   totalEmissiveRadiance += col * L * uLitI * fWin * uNight;
 } else if (uNight > 0.0) {
-  // the block of 6 floors this room is in, and its share of lit rooms about the building's
-  float blkF = mod(fId.y, 6.0), blkY = fId.y - blkF;
-  float blkLit = clamp(uLit * mix(1.0 - 0.65 * (1.0 - 0.6 * uHomes), 1.0 + 0.65 * (1.0 - 0.6 * uHomes), lmHash(vec2(blkY * 0.37, uSeed * 59.0))), 0.0, 1.0);
-  // the room's tenancy: an office tenant's span of a floor, lit floors of a block running together (each floor's rank
-  // in it a rotation of 0..5, a span lit with a chance ramping down over two ranks from the block's share); a hotel's
-  // or flat's few rooms, lit at the block's share
-  float spanW = uHomes > 0.5 ? 2.0 + step(0.5, fract(uSeed * 3.1)) : 6.0 + floor(lmHash(vec2(fId.y * 1.37, uSeed * 61.0)) * 7.0);
-  float span = floor((fId.x + spanW * lmHash(vec2(fId.y * 2.11 + 3.0, uSeed * 7.0))) / spanW);
-  float hBlk = lmHash(vec2(blkY * 1.91 + 5.0, uSeed * 43.0)), hs = lmHash(vec2(span * 7.7 + fId.y * 1.31, uSeed * 17.0));
-  float rank = mod(blkF * (hBlk < 0.5 ? 1.0 : 5.0) + floor(fract(hBlk * 7.0) * 6.0), 6.0);
-  bool spanOn = uVary < 0.01 || (uHomes > 0.5 ? hs < blkLit : rank + 2.0 * hs < blkLit * 6.0 + 0.5 * min(blkLit * 6.0, 1.0));
   float hr = lmHash(fId * 1.37 + uSeed), dh = lmHash(fId * 2.1 + 9.0);
-  float on = spanOn && hr < 0.94 ? 1.0 : 0.0;   // (a room or two of a lit span dark)
+  float on, share, tenant, colLod, glow = 0.0;
+  if (uHomes > 0.5) {
+    // a hotel's or flat's few rooms lit together at the share of the block of 6 floors they are in (about the building's)
+    float blkY = fId.y - mod(fId.y, 6.0);
+    float blkLit = clamp(uLit * mix(0.74, 1.26, lmHash(vec2(blkY * 0.37, uSeed * 59.0))), 0.0, 1.0);
+    float spanW = 2.0 + step(0.5, fract(uSeed * 3.1));
+    tenant = floor((fId.x + spanW * lmHash(vec2(fId.y * 2.11 + 3.0, uSeed * 7.0))) / spanW);
+    bool spanOn = uVary < 0.01 || lmHash(vec2(tenant * 7.7 + fId.y * 1.31, uSeed * 17.0)) < blkLit;
+    on = spanOn && hr < 0.94 ? 1.0 : 0.0;   // (a room or two of a lit span dark)
+    // the share lit: the rooms up close; the block where floors go under ~1.5 px; the building where blocks do
+    vec2 lod = vec2(smoothstep(0.5, 0.85, max(fFw.y, fFw.x / spanW)), smoothstep(3.0, 5.0, fFw.y));
+    share = mix(mix(spanOn ? 1.0 : 0.0, blkLit, lod.x), uVary < 0.01 ? 1.0 : uLit, lod.y);
+    colLod = lod.x;
+  } else {
+    // an office: the tenant's floors, its lobby lit all evening (a desk or two lit on a dark floor)
+    vec2 side = normalize(vSide + 1e-4);
+    bool lobby = vFacade.y < uCell.y;
+    tenant = tenantRun(fId.y, uSeed);
+    on = uVary < 0.01 || lobby || tenantFloor(fId.y, uSeed, side, uLit) > 0.5 ? step(hr, 0.96) : step(hr, 0.03);
+    share = uVary < 0.01 || lobby ? 1.0 : tenantLit(fId.y + fF.y, fFw.y, uSeed, side, uLit);
+    colLod = smoothstep(0.6, 2.0, fFw.y);
+    glow = tenantGlow(fFw.y);
+  }
   // lamps and curtains by the room (an office's open plan varies little); a room's light falls off toward its side
   // walls and the ceiling line: soft panes, not solid lit rectangles
   float dim = mix(0.8, dh < uCurtains ? 0.18 + 0.2 * dh : 0.55 + 0.45 * dh, uVary * (0.4 + 0.6 * uHomes));
   float pane = (0.55 + 0.45 * smoothstep(0.0, 0.42, min(fF.x, 1.0 - fF.x))) * (0.75 + 0.25 * (1.0 - fF.y));
-  vec3 lc = mix(uWarm, uCool, step(0.72, lmHash(vec2(span, fId.y) + 3.1 + uSeed)));
-  // the share lit, level by level: the room up close; its tenancy where columns go sub-pixel; the block where
-  // floors go under ~1.5 px; the building where blocks do
-  vec2 lod = vec2(smoothstep(0.5, 0.85, max(fFw.y, fFw.x / spanW)), smoothstep(3.0, 5.0, fFw.y));
+  // (offices mostly cool white LED, the odd tenant warm; homes mostly warm)
+  float coolS = uHomes > 0.5 ? 0.28 : 0.75;
+  vec3 lc = mix(uWarm, uCool, step(1.0 - coolS, lmHash(vec2(tenant, fId.y * uHomes) + 3.1 + uSeed)));
   float farLit = smoothstep(0.3, 1.1, max(fFw.x, fFw.y));
-  float share = mix(mix(spanOn ? 1.0 : 0.0, blkLit, lod.x), uVary < 0.01 ? 1.0 : uLit, lod.y);
-  float litAmt = mix(on, share * 0.94, farLit);
+  float litAmt = mix(glow, 1.0, mix(on, share * 0.94, farLit));
   float dimAvg = mix(0.8, uCurtains * (0.18 + 0.1 * uCurtains) + (1.0 - uCurtains) * (0.775 + 0.225 * uCurtains), uVary * (0.4 + 0.6 * uHomes));
-  vec3 col = mix(lc, mix(uWarm, uCool, 0.28), lod.x);
+  vec3 col = mix(lc, mix(uWarm, uCool, coolS), colLod);
   totalEmissiveRadiance += col * litAmt * uLitI * mix(dim * pane, dimAvg * 0.72, farLit) * fWin * uNight;
 }
 if (uNight > 0.0) {
@@ -614,7 +631,7 @@ if (uNight > 0.0) {
   totalEmissiveRadiance += uWallGlow * (1.0 - fWin) * uNight * (uWallGlowY.z + (1.0 - uWallGlowY.z) * up * up);
 }`);
   };
-  mat.customProgramCacheKey = () => 'lmfacade6';
+  mat.customProgramCacheKey = () => 'lmfacade8';
   return mat;
 }
 
@@ -667,25 +684,27 @@ export function roofCorners(ring, y) {
 
 /**
  * Red aviation obstruction lights on the tall roofs (points: [x, y, z, ...]), all one Points draw: never under 3 px,
- * so the far skyline keeps its red pinpricks, each flashing slowly out of step with the rest. Hidden by day.
+ * so the far skyline keeps its red pinpricks, each flashing slowly out of step with the rest. Hidden by day. On a
+ * phone (`low`) never under 2 px and half as bright: its frame is drawn at a fraction of the screen's resolution and
+ * upscaled, and at 3 px and full strength each light bloomed into a red ball on every roof corner.
  */
-export function aviationLights(points) {
+export function aviationLights(points, low = false) {
   const n = points.length / 3, R = rng(91), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   g.setAttribute('phase', new THREE.Float32BufferAttribute(Float32Array.from({ length: n }, R), 1));
   g.computeBoundingSphere();
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 } },
+    uniforms: { uTime: U.time, uNight: U.night, uPxH: { value: 1000 }, uMinPx: { value: low ? 2 : 3 }, uGain: { value: low ? 3.5 : 7 } },
     vertexShader: /* glsl */`
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      attribute float phase; uniform float uTime, uNight, uPxH; varying float vA;
+      attribute float phase; uniform float uTime, uNight, uPxH, uMinPx, uGain; varying float vA;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = max(3.0, 1.2 * projectionMatrix[1][1] * 0.5 * uPxH / -mv.z);
-        vA = uNight * (0.5 + 0.5 * smoothstep(0.55, 0.85, 0.5 + 0.5 * sin(uTime * 1.9 + phase * 6.2832)));
+        gl_PointSize = max(uMinPx, 1.2 * projectionMatrix[1][1] * 0.5 * uPxH / -mv.z);
+        vA = uGain * uNight * (0.5 + 0.5 * smoothstep(0.55, 0.85, 0.5 + 0.5 * sin(uTime * 1.9 + phase * 6.2832)));
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */`
@@ -695,7 +714,7 @@ export function aviationLights(points) {
         #include <logdepthbuf_fragment>
         vec2 c = gl_PointCoord - 0.5; float d = dot(c, c);
         if (d > 0.25) discard;
-        gl_FragColor = vec4(vec3(7.0, 0.4, 0.22) * vA * (1.0 - 3.2 * d), 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.057, 0.031) * vA * (1.0 - 3.2 * d), 1.0);
       }`,
   });
   const pts = new THREE.Points(g, mat);
