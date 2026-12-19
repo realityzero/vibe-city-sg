@@ -48,19 +48,20 @@ float aaLine(float x, float hw) { float w = max(fwidth(x) * PIXEL_FOOT, 1e-4) * 
 // B-spline, which rounds off the steps the artwork itself has (a letter's diagonal, a few texels wide) at the price of
 // some softness. A smoothstep on the texel fraction, the one-tap alternative, sharpens the steps into squares. Five
 // bilinear taps (the cross; the corner weights, a few percent, dropped) along each axis: bilinear below 1.5 pixels a
-// texel, Catmull-Rom from 3, the B-spline from 6; less magnified, one plain tap. gx, gy: uv's footprint (in uv a
-// displayed pixel), which picks the mip as in textureGrad.
+// texel, Catmull-Rom from 3, the B-spline from 6. Only where both axes are magnified, so from the full-size image
+// (textureLod 0: five textureGrads with anisotropy doubled the phone profile's frame on a street of shopfronts); less
+// magnified, one plain tap. gx, gy: uv's footprint (in uv a displayed pixel), which picks the mip as in textureGrad.
 export const MAGNIFY = /* glsl */`
 vec4 textureMag(sampler2D t, vec2 uv, vec2 gx, vec2 gy) {
   vec2 size = vec2(textureSize(t, 0)), q = max(abs(gx), abs(gy)) * size; // texels a pixel
   vec2 m = 1.0 - smoothstep(0.33, 0.67, q), b = 1.0 - smoothstep(0.17, 0.33, q);
-  if (m.x + m.y == 0.0) return textureGrad(t, uv, gx, gy);
+  if (max(q.x, q.y) >= 0.67) return textureGrad(t, uv, gx, gy);
   vec2 p = uv * size - 0.5, i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f;
   vec2 w0 = mix(f2 - 0.5 * (f + f3), (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, b) * m, w3 = mix(0.5 * (f3 - f2), f3 / 6.0, b) * m;
   vec2 w2 = mix(f, mix(0.5 * f + 2.0 * f2 - 1.5 * f3, (1.0 + 3.0 * (f + f2 - f3)) / 6.0, b), m), w12 = 1.0 - w0 - w3;
   vec2 t0 = (i - 0.5) / size, t12 = (i + 0.5 + w2 / w12) / size, t3 = (i + 2.5) / size;
-  vec4 c = textureGrad(t, t12, gx, gy), l = textureGrad(t, vec2(t0.x, t12.y), gx, gy), r = textureGrad(t, vec2(t3.x, t12.y), gx, gy);
-  vec4 d = textureGrad(t, vec2(t12.x, t0.y), gx, gy), u = textureGrad(t, vec2(t12.x, t3.y), gx, gy);
+  vec4 c = textureLod(t, t12, 0.0), l = textureLod(t, vec2(t0.x, t12.y), 0.0), r = textureLod(t, vec2(t3.x, t12.y), 0.0);
+  vec4 d = textureLod(t, vec2(t12.x, t0.y), 0.0), u = textureLod(t, vec2(t12.x, t3.y), 0.0);
   vec4 s = (c * w12.x * w12.y + (l * w0.x + r * w3.x) * w12.y + (d * w0.y + u * w3.y) * w12.x) / (w12.y + w12.x * (1.0 - w12.y));
   return clamp(s, min(min(c, l), min(min(r, d), u)), max(max(c, l), max(max(r, d), u)));
 }
