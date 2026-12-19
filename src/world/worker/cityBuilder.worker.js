@@ -274,8 +274,9 @@ const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 
 // ---------- palettes ----------
 const PAL = {
-  // (greys and grey-greens, a bronze, one faint blue: all-blue mirror glass drowned the skyline's icons)
-  glass: [0x6e7d7c, 0x3f4b4a, 0x8e9692, 0x6a5f52, 0x4f6e64, 0x30383a, 0x7b8a8c, 0x55625f, 0x9ea7a3],
+  // (greys and grey-greens, bronzes, a teal and a blue-green, one faint blue: all-blue mirror glass drowned the
+  // skyline's icons)
+  glass: [0x6e7d7c, 0x3f4b4a, 0x8e9692, 0x6a5f52, 0x4f6e64, 0x30383a, 0x7b8a8c, 0x55625f, 0x9ea7a3, 0x46717a, 0x5a8480, 0x7d6a4e],
   office: [0xd9d4c7, 0xc9c6bd, 0xb8b4aa, 0xe6e1d3, 0xa9a59b, 0xcfc4b0, 0x9c9a94],
   resi: [0xf1ede4, 0xe9e2d0, 0xdcd6cb, 0xf3e7d3, 0xe0e6e8, 0xd8cfc0],
   hdb: [0xf2efe6, 0xefe9da, 0xe8e4dc, 0xe9eef0, 0xf1e6d6, 0xe4ece0, 0xf3e3df, 0xe6e3ee, 0xf4ecd2],
@@ -288,7 +289,13 @@ const PAL = {
   station: [0x8f9aa0],
   canopy: [0xc2c4c2, 0x9fa3a4],
 };
-const ROOF_DEFAULT = { flat: 0x9b9891, terracotta: 0xa4553a, dark: 0x5b5d60, green: 0x5e8a6e };
+// the older commercial blocks (1960s-80s slab offices and walk-ups in mosaic tile or painted render: cream, buff,
+// salmon, terracotta, the odd celadon): a third of the offices and low-rise blocks without an OSM colour
+const PAL_OLD = [0xe6d3ae, 0xd8bf96, 0xdcae92, 0xc08a6a, 0xb7917a, 0xe3c7b5, 0xcdb79a, 0xafbdb5];
+// flat roofs without an OSM colour: mostly bare concrete screed in its shades of weathering, some coated in green or
+// red-oxide waterproofing, a blue-grey membrane, the odd bitumen-dark one (HDB blocks: the concretes only)
+const ROOF_DEFAULT = { dark: 0x5b5d60, flat: [0x9b9891, 0x8f8c86, 0xa7a49d, 0x858079, 0x9e9a92, 0x7c7a75, 0x6f8b72, 0x86a08a, 0x98624e, 0x8a98a0, 0x66686a] };
+const FLAT_CONCRETES = 6;
 const ROOF_CLAY = [0x9c5b36, 0x8f5a3a, 0xa86a42, 0x7f523a, 0x936147, 0x8a5a40, 0xa07050, 0x6f5548, 0xb06a40, 0x80604e, 0x94603c, 0x7a4e34];
 const pick = (arr, s) => arr[Math.floor(s * arr.length) % arr.length];
 const ROOF_CLAY_LIN = ROOF_CLAY.map(h => srgbToLin(c3(h))), FIREWALL_LIN = srgbToLin(c3(0xd6d0c3)); // (terrace roofs)
@@ -599,7 +606,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     let wallHex = painted.get(b.id) ?? b.c;
     let palette = style === STYLE.glass ? PAL.glass : style === STYLE.office ? PAL.office : style === STYLE.resi ? PAL.resi : style === STYLE.hdb ? PAL.hdb : style === STYLE.shophouse ? PAL.shophouse : style === STYLE.civic ? PAL.civic : style === STYLE.industrial ? PAL.industrial : style === STYLE.parking ? PAL.parking : style === STYLE.station ? PAL.station : style === STYLE.canopy ? PAL.canopy : PAL.lowrise;
     if ((wallHex == null || wallHex < 0) && style === STYLE.shophouse && !b.noPhys) wallHex = shopColour(cx, cz, seed);
-    else if (wallHex == null || wallHex < 0) wallHex = pick(palette, seed);
+    else if (wallHex == null || wallHex < 0) wallHex = pick((style === STYLE.office || style === STYLE.lowrise) && hash1(b.id * 4.3) < 0.35 ? PAL_OLD : palette, seed);
     let wallCol = srgbToLin(c3(maxwell ? 0xe8dcbc : wallHex));
     if (style === STYLE.glass && b.c != null) wallCol = mixc(wallCol, srgbToLin(c3(pick(PAL.glass, seed))), 0.5);
     // accent colour packed into aF2.w as hue index for HDB/shophouse shutters, + 128 * building use (tools/building-uses.mjs:
@@ -958,7 +965,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       // weathered Marseille/clay tiles in many shades, the odd re-roofed grey one
       if (roofShape && (style === STYLE.shophouse || style === STYLE.civic || style === STYLE.lowrise)) roofHex = seed < 0.88 ? pick(ROOF_CLAY, hash1(b.id * 2.3)) : ROOF_DEFAULT.dark;
       else if (roofShape) roofHex = ROOF_DEFAULT.dark;
-      else roofHex = ROOF_DEFAULT.flat;
+      else roofHex = ROOF_DEFAULT.flat[Math.floor(hash1(b.id * 5.3) * (isHdb ? FLAT_CONCRETES : ROOF_DEFAULT.flat.length))];
     }
     let roofCol = srgbToLin(c3(roofHex));
     // OSM roof:colour "red" etc. reads as plastic: pull pitched heritage roofs towards weathered clay
@@ -1240,7 +1247,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     }
 
     // ---- rooftops: lift-motor room, plant (AC condensers, water tanks, cooling towers), antenna masts, and
-    // flat "decal" quads in the roof material: 20 helipad, 21 pool, 22 roof garden, 23 solar array (uv in aRoof.zw)
+    // flat "decal" quads in the roof material: 20 helipad, 21 pool, 22 roof garden, 23 solar array, 24 a cooling
+    // tower's fan deck (uv in aRoof.zw)
     const flatTop = !roofShape && style !== STYLE.canopy && style !== STYLE.parking && style !== STYLE.station;
     const ro = flatTop && top > 9 && area > 120 ? obb(outer) : null;
     if (ro && pip(ro.cx, ro.cz, outer)) {
@@ -1291,10 +1299,9 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const i3 = ch.roofs.rv(box[3][0], roofY + hh, box[3][1], 0, 1, 0, rc, roofAttr);
         ch.roofs.tri(i0, i2, i1); ch.roofs.tri(i0, i3, i2);
       }
-      // decal quad helper (in the roof material, 6 cm above the slab)
-      const decal = (kind, a, q, ha, hq, rot = 0) => {
+      // decal quad helper (in the roof material, 6 cm above the slab, or at y)
+      const decal = (kind, a, q, ha, hq, rot = 0, y = roofY + 0.06, col = roofCol) => {
         TAG = OT + 'r.decal';
-        const y = roofY + 0.06, col = roofCol;
         const cs = Math.cos(rot), sn = Math.sin(rot);
         const corner = (sa, sq) => { const la = sa * ha * cs - sq * hq * sn, lq = sa * ha * sn + sq * hq * cs; return P(a + la, q + lq); };
         const pts = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
@@ -1330,6 +1337,45 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           const kind = lrand(k + 60);
           const col = srgbToLin(c3(kind < 0.45 ? 0xd2d4d2 : kind < 0.7 ? 0x9da4a8 : kind < 0.85 ? 0x6f7a80 : 0x5a7d9a));
           boxGeo(S, x, roofY, z, ha, (big ? 2.2 : 0.9) + lrand(k + 70) * 0.8, hq, col);
+        }
+        // at one end of the roof, clear of the lift room and the decks in its middle: a tower's bank of cooling towers
+        // (two to four cells across the roof, the fans' dark wells under their shrouds: from the air the fans are what
+        // reads as plant), or on a lower block now and then a pressed-steel water tank
+        const end = (lrand(80) < 0.5 ? -1 : 1), plantBox = (a, q, ha, hq, h, col) => {
+          const c = [P(a - ha, q - hq), P(a + ha, q - hq), P(a + ha, q + hq), P(a - ha, q + hq)], [mx, mz] = P(a, q);
+          for (let i = 0; i < 4; i++) {
+            const p = c[i], r = c[(i + 1) % 4], len = Math.hypot(r[0] - p[0], r[1] - p[1]);
+            let nx = (r[1] - p[1]) / len, nz = -(r[0] - p[0]) / len;
+            if (nx * ((p[0] + r[0]) / 2 - mx) + nz * ((p[1] + r[1]) / 2 - mz) < 0) { nx = -nx; nz = -nz; }
+            quadGeo(S, [p[0], roofY, p[1]], [r[0], roofY, r[1]], [r[0], roofY + h, r[1]], [p[0], roofY + h, p[1]], [nx, 0, nz], col);
+          }
+          return c;
+        };
+        // (stepped in from the end until it fits a chamfered or tapering plan, never into the middle: the lift room, a
+        // pool or a roof garden take up to 30% of the roof's length either side of it, a helipad 10 m)
+        const fit = (ha, hq, gap) => {
+          const clear = Math.max(ro.L * 0.31, top > 150 ? 10.5 : 0);
+          for (let a = ro.L * 0.5 - ha - gap; a - ha > clear; a -= 2.5) if (inside(end * a, 0, ha + 0.4, hq + 0.4)) return end * a;
+          return null;
+        };
+        if ((style === STYLE.glass || style === STYLE.office || style === STYLE.resi || style === STYLE.civic) && top > 45 && ro.L > 26 && ro.Wd > 9) {
+          TAG = 's.cooling';
+          const h = 3 + lrand(82) * 1.2, col = srgbToLin(c3(pick([0xb4b8b6, 0x9fb0b6, 0xa9b5a6, 0xc4c6c2], lrand(83))));
+          for (let n = Math.min(2 + Math.floor(lrand(81) * 3), Math.floor((ro.Wd - 3) / 3.6)); n >= 2; n--) {
+            const a = fit(1.8, n * 1.8, 1.5);
+            if (a === null) continue;
+            plantBox(a, 0, 1.8, n * 1.8, h, col);
+            for (let k = 0; k < n; k++) decal(24, a, (k + 0.5 - n / 2) * 3.6, 1.8, 1.8, 0, roofY + h, col);
+            break;
+          }
+        } else if (top <= 45 && r0 >= 0.45 && r0 <= 0.82 && ro.L > 22 && ro.Wd > 8) {
+          TAG = 's.tank';
+          const ha = 1.6 + lrand(84) * 0.8, hq = 1.3 + lrand(85) * 0.7, a = fit(ha, hq, 1.2);
+          if (a !== null) {
+            const col = srgbToLin(c3(pick([0x9aa7ab, 0xb5bab8, 0x7f97a6], lrand(86))));
+            const c = plantBox(a, 0, ha, hq, 2.4, col);
+            quadGeo(S, [c[0][0], roofY + 2.4, c[0][1]], [c[1][0], roofY + 2.4, c[1][1]], [c[2][0], roofY + 2.4, c[2][1]], [c[3][0], roofY + 2.4, c[3][1]], [0, 1, 0], col);
+          }
         }
       }
       // antenna masts / lightning spires on the tallest towers
