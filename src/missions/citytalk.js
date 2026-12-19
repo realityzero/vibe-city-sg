@@ -1,8 +1,8 @@
 // The city remembers: what the player just did comes back a little later on the radio (a news bulletin over the
 // station, subtitled in its colour, when a station is on) or as a text from someone who heard about it — a big
-// fine, a clip going viral, beating (or losing to) Ah Beng, driving into the Merlion, a jump over the river, an
-// arrest, the side jobs, a Kena Stomp post. Lines are templates per event with the district dropped in, and a district's own colour
-// ({crowd}: who there is talking about it). On the radio it's the news desk (one newsreader on every station, the way
+// camera fine, a clip going viral, beating (or losing to) Ah Beng, driving into the Merlion, a jump over the river, an
+// arrest, the side jobs, a Kena Stomp post (a text only). Lines are templates per event with the district dropped in,
+// and a district's own colour ({crowd}: who there is talking about it). On the radio it's the news desk (one newsreader on every station, the way
 // the city's stations share their bulletins), voiced through the radio chain with the music dipped under it; texts
 // are read, not heard. One mention at a time, 8-25 s after the fact, at most one every 40 s, never over mission
 // dialogue or another line; a memory nobody got round to fades.

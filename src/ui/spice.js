@@ -8,9 +8,10 @@ import { el, fmtMoney, fmtCount, restartClass } from './util.js';
 
 /** Notice of offence, stamped FINE CITY: { what, amount, detail, flash, warning, by, stamp } (flash: a camera saw it;
  *  warning: a warning letter, the amount struck through and stamped WARNING instead; by: who issues it, the Traffic
- *  Police unless said; stamp: another stamp, STOMPED). The camera's flash goes off at once; the slip lands in the column under the cash once the moment and the
- *  column are free (ui/attention.js: a CLOSE SHAVE or a clip card first, and one that comes up as it lands sends it
- *  back to land after), and after LAND_MS settles into a one-line stub that a clip card takes the place of. */
+ *  Police unless said; stamp: another stamp, STOMPED). The camera's flash goes off at once; the slip lands in the
+ *  column under the cash once the moment and the column are free (ui/attention.js: a CLOSE SHAVE or a clip card first,
+ *  and one that comes up as it lands sends it back to land after), and after LAND_MS settles into a one-line stub that
+ *  a clip card takes the place of. */
 const LAND_MS = 1500, STUB_MS = 3200, OUT_MS = 400;
 export function makeTicket(ui) {
   const t = el('div', 'vc-ticket', `<div class="slip"><div class="hd">Traffic Police · Notice of Offence</div><div class="what"></div>

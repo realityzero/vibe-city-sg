@@ -31,7 +31,7 @@ const INDOORS = 30;          // m: he follows him in under a hawker centre's roo
 const RESEND = 50;           // s after one gave up before the next comes
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), NONE = [], BLIP = [{ x: 0, z: 0, type: 'police' }];
 
 // The offences: `on` the game event that is the act and `test` which of those count; `heat` the phones it puts on the
 // meter; `fine` the officer's composition fine for it (S$0: ticketed on the spot already); `by` who sends the officer;
@@ -63,10 +63,11 @@ export const OFFENCES = {
   },
 };
 // who reads the posts and comes for him: `ride` an e-scooter (the street-life director's) or on foot, at `speed` m/s
-// (his sprint is 7.4); his uniform; what he says setting off, once he's running, writing it up, and giving up
+// (his sprint is 7.4); his uniform; what he says setting off, once he's running, writing it up, and giving up (bark
+// kind 'officer': a bubble, voiced once there are takes, never a traffic cop's "Step out of the car!" under it)
 const AGENCY = {
   nea: {
-    name: 'NEA', speed: 4.6, ride: false, top: 0x9cc0e4, bottom: 0x1f2a44, acc: 0xe9e4d6, worn: CROWD_ACC.lanyard,
+    name: 'NEA', speed: 4.6, ride: false, top: 0x1f8a5e, bottom: 0x1d2126, acc: 0xeeeeea, worn: CROWD_ACC.cap | CROWD_ACC.lanyard,
     call: ['Excuse me! NEA! Stop there please!', 'Sir! NEA! I saw your video!'],
     run: ['Sir, don\'t run! Running also must pay!', 'Wah, still run ah?'],
     caught: ['Sir, your IC please. You are on Stomp, you know or not?', 'This one I must write, sir. Very viral.'],
@@ -93,7 +94,7 @@ export class KenaStomp {
     this.posts = 0;           // posts ever (tests/scratch/stomp.mjs)
     this.drainT = 0; this.queueT = 0; this.scanT = 0; this.sendT = 0;
     this.last = new Map();    // offence -> time it was last posted
-    this.beats = [];          // acts being reacted to, oldest first: { row, id, poster, crowd, pos, t, said }
+    this.beats = [];          // acts being reacted to, oldest first: { row, id, poster, shouter, crowd, pos, t, said }
     this.officer = null;      // { p, agency, state: 'come' | 'write' | 'go', t, best (closest yet), stuckT, ob (traffic waits), open (he may go in), ... }
     this.told = false; this.toldOfficer = false;
     for (const [id, row] of Object.entries(OFFENCES)) game.events.on(row.on, e => { if (!row.test || row.test(e)) this.commit(id, e?.pos ?? game.player.position, e?.crowd); });
@@ -106,21 +107,22 @@ export class KenaStomp {
   commit(id, pos, crowd) {
     const g = this.game, row = OFFENCES[id], now = performance.now() / 1000;
     if (!g.fines.free() || now - (this.last.get(id) ?? -1e9) < REPOST) return;
-    const poster = crowd ? crowd[crowd.length - 1] : this.witness(pos.x, pos.z); // (a queue's: the back of it)
+    // (a queue's own: the one he cut in front of shouts, and someone off to the side with a clear view posts it)
+    const poster = this.witness(pos.x, pos.z, crowd) ?? crowd?.[crowd.length - 1], shouter = crowd?.[0] ?? poster;
     if (!poster) return; // (nobody saw: nobody posts)
     this.last.set(id, now);
     this.heat = Math.min(MAX, this.heat + row.heat); this.drainT = 0;
     this.record.push(id); this.posts++;
-    this.beats.push({ row, id, poster, crowd: crowd || null, pos: pos.clone(), t: 0, said: false });
+    this.beats.push({ row, id, poster, shouter, crowd: crowd || null, pos: pos.clone(), t: 0, said: false });
     g.events.emit('kenaStomp', { id, heat: this.heat });
   }
 
   /** who saw it from a phone's distance off (x, z), the aunties and uncles first; not someone running or down, nor a
-   *  diner */
-  witness(x, z) {
+   *  diner, nor one of `not` (a queue: they stand in each other's shot) */
+  witness(x, z, not) {
     let best = null, bd = 1e9;
     for (const p of this.game.peds.peds) {
-      if (p.script || p.sitting || p.state === 'knocked' || p.state === 'flee' || p.state === 'dive') continue;
+      if (p.script || p.sitting || p.state === 'knocked' || p.state === 'flee' || p.state === 'dive' || not?.includes(p)) continue;
       const d = Math.hypot(p.pos.x - x, p.pos.z - z), s = Math.abs(d - SHOT) - (KAYPOH.has(p.variant) ? 6 : 0);
       if (d > 3 && d < SEEN_R && s < bd) { bd = s; best = p; }
     }
@@ -150,11 +152,11 @@ export class KenaStomp {
       B.t += dt;
       if (B.said || B.t < REACT) continue;
       B.said = true;
-      const p = B.poster;
+      const p = B.poster, s = B.shouter;
       if (!g.peds.peds.includes(p)) continue;
       this.film(p, 10);
-      for (const q of B.crowd ? B.crowd.slice(0, 2) : this.near(p)) this.film(q, 8);
-      g.bark('hit', p.pos, 0.4, { text: pick(B.row.say), voice: p.variant === 'auntie' || p.look?.fem ? 'auntie' : undefined });
+      for (const q of B.crowd ? B.crowd.slice(0, 3) : this.near(p)) this.film(q, 8);
+      g.bark('hit', s.pos, 0.4, { text: pick(B.row.say), voice: s.variant === 'auntie' || s.look?.fem ? 'auntie' : undefined });
       if (!this.told) { this.told = true; g.ui.help('<b>Kena Stomp!</b> Someone filmed that and posted it. Three phones on the <b>Kaypoh</b> meter and the authorities come for you.', 7000); }
     }
     const B = this.beats[0], p = B.poster;
@@ -203,7 +205,7 @@ export class KenaStomp {
       if (!p) return;
       dress(p, agency);
       this.officer = { p, agency, state: 'come', t: 0, best: 1e9, stuckT: 0, ob: { x, z, r: 0.5 }, yelled: false, ran: false, wrote: false, open: false, scanT: 0 };
-      g.bark('police', p.pos, 0, { text: pick(agency.call) });
+      g.bark('officer', p.pos, 0, { text: pick(agency.call) });
       if (!this.toldOfficer) {
         this.toldOfficer = true;
         g.ui.hint(`An <b>${agency.name}</b> officer saw the video and is coming with a summons. Hold <b>Shift</b> to sprint away, or take it.`, `An <b>${agency.name}</b> officer saw the video and is coming with a summons. Hold <b>RUN</b> to get away, or take it.`, 7000, { urgent: true });
@@ -230,9 +232,9 @@ export class KenaStomp {
     const dx = P.position.x - p.pos.x, dz = P.position.z - p.pos.z, d = Math.hypot(dx, dz) || 1;
     if (O.state === 'come') {
       if (P.vehicle || P.state === 'dead' || !g.fines.free()) return this.giveUp(false);
-      if (d < REACH) { O.state = 'write'; O.t = 0; p.yaw = yawTo(dx, dz); p.anim = A.talk; p.cadence = 0; g.bark('police', p.pos, 0, { text: pick(ag.caught) }); return; }
+      if (d < REACH) { O.state = 'write'; O.t = 0; p.yaw = yawTo(dx, dz); p.anim = A.talk; p.cadence = 0; g.bark('officer', p.pos, 0, { text: pick(ag.caught) }); return; }
       if (d < O.best - 0.4) { O.best = d; O.stuckT = 0; } else if ((O.stuckT += dt) > STUCK || d > LOSE) return this.giveUp(true);
-      if (!O.ran && O.stuckT > 1.2) { O.ran = true; g.bark('police', p.pos, 0, { text: pick(ag.run) }); }
+      if (!O.ran && O.stuckT > 1.2) { O.ran = true; g.bark('officer', p.pos, 0, { text: pick(ag.run) }); }
       const step = Math.min(d - REACH * 0.7, ag.speed * dt), sx = dx / d * step, sz = dz / d * step;
       if ((O.scanT -= dt) <= 0) { O.scanT = 0.25; O.open = d < INDOORS && g.safe.insideBuilding(P.position.x, P.position.z, 0.25); }
       if (!O.open) peds.tryMove(p, sx, sz);
@@ -270,7 +272,7 @@ export class KenaStomp {
 
   giveUp(outrun) {
     const O = this.officer;
-    if (outrun) this.game.bark('police', O.p.pos, 0, { text: pick(O.agency.lost) });
+    if (outrun) this.game.bark('officer', O.p.pos, 0, { text: pick(O.agency.lost) });
     this.sendT = RESEND;
     this.leave();
   }
@@ -284,10 +286,15 @@ export class KenaStomp {
   }
 
   /** the officer on the radar while he comes */
-  blips() { const O = this.officer; return O?.state === 'come' ? [{ x: O.p.pos.x, z: O.p.pos.z, type: 'police' }] : []; }
+  blips() {
+    const O = this.officer;
+    if (O?.state !== 'come') return NONE;
+    BLIP[0].x = O.p.pos.x; BLIP[0].z = O.p.pos.z; return BLIP;
+  }
 }
 
-// an enforcement officer's uniform: the agency's shirt tucked into dark trousers, its lanyard or cap, black shoes
+// an enforcement officer's uniform: the agency's shirt (NEA's green, LTA's hi-vis) tucked into dark trousers, a cap
+// (and NEA's lanyard), black shoes
 function dress(p, ag) {
   const L = p.look, C = L.colors;
   C.top = ag.top; C.bottom = ag.bottom; C.acc = ag.acc; C.shoes = 0x121212; C.hair = HAIR.black;
