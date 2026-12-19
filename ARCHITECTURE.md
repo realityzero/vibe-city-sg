@@ -198,11 +198,12 @@ for a while, so allocation *churn* during the load matters as well as what stays
   and bumboats in one instanced draw (`trackBodies`; each car keeps last frame's matrix, 64 B), the duck and dragon
   boats likewise (`trackInstances`), hero vehicles one each (`trackRigid`); each pixel whose surface (from the depth
   buffer) lies in the box moves through the box's two poses — exact for a rigid body and its wheels, 36 vertices an
-  object (redrawing the cars' geometry instead cost twice the GPU time on busy streets, in 2-3x the draws). People draw their geometry: hero people through last
-  frame's bones (`trackSkinned`), the crowd each person in this frame's pose carried from last frame's place and
-  heading (`CROWD_MOTION`; the limbs' own motion, under a pixel for 99.8% of crowd pixels, is left to the clip; the
-  far crowd moves a tenth of a pixel a frame and has none). Their pixels are reprojected along the motion and
-  accumulate like the static world (sharp edges, no stair-steps); the history's alpha remembers where a mover stood,
+  object (redrawing the cars' geometry instead cost twice the GPU time on busy streets, in 2-3x the draws). The
+  crowd draws a body-wide box per person too (`CROWD_MOTION`, from last frame's place and heading; the limbs' own
+  motion, under a pixel for 99.8% of crowd pixels, is left to the clip; the far crowd moves a tenth of a pixel a frame
+  and has none). Hero people, up close, draw their geometry through last frame's bones (`trackSkinned`). Their pixels
+  are reprojected along the motion and accumulate like the static world (sharp edges, no stair-steps); the history's
+  alpha remembers where a mover stood,
   so the static world refuses the history it left (no trail) and a mover takes only history a mover left (nothing
   fades in like a ghost). What stands still draws nothing (the camera's reprojection is exact for it). Four small
   programs, compiled with the first frame (the warm-up). Memory: two RGBA8 histories (~3 MB each) and the RG8 motion

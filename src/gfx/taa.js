@@ -69,8 +69,8 @@ void main() {
   if (any(lessThan(l, vLo)) || any(greaterThan(l, vHi))) discard;
   gl_FragColor = motionOut(uViewProj * w, vToPrev * w);
 }`;
-// the motion box: a unit cube, stretched to each object's bounds
-const MOTION_BOX = (() => {
+/** the motion box: a unit cube, stretched to each object's bounds */
+export const MOTION_BOX = (() => {
   const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0.5, 0.5, 0.5);
   const b = new THREE.BufferGeometry(); b.setAttribute('position', g.getAttribute('position')); b.setIndex(g.index);
   return b;
@@ -80,7 +80,7 @@ const MOTION_BOX = (() => {
 const unwarmed = [];
 let collector = null; // the pass collecting this frame's movers
 
-/** whether two poses differ by less than shows (a parked car's physics settling moves it by fractions of a millimetre) */
+/** whether two poses differ by less than shows (a parked car's physics settling: fractions of a millimetre) */
 function samePose(a, b) {
   for (let i = 0; i < 16; i++) if (Math.abs(a.elements[i] - b.elements[i]) > 1e-4) return false;
   return true;
@@ -95,7 +95,7 @@ function motionMaterial(vertexShader, fragmentShader, uniforms, kind) {
 
 /** A material drawing a rigid mover's motion vectors (see BOX_VERT): `pose` (GLSL in main(), after `pars`); uPrevModel
  * is the object's last matrixWorld, uBoxMin / uBoxMax its box. kind: 'mesh' | 'instanced'. */
-function boxMotionMaterial({ pars = '', pose = 'M = modelMatrix; P = uPrevModel; lo = uBoxMin; hi = uBoxMax;', kind = 'mesh' } = {}) {
+export function boxMotionMaterial({ pars = '', pose = 'M = modelMatrix; P = uPrevModel; lo = uBoxMin; hi = uBoxMax;', kind = 'mesh' } = {}) {
   return Object.assign(motionMaterial(BOX_VERT('uniform mat4 uPrevModel;\nuniform vec3 uBoxMin, uBoxMax;\n' + pars, pose), BOX_FRAG, {
     uPrevModel: { value: new THREE.Matrix4() }, uBoxMin: { value: new THREE.Vector3() }, uBoxMax: { value: new THREE.Vector3(1, 1, 1) },
   }, kind), { side: THREE.BackSide });
@@ -112,7 +112,8 @@ export function motionBounds(box, margin = 0.08) {
   min.y = Math.max(min.y, 0.1);
   return new THREE.Box3(min, box.max.clone().addScalar(margin));
 }
-const motionBox = box => { const b = motionBounds(box); return { uBoxMin: { value: b.min }, uBoxMax: { value: b.max } }; };
+/** the uniforms of an object's motion box (see boxMotionMaterial) */
+export const motionBox = box => { const b = motionBounds(box); return { uBoxMin: { value: b.min }, uBoxMax: { value: b.max } }; };
 
 /**
  * Draws `object`'s motion vectors after each frame it is drawn in, with `material` (it may be shared: `values` holds
@@ -152,7 +153,8 @@ const BODIES_MOTION = boxMotionMaterial({ kind: 'instanced', pars: 'attribute ma
 
 /** Motion vectors of many rigid bodies (up to `max`) in one draw, each in a box of its own, drawn in the frames
  * `object` is. Before each draw `fill(add)` offers every body: add(m, i, last, j, box) — its matrix this frame at
- * m[i..i+15], last frame's at last[j..j+15], its box in its own space (motionBounds) — and those that moved are drawn.
+ * m[i..i+15], last frame's at last[j..j+15], its box in its own space (motionBounds) — and those that moved are
+ * drawn.
  * `commit()` and `restart()` as trackMotion's, for every body. */
 export function trackBodies(object, max, { fill, commit, restart }) {
   const attr = n => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
@@ -193,10 +195,10 @@ const RIGID_MOTION = boxMotionMaterial();
 /** Motion vectors of a rigid object (with whatever rides on it) within `box`, in its own space. */
 export function trackRigid(object, box) { return trackMotion(object, RIGID_MOTION, { values: motionBox(box) }); }
 
-// A mover whose parts move apart (people) is drawn again in full, each vertex through this frame's pose and last
-// frame's, kept to what the frame's depth shows of it. `body` (GLSL in main(), after `pars`) moves `transformed` and
-// `prev`, the vertex in object space this frame and last (`position` to begin with), as the object's own vertex
-// shader does; uPrevModel, the object's last matrixWorld, is applied after.
+// A mover whose parts move apart (the people up close) is drawn again in full, each vertex through this frame's pose
+// and last frame's, kept to what the frame's depth shows of it. `body` (GLSL in main(), after `pars`) moves
+// `transformed` and `prev`, the vertex in object space this frame and last (`position` to begin with), as the object's
+// own vertex shader does; uPrevModel, the object's last matrixWorld, is applied after.
 const GEOMETRY_VERT = (pars, body) => /* glsl */`
 uniform mat4 uViewProj, uPrevViewProj, uPrevModel;
 varying vec4 vCur, vPrev;
@@ -216,7 +218,7 @@ void main() {
   gl_FragColor = motionOut(vCur, vPrev);
 }`;
 /** A material drawing the motion vectors of a mover's geometry (see GEOMETRY_VERT). kind: 'mesh' | 'skinned'. */
-export function geometryMotionMaterial({ pars = '', body = '', uniforms = {}, kind = 'mesh' } = {}) {
+function geometryMotionMaterial({ pars = '', body = '', uniforms = {}, kind = 'mesh' } = {}) {
   return motionMaterial(GEOMETRY_VERT(pars, body), GEOMETRY_FRAG, { uPrevModel: { value: new THREE.Matrix4() }, ...uniforms }, kind);
 }
 
