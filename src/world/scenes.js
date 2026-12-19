@@ -281,7 +281,7 @@ class Seating {
     } else if (kind === 'playground') {
       // toddlers with a grandparent or the helper in the morning; after school (still in uniform) the children, one or
       // two grown-ups watching from the edge of the mat
-      const kids = Math.round(Math.max(1.5 * bump(t, 8.5, 11.5), (2 + 4 * h) * bump(t, 15.25, 19.25)) * (0.6 + 0.4 * Math.random()));
+      const kids = Math.round(Math.max(1.5 * bump(t, 8.5, 11.5), (3 + 4 * h) * bump(t, 15.25, 19.25)) * (0.7 + 0.3 * Math.random()));
       if (!kids) return out;
       const small = t < 13, spots = PLAY_SPOTS.slice().sort(() => Math.random() - 0.5);
       for (const [lx, lz, sy, fx, fz, anim] of spots.slice(0, kids)) {

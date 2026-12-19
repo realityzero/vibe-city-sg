@@ -23,7 +23,7 @@ for (const t of [10, 16.5]) {
     g.cameraRig.override = { position: new V(x + 9, 3.2, z + 9), lookAt: new V(x, 0.6, z), snap: true, fov: 62 };
     await new Promise(r => setTimeout(r, 5000));
     const near = g.peds.peds.filter(p => p.pose && Math.hypot(p.pos.x - x, p.pos.z - z) < 8);
-    return { at: [Math.round(x), Math.round(z)], fromView: Math.round(bd), kids: near.filter(p => p.look.height < 1.5).length, grownUps: near.filter(p => p.look.height >= 1.5).length };
+    return { at: [Math.round(x), Math.round(z)], fromView: Math.round(bd), kids: near.filter(p => p.variant === 'student' && p.look.height < 1.5).length, grownUps: near.filter(p => p.variant !== 'student').length };
   });
   console.log(`t ${t}: ${JSON.stringify(r)}`);
   await h.page.screenshot({ path: `${OUT}/${Q}-${t}.png` });
