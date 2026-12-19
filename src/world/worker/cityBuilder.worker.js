@@ -1031,6 +1031,13 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
             wQuad(soff[k], soff[j], B, A, N_DOWN, sCol, [0, 0], [l, 0], [l, 1], [0, 1], pf, f2c, ch.walls);
             wQuad(A, B, [B[0], e + 0.06, B[2]], [A[0], e + 0.06, A[2]], [ez / l, 0, -ex / l], sCol, [0, e - 0.3], [l, e - 0.3], [l, e + 0.06], [0, e + 0.06], pf, f2c);
           }
+          // the raised roof's overhang closed underneath, out from the top of the louvres (seen from below, its slopes
+          // face away: the sky showed through, and the roof floated over a gap)
+          const inU = box(Li, Wi, y2);
+          for (let k = 0; k < 4; k++) {
+            const j = (k + 1) % 4, A = up[k], B = up[j], l = Math.hypot(B[0] - A[0], B[2] - A[2]) || 1;
+            wQuad(inU[k], inU[j], B, A, N_DOWN, sCol, [0, 0], [l, 0], [l, 1], [0, 1], pf, f2c, ch.walls);
+          }
           TAG = OT + 'r.main';
         } else if (shopGable) {
           TAG = OT + 'r.terrace';
