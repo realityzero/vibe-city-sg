@@ -937,13 +937,13 @@ ${SHOP_UNIT_SETUP}
             interior = c * (lampCol * lampI * lm * 0.45 + dayI);
           } else {
             // ceiling lighting: rooms read brighter towards the top of the glazing
-            float grad = resi ? 1.0 : mix(mix(0.45, 1.3, smoothstep(lo.y, hi.y, cf.y)), 0.875, far);
+            float grad = resi ? 1.0 : mix(mix(0.45, 1.3, smoothstep(lo.y, hi.y, cf.y)), 0.875, farA.y);
             interior = roomBase * 0.7 * (lampCol * lampI * 0.55 * grad + dayI);
           }
           // blinds / curtains
           float wy = (cf.y - lo.y) / max(hi.y - lo.y, 0.01);
           float blind = 1.0 - hv * (resi ? 0.9 : 0.35);  // offices: roller blinds only part-way down
-          float blindM = mix(step(blind, wy), resi ? 0.45 : 0.175, far);   // (far: the mean drop)
+          float blindM = mix(step(blind, wy), resi ? 0.45 : 0.175, farA.y);   // (floors sub-pixel: the mean drop)
           if (blindM > 0.0 && !shopG && !lobby) {
             vec3 bc = resi ? mix(vec3(0.7, 0.55, 0.4), vec3(0.85, 0.82, 0.75), h2) : vec3(0.42, 0.42, 0.4);
             bc *= 0.85 + 0.15 * aaPulse(fy0 * 12.0 + 0.5, 0.5);
