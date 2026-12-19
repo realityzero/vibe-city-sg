@@ -188,15 +188,17 @@ function bodyGeometry(rows, cols) {
   return g;
 }
 
-// the mane: a hood round the back of the head in two tiers, each from one side of the face to the other and framing
-// it (from the front the mane is half as wide again as the face), flaring to a hem cut into pointed flame-like
-// lappets and creased between them. The upper rounds over the crown; the lower
-// hangs from under it round the body, standing off it by `off` (at the back / at its front edges). [top, hem y at the
-// back / at its front edges, angle of its front edges from the back, lappets, depth of their points; the upper's plan:
-// centre x and radii x / z at the hem]
+// the mane: a hood round the back of the head in three stepped tiers, each from one side of the face to the other and
+// framing it (from the front the mane is half as wide again as the face), each a thick slab flaring to a hem cut into
+// pointed lappets, creased between them, their tips turned out; each tier hangs from under the one above and stands
+// out less, so from the side the mane comes down the back in steps. The top one rounds over the crown; the others wrap
+// the neck and the body, standing off it by `off` (at the back / at its front edges) round its section between `sec`.
+// [top, hem y at the back / at its front edges, angle of its front edges from the back, lappets, depth of their points,
+// thickness; the top one's plan: centre x and radii x / z at the hem]
 const HOOD = [
-  { top: 8.55, hem: [6.35, 6.9], span: 2.45, lobes: 6, dip: 0.42, cx: -0.3, r: [1.55, 1.55] },
-  { top: 7.0, hem: [4.2, 4.75], span: 2.3, lobes: 8, dip: 0.5, off: [0.4, 0.5] },
+  { top: 8.55, hem: [6.45, 6.95], span: 2.45, lobes: 6, dip: 0.4, thick: 0.22, cx: -0.3, r: [1.55, 1.55] },
+  { top: 7.3, hem: [5.45, 6.0], span: 2.36, lobes: 7, dip: 0.42, thick: 0.5, off: [0.7, 0.62], sec: [5.6, 6.4] },
+  { top: 6.2, hem: [4.35, 4.85], span: 2.26, lobes: 8, dip: 0.45, thick: 0.4, off: [0.48, 0.45], sec: [4.4, 5.6] },
 ];
 function hoodTier(t, nu, nv) {
   const pos = [], uv = [];
@@ -207,17 +209,17 @@ function hoodTier(t, nu, nv) {
     const c = Math.cos(th), sn = Math.sin(th);
     if (t.r) {
       // domed over the crown, flaring down to the hem, each flap rounded and its point turned out
-      const d = 1 - Math.min(1, v / 0.38), k = Math.sqrt(1 - d * d) * (1 + 0.08 * v * v + 0.12 * tip * v * v * v + 0.03 * flap * v) * (1 - 0.1 * crease);
+      const d = 1 - Math.min(1, v / 0.38), k = Math.sqrt(1 - d * d) * (1 + 0.08 * v * v + 0.18 * tip * v * v * v + 0.03 * flap * v) * (1 - 0.1 * crease);
       pos.push(t.cx - t.r[0] * k * c, y, t.r[1] * k * sn);
     } else {
-      // the body's section pushed out along its normal: the cape hugs the chest at its front edges
-      const b = section(clamp(y, 4.2, 5.6)), nx = -c / b.a, nz = sn / b.b, l = Math.hypot(nx, nz);
-      const off = lerp(t.off[0], t.off[1], Math.pow(side, 1.5)) * (0.7 + 0.3 * v) + 0.1 * tip * v * v * v + 0.05 * flap * v - 0.12 * crease;
+      // the body's section pushed out along its normal: the tier hugs the chest at its front edges
+      const b = section(clamp(y, t.sec[0], t.sec[1])), nx = -c / b.a, nz = sn / b.b, l = Math.hypot(nx, nz);
+      const off = lerp(t.off[0], t.off[1], Math.pow(side, 1.5)) * (0.7 + 0.3 * v) + 0.2 * tip * v * v * v + 0.05 * flap * v - 0.12 * crease;
       pos.push(b.cx - b.a * c + nx / l * off, y, b.b * sn + nz / l * off);
     }
     uv.push(i / nu * 3, v * 2);
   }
-  return thickShell(pos, uv, nu, nv, new V3(-0.2, (t.top + t.hem[0]) / 2, 0), 0.09);
+  return thickShell(pos, uv, nu, nv, new V3(-0.2, (t.top + t.hem[0]) / 2, 0), t.thick);
 }
 
 // the tail: out of the waves at the front of the left flank, up it, over and back down into a coil, tapering
@@ -321,19 +323,23 @@ function pectoralLobe(s, nu, nv) {
   return thickShell(pos, uv, nu, nv, new V3(1.25, 5.0, -s), 0.07);
 }
 
-/** the base: a low mound of waves in blue mosaic, longer fore and aft than across, rolling out from under the statue
- * in ridges with sharp white-tiled crests and rising at its front into a breaking crest. uv: metres across its surface
- * (each ring a whole number of tiles round, no seam); `tile`: 1 + how white the tiles are there (see MOSAIC_GLSL). */
+/** the base: a low mound of waves in blue mosaic, longer fore and aft than across: rolls of wave sweeping out from
+ * under the statue and round it, rounded, a thin line of white tiles along each crest over the navy, each rounding over
+ * at the rim, and rising at its front into a breaking crest. uv: metres across its surface (each ring a whole
+ * number of tiles round, no seam); `tile`: 1 + how white the tiles are there (see MOSAIC_GLSL). */
+const ROLLS = 15;
 function waveBase(lod) {
-  const nr = Math.max(10, Math.round(30 * lod)), na = Math.max(16, Math.round(64 * lod)), pos = [], white = [];
+  const nr = Math.max(10, Math.round(30 * lod)), na = Math.max(30, Math.round(ROLLS * 8 * lod)), pos = [], white = [];
   for (let j = 0; j <= nr; j++) for (let i = 0; i <= na; i++) {
     const r = j / nr, a = i / na * Math.PI * 2, front = Math.exp(-Math.pow(Math.atan2(Math.sin(a), Math.cos(a)) / 0.55, 2));
-    const crest = 0.6 * front * ss(0.5, 0.82, r) * (1 - ss(0.86, 1, r)), plan = r * (1 + 0.07 * Math.sin(a * 3 + 0.4) + 0.04 * Math.sin(a * 5 + 1.3));
-    // the ridges: steep-faced, peaked, with broad troughs between (a raised sine), rolling outward
-    const ridge = Math.pow(0.5 + 0.5 * Math.sin(r * 17 - 0.8 + 0.8 * Math.sin(a * 2)), 2.6), env = (1 - r) * Math.sqrt(r);
-    const y = 0.82 * Math.pow(Math.max(0, 1 - Math.pow(r, 4)), 0.35) + 0.75 * (ridge - 0.3) * env + crest;
-    pos.push(0.3 + 3.3 * plan * Math.cos(a), y, 2.4 * plan * Math.sin(a));
-    white.push(Math.max(ss(0.72, 0.97, ridge) * ss(0.05, 0.2, env), ss(0.45, 0.58, crest)));
+    const crest = 0.55 * front * ss(0.5, 0.82, r) * (1 - ss(0.86, 1, r));
+    // a roll's section: round-topped, pinched into a groove where it meets the next; each sweeps round as it runs out
+    const f = a / (Math.PI * 2) * ROLLS + 1.4 * r * r, roll = Math.pow(Math.abs(Math.cos(Math.PI * (f - Math.round(f)))), 0.7);
+    const plan = r * (1 + 0.05 * Math.sin(a * 3 + 0.4) + 0.035 * roll * ss(0.7, 1, r));
+    // the mound rounds over at the rim, roll by roll
+    const y = 0.7 * Math.pow(Math.max(0, 1 - Math.pow(r, 3)), 0.45) + 0.2 * (roll - 0.6) * ss(0.12, 0.45, r) * (1 - 0.5 * ss(0.85, 1, r)) + crest;
+    pos.push(0.3 + 3.3 * plan * Math.cos(a), Math.max(0, y), 2.4 * plan * Math.sin(a));
+    white.push(Math.max(ss(0.93, 0.99, roll) * ss(0.2, 0.45, r) * (1 - ss(0.88, 0.97, r)), ss(0.45, 0.55, crest)));
   }
   // uv: distance along each ring (scaled to a whole number of tiles) and down each spoke
   const P = (i, j) => (j * (na + 1) + i) * 3, d = (p, q) => Math.hypot(pos[p] - pos[q], pos[p + 1] - pos[q + 1], pos[p + 2] - pos[q + 2]);
@@ -623,7 +629,7 @@ export function buildMerlion(city, quality, renderer, env = {}) {
   const body = floodlit(tex, lamps, cols, { base: 0xe9e5dc, rough: 0.6, scales: true });
   const stone = floodlit(tex, lamps, cols, { base: 0xe6e1d6, rough: 0.7, mosaic: true });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2c2a27, roughness: 0.9 });
-  const plinth = new THREE.MeshStandardMaterial({ color: 0x8f8c86, roughness: 0.85 }); // grey granite
+  const plinth = new THREE.MeshStandardMaterial({ color: 0x5e5a54, roughness: 0.85 }); // dark granite
   const group = new THREE.Group(); group.name = 'Merlion';
   const pois = [], colliders = [];
   const parts = { stone: [], body: [] }, B = new Bucket(), jets = []; // both statues: one draw per material, one for their jets
