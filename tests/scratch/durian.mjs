@@ -1,7 +1,7 @@
 // The durian, end to end in free roam (world/durians.js): take one off the nearest fruit display, throw it at someone
 // (G; on a phone the THROW button, shown only while carrying), they go down, the street films it (#durianattack),
 // "Assault with a durian" puts a star on (a police witness is stubbed in: the test can't wait for a patrol), one
-// dropped on a car rocks it, then the MRT gantry confiscates the next one with a Fine City ticket. Also checks no
+// dropped on a car rocks it, then the MRT gantry and a taxi confiscate the next ones with a Fine City ticket. Also checks no
 // program compiled for any of it (DURIANRAIN's fruit included).
 //   node tests/scratch/durian.mjs [--url http://127.0.0.1:4334/] [--set phone|desktop] [--out /tmp/vc-durian]
 import { launch } from '../mobile/lib.mjs';
@@ -110,6 +110,14 @@ await page.waitForTimeout(1500); await shot('5-mrt-ticket');
 const s2 = await page.evaluate(() => { const g = __game; return { carried: g.durians.carried, fined: g.progress.stats.fines - __f0, riding: g.ambient.mrtBusy, ticket: document.querySelector('.vc-ticket')?.textContent?.slice(0, 120) || null }; });
 log('at', st, JSON.stringify(s2));
 check(s2.carried === 0 && s2.fined >= 500 && !s2.riding, 'MRT: fined, confiscated, stopped at the gantry');
+
+// ---- a taxi: the uncle's cleaning fee
+await page.waitForTimeout(3500); // (the MRT ticket slides away)
+await page.evaluate(() => { const g = __game; g.durians.carried = 2; window.__f1 = g.progress.stats.fines; g.debugCar('taxi'); });
+await page.waitForTimeout(1500); await shot('6-taxi-ticket');
+const s3 = await page.evaluate(() => { const g = __game; return { carried: g.durians.carried, fined: g.progress.stats.fines - __f1, ticket: document.querySelector('.vc-ticket')?.textContent?.replace(/\s+/g, ' ').slice(0, 90) || null }; });
+log('taxi', JSON.stringify(s3));
+check(s3.carried === 0 && s3.fined === 600, 'taxi: cleaning fee for two, confiscated');
 const progs = await page.evaluate(() => __game.R.renderer.info.programs.length - __p0);
 check(progs === 0, `programs compiled during the test: ${progs}`);
 check(!errs.length, `no page errors ${errs.slice(0, 3).join(' | ')}`);
