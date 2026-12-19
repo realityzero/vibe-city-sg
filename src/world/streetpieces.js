@@ -40,6 +40,8 @@ export const C = {
   fern: [0x4f8f3a, 0x3c7a30, 0x6aa244].map(lin), heliLeaf: [0x2f6e2a, 0x3f8a34].map(lin), bract: [0xd8261e, 0xf07818, 0xf2c21e].map(lin),
   bromeliad: [0xb8304a, 0x7a2e8a, 0xd85a2a].map(lin), palmTrunk: lin(0x8a7a66), frond: [0x3f7d34, 0x4d8e3a].map(lin), soil: lin(0x3e3226),
   bin: [0x2f6a3e, 0x6f7477].map(lin), bollard: lin(0x5c6166), band: lin(0xe8c22a), granite: lin(0xa8a49c), mulch: lin(0x4a3a2c),
+  // the delivery platforms' insulated boxes (green, pink, teal); the blue recycling bin and its lid
+  delivery: [0x1f9e4a, 0xd6246e, 0x18b8a8].map(lin), recycle: lin(0x1f5fb0), recycleLid: lin(0x163f80),
   // night market canopies: red, blue, yellow and green, striped with white; warm white bulbs
   pasar: [[0xc8202a, 0xf2f0ea], [0x1f56b8, 0xf2f0ea], [0xf2c230, 0xc8202a], [0x2b8f3e, 0xf2f0ea]].map(p => p.map(lin)),
   bulb: lin(0xffd9a0),
@@ -227,6 +229,25 @@ export const PIECE = {
       K.box(x, 0.34, 0.48, 0.02, 0.64, 0.02, col);
       if (i === 1) K.box(x, 0.7, 0.62, 0.14, 0.18, 0.1, C.steel); // a basket
     }
+  },
+  // a delivery rider's bicycle parked by the shops, the insulated box strapped on its rack: the platform's colour, a
+  // white logo panel each side, a darker lid
+  delivery(K, h) {
+    const col = C.bicycle[Math.floor(h * 13) % C.bicycle.length], box = pick(C.delivery, h);
+    K.wheel(0, 0.34, 0.5, 0.34, C.dark); K.wheel(0, 0.34, -0.5, 0.34, C.dark);
+    K.box(0, 0.64, 0, 0.022, 0.04, 0.48, col); K.box(0, 0.3, -0.1, 0.022, 0.34, 0.03, col);
+    K.box(0, 0.88, -0.12, 0.06, 0.03, 0.12, C.dark); K.box(0, 0.98, 0.48, 0.26, 0.025, 0.025, C.dark);
+    K.box(0, 0.34, 0.48, 0.02, 0.64, 0.02, col);
+    K.box(0, 0.68, -0.44, 0.15, 0.03, 0.17, C.steel);
+    K.box(0, 0.71, -0.44, 0.18, 0.34, 0.18, box); K.box(0, 1.05, -0.44, 0.185, 0.04, 0.185, C.dark);
+    for (const s of [1, -1]) K.quad(s * 0.182, 0.8, -0.44 + s * 0.11, s * 0.182, 0.8, -0.44 - s * 0.11, s * 0.182, 0.98, -0.44 - s * 0.11, s * 0.182, 0.98, -0.44 + s * 0.11, C.canvas);
+  },
+  // the blue recycling bin: a wheelie bin with its darker lid, the white band of its label all round, its wheels
+  recycle(K) {
+    K.box(0, 0.06, 0, 0.42, 0.96, 0.36, C.recycle);
+    K.box(0, 0.62, 0, 0.425, 0.2, 0.365, C.canvas);
+    K.box(0, 1.02, -0.02, 0.45, 0.06, 0.4, C.recycleLid);
+    for (const x of [-0.44, 0.44]) K.wheel(x, 0.08, -0.28, 0.08, C.dark);
   },
   // 9 x 6 m tent beside a block: a wake (blue and white, rows of plastic chairs, a table of offerings) or a wedding
   // (pink and cream, round tables in white cloth, red chairs)
@@ -427,7 +448,7 @@ export const PIECE = {
 // colour variants per kind (h = (v + 0.5) / n); the order is the kind's index in the placement records
 export const VARIANTS = { kopitiam: 10, umbrella: 4, planter: 6, bench: 1, bikes: 3, cart: 3, pot: 6, stoneTable: 2, condenser: 1, playground: 4, fitness: 3, goods: 6,
   barTable: 6, parasol: 4, hawkerTable: 12, cycles: 3, tent: 2, grate: 1, shelter: 1, stall: 6, fan: 3, trays: 2, bed: 6, gardenPalm: 3,
-  bin: 2, bollard: 1, treeBed: 3, pasar: 4 };
+  bin: 2, bollard: 1, treeBed: 3, pasar: 4, delivery: 3, recycle: 1 };
 export const KINDS = Object.keys(VARIANTS);
 
 // who sits where (world/scenes.js seats people there): per kind, [x, z] of each seat in the piece's frame (they face
@@ -441,7 +462,16 @@ export const SEATS = {
   kopitiam: ring4(0.64, Math.PI / 4), hawkerTable: ring4(0.66, Math.PI / 4), stoneTable: ring4(0.78, 0),
   // per variant, [x, z, and the point they face]: a wake's chairs face the front of the tent, a wedding's tables seat six
   tent: [TENT_CHAIRS.map(([x, z]) => [x, z, x, -9]), TENT_TABLES.flatMap(([x, z]) => [0, 1, 2, 3, 4, 5].map(k => [x + Math.cos(k * Math.PI / 3) * 0.95, z + Math.sin(k * Math.PI / 3) * 0.95, x, z]))],
+  // [x, z, and the point they face]: a bench seats two, facing out from its backrest
+  bench: [[-0.4, 0.05, -0.4, 2], [0.4, 0.05, 0.4, 2]],
 };
+// where children play on a playground: [x, z, height of what they stand or sit on, the way they face (x, z), pose]:
+// on the tower's deck, at the top of the slide and at its foot, on the swings and the spring riders, about the mat
+export const PLAY_SPOTS = [
+  [0.4, -0.35, 1.3, 1, 0, 'cheer'], [-0.35, 0.4, 1.3, 0, 1, 'wave'], [1.3, 0, 1.35, 1, 0, 'sit'], [4.2, 0.3, 0.04, -1, 0.3, 'cheer'],
+  [-4.2, 2.8, 0.49, 0, -1, 'sit'], [-3.0, 2.8, 0.49, 0, -1, 'sit'], [3.4, -2.8, 0.62, -1, 0, 'sit'], [2.0, -3.3, 0.62, -1, 0, 'sit'],
+  [-1.6, -2.5, 0.04, 0.6, 1, 'wave'], [1.9, 2.4, 0.04, -0.7, -1, 'clap'], [-2.6, 0.9, 0.04, 1, -0.2, 'cheer'],
+];
 
 // covered linkway along local +z from 0 to L: a slab roof on two rows of posts (under the void-deck soffit, 2.85 m up,
 // where it meets the blocks)

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { Crowd, CROWD_ACC, CROWD_ANIM as A, randomLook } from './humanoid/index.js';
 import { U } from '../gfx/globals.js';
+import { keepLeft } from './walkways.js';
 
 const OUTER = 250; // m from the camera
 const WALK_STRIDE = 1.25, RUN_STRIDE = 3.0; // ground covered per unit of gait cadence by a 1.78 m person (as pedestrians.js)
@@ -51,7 +52,7 @@ export class FarCrowd {
     if (d < r0 || d > r1) return 0;
     if (!this._sees(_p.x, _p.z)) return 1;
     const variant = P.pickVariant(_p.x, _p.z, this.game.sky.time), look = randomLook(Math.floor(Math.random() * 1e6), variant);
-    this._add({ variant, look, w, s, dir: Math.random() < 0.5 ? 1 : -1, lat: (Math.random() * 2 - 1) * w.half, phase: Math.random() * 10, umbrella: false, target: null, ...P.traits(variant, look, true) });
+    this._add({ variant, look, w, s, dir: Math.random() < 0.5 ? 1 : -1, lat: keepLeft(w), phase: Math.random() * 10, umbrella: false, target: null, ...P.traits(variant, look, true) });
     return 1;
   }
 
@@ -82,7 +83,7 @@ export class FarCrowd {
     w.s = Math.max(0, Math.min(walk.path.length, w.s));
     const nx = this.peds.walkways.next(walk, end[0], end[1]);
     if (!nx) { w.dir = -w.dir; return; }
-    w.w = nx.w; w.s = nx.s; w.dir = nx.dir; w.lat = (Math.random() * 2 - 1) * nx.w.half;
+    w.w = nx.w; w.s = nx.s; w.dir = nx.dir; w.lat = keepLeft(nx.w);
     nx.w.path.sample(w.s, _p, _d);
     (w.target ||= new THREE.Vector3()).set(_p.x - _d.z * w.dir * w.lat, 0, _p.z + _d.x * w.dir * w.lat);
   }

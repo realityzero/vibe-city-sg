@@ -71,16 +71,18 @@ output `dist`) or run `vercel` from the repo root; `.vercelignore` keeps the CLI
   sun shadows out to ~1 km and darkens narrow street canyons; altitude-aware haze clears as you climb; ambient
   occlusion grounds cars, kerbs and columns. Water reflections are sunlit and blur with the chop; in the rain, roads
   reflect the street (lamp heads, windows and tail lights streak across the wet asphalt).
-- Buildings by use: shophouses and HDB void decks get shops; hospitals, offices, hotels and condos get lit lobbies;
-  HDB blocks have aircon units; offices empty out at night floor by floor. Footprints that OSM drew over the kerb are
+- Buildings by use: shophouses and HDB void decks get shops (a void deck's row facing the street: provision shop,
+  medical hall, minimart, salon and a Singapore Pools outlet with its queue, longest before a draw); hospitals, offices,
+  hotels and condos get lit lobbies; any other long wall facing a street gets a shop every ~12 m with backlit ad panels
+  between; HDB blocks have aircon units; offices empty out at night floor by floor. Footprints that OSM drew over the kerb are
   pushed back so no wall stands in the road.
 - Night landmarks: Marina Bay Sands as a hotel at night (scattered warm rooms), Supertrees as dark steel lattices with
   LED points (colour waves during Garden Rhapsody), an underlit ArtScience lotus, Spectra lasers over the bay at 20:00
   and 21:00.
 - 60,000 trees of nine Singapore species (rain trees arching over avenues, flame of the forest, tembusu, palms…) with
   pre-rendered impostors far away; fallen blossoms under flowering trees; trunks you can actually crash into.
-- Left-hand traffic with lane changes at junctions, signals and car-following; pedestrians on the sidewalks
-  who flee, get knocked over (then complain in Singlish) and wave down taxis.
+- Left-hand traffic with lane changes at junctions, signals and car-following; pedestrians on the sidewalks who keep
+  left, fall in behind or pass someone slower, flee, get knocked over (then complain in Singlish) and wave down taxis.
 
 ## Driving
 
@@ -135,7 +137,9 @@ treads water. **WASD** front crawl, **Shift** faster, swim into a low edge (or *
   with music (19:45 & 20:45), Spectra lasers, fireworks over Marina Bay every night at 21:00, thunderstorms.
 - **Living city:** Satay Street — Boon Tat Street beside Lau Pa Sat closes to cars every night from 19:00 and fills
   with tables, smoking grills and diners; tourists photographing the Merlion; office lunch crowds at Raffles Place;
-  crowds for the Supertree show; district-appropriate pedestrians (aunties in Chinatown, suits in the CBD).
+  crowds for the Supertree show; district-appropriate pedestrians (aunties in Chinatown, suits in the CBD); the
+  estates busy at the commutes, children on the playgrounds after school, the old folk on the void-deck benches, aunties
+  back from market chatting over their trolleys, uncles over one more kopi all afternoon.
   E-scooter riders zipping down the pavements (walkers scatter), the karung guni uncle with his cart and horn,
   "no durians" signs at every MRT entrance, a Hungry Ghost getai at an HDB estate every night (the front row left
   empty for the spirits, joss paper burning in the bins), and NDP rehearsal Saturdays: a Chinook flying the flag

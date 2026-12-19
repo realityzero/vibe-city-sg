@@ -9,6 +9,10 @@ import { Path } from '../world/roadnet.js';
 const CELL = 60, STEP = 2.5, MIN_RUN = 6;
 const cellKey = (gx, gz) => gx * 100003 + gz;
 
+/** where across walkway w someone walks, measured to the right of the way they go: everyone keeps left (as Singapore
+ * drives), at least a shoulder's width off the line, so people going opposite ways pass on opposite halves */
+export const keepLeft = w => -Math.min(w.half, 0.25 + Math.random() * Math.max(0, w.half - 0.25));
+
 /** squared distance from (x,z) to segment a-b and the segment parameter */
 function segDist2(x, z, ax, az, bx, bz, out) {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
@@ -23,7 +27,7 @@ export class Walkways {
     this.game = game;
     this.grid = new Map(); // cell -> walks ready to use
     this.raw = new Map();  // cell -> lines not vetted yet: { sw } road sidewalks, { r } footways
-    this._stamp = 0; this._seg = { t: 0 }; this._near = []; this._edges = [];
+    this._stamp = 0; this._seg = { t: 0 }; this._near = []; this._edges = []; this._ids = 0;
     // polylines are read in place: a sidewalk's points are its window [i0, i1) of the road network's shared path store
     // (xyz, stride 3), a footway's [x0,z0,x1,z1,...] its own array (stride 2)
     for (const sw of game.roadnet.sidewalks) { const P = sw.path; this._register(this.raw, { sw, p: P.st.xyz, i0: P.o * 3, i1: (P.o + P.n) * 3, st: 3, done: false }); }
@@ -81,7 +85,7 @@ export class Walkways {
       if (len >= MIN_RUN) {
         const path = Path.fromPoints(run), k = path.n - 1;
         const w = sw ? { path, foot: false, edge: sw.edge, side: sw.side, half: 0.55 } : { path, foot: true, cross, half: Math.max(0.15, Math.min(2.5, (r.w || 2) / 2 - 0.5)) };
-        w.ends = [[path.x(0), path.z(0)], [path.x(k), path.z(k)]];
+        w.ends = [[path.x(0), path.z(0)], [path.x(k), path.z(k)]]; w.id = ++this._ids; // (Pedestrians._giveWay sorts by it)
         w.p = path.st.xyz; w.i0 = path.o * 3; w.i1 = (path.o + path.n) * 3; w.st = 3; // its points, for _register
         this._register(this.grid, w);
       }

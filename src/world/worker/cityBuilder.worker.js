@@ -11,6 +11,9 @@ import { loadGroundMask, groundEdgeDistance, GROUND_SMAX } from '../groundmask.j
 import { TOWER_MAX_H } from '../../core/constants.js';
 
 const STYLE = { glass: 0, office: 1, resi: 2, hdb: 3, shophouse: 4, lowrise: 5, civic: 6, parking: 7, canopy: 8, industrial: 9, station: 10, plain: 11 };
+// what may get a street frontage of shops (towers, condos, low-rise and civic blocks; unknown, retail, health, resi,
+// office and hotel use: not schools, government, places of worship, industry or car parks)
+const FRONT_STYLES = new Set([STYLE.glass, STYLE.office, STYLE.resi, STYLE.lowrise, STYLE.civic]), FRONT_USES = new Set([0, 1, 2, 6, 7, 8]);
 const LANE_W = 3.3;
 
 // triangle counts per geometry category (build stats; TAG is set around each generator)
@@ -391,6 +394,12 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   const SG = 40, signGrid = new Map(), SIGN_STRIDES = [1, 5, 7, 11], MAXB = 64;
   const clash = new Float32Array(MAXB * SIGN_POOLS[0].length), bxz = new Float64Array(MAXB * 4);
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  // a street frontage's boards, 12 m apart, need no clash search: a run through the district's pool from the building's
+  // hash
+  const frontSigns = (pool, id) => {
+    const n = SIGN_POOLS[pool].length, st = SIGN_STRIDES.find(s => s > 1 && gcd(s, n) === 1) || 1;
+    return signCode(pool, Math.floor(hash1(id * 5.7) * n), st);
+  };
   const dealSigns = (ring, flags, pool, id) => {
     const P = SIGN_POOLS[pool], n = P.length, nE = ring.length, codes = new Array(nE).fill(0), NS = SIGN_POOLS[0].length;
     const run = wallRuns(ring, flags), u0 = Array.from(run.u0.subarray(0, nE)), rl = Array.from(run.len.subarray(0, nE));
@@ -464,7 +473,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   // nothing else may hang on their outlines (the night neon would float in the air)
   const rebuilt = [];
   // per stall: front-centre x, z, yaw (to its aisle), 1 for the famous one, its seed (when it trades: world/scenes.js)
-  const hawkerStalls = [];
+  const hawkerStalls = [], deckOutlets = [];
   const shopFronts = [], piers = [], shopGoods = [], shopBacks = [], hdbBlocks = [], colonnade = [];
   // hawker centres: low halls named as one, or holding one (OSM puts most as a POI inside a plain building)
   const HAWKER = /food cent(re|er)|hawker|cooked food/i, hawkerPois = city.pois.filter(p => HAWKER.test(p.n || ''));
@@ -610,7 +619,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         }
       }
     }
-    let hdbO = null, hdbSlab = false;
+    let hdbO = null, hdbSlab = false, deckCodes = null, deckShops = -1;
     if (isHdb) {
       hdbO = obb(outer);
       hdbSlab = !!hdbO && hdbO.L > hdbO.Wd * 1.8;
@@ -626,13 +635,50 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const r2 = recessRing(outer, new Array(nE).fill(3.0));
         if (r2) recess = { ring: r2, D: new Array(nE).fill(3.0), pw: 0.75, step: 6.5, first: false, flag: 3 };
       }
+      // void-deck shops: on about half the blocks with a void deck, its straight side best facing a street within 15 m
+      // is a row of ~5.5 m shop units, one of them a Singapore Pools outlet (its queue: world/scenes.js). The facade
+      // shader reads the row from its back wall's code, in place of the block number (vF2.z: 1 + the outlet's unit,
+      // counted left to right seen from outside, + 16 x the row's turn through the trades; 0 on the other walls)
+      if (recess) {
+        deckCodes = new Array(nE).fill(0);
+        const r = wallRuns(outer, eFlag), shops = hash1(b.id * 2.9) < 0.5;
+        let bs = 15;
+        for (let i = 0; shops && i < nE; i++) {
+          const [nx, nz, len] = edgeN(i), p = outer[i], q = outer[(i + 1) % nE];
+          if (len < 16 || r.u0[i] !== 0 || Math.abs(r.len[i] - len) > 0.05) continue;
+          const sc = roadScore((p[0] + q[0]) / 2 + nx * 1.5, (p[1] + q[1]) / 2 + nz * 1.5);
+          if (sc < bs) { bs = sc; deckShops = i; }
+        }
+        if (deckShops >= 0) {
+          const [nx, nz, len] = edgeN(deckShops), p = outer[deckShops], q = outer[(deckShops + 1) % nE];
+          const n = Math.max(1, Math.floor(len / 5.5 + 0.5)), pk = Math.min(n - 1, Math.floor(hash1(b.id * 4.1) * n));
+          deckCodes[deckShops] = 1 + pk + 16 * Math.floor(hash1(b.id * 6.7) * 4);
+          // the outlet's door, on the deck 0.7 m out from the shopfront, the way out of it, and the row: the outlet's unit,
+          // how many, how wide (unit k's door is k - outlet unit widths from it along (nz, -nx))
+          const t = 1 - (pk + 0.5) / n, D = recess.D[deckShops] - 0.7;
+          deckOutlets.push(p[0] + (q[0] - p[0]) * t - nx * D, p[1] + (q[1] - p[1]) * t - nz * D, Math.atan2(nx, nz), hash1(b.id * 8.3), pk, n, len / n);
+        }
+      }
       if (!b.noPhys && base < 0.5 && hdbO) hdbBlocks.push({ ring: outer, cx, cz, ux: hdbO.ux, uz: hdbO.uz });
     }
     // shop walls (the facade shader's shopWall: shophouses and low-rise shops, shops at the foot of low offices) are
     // dealt their signboards
     const shopUse = (b.u || 0) < 1.5 || (style === STYLE.shophouse && b.u > 5.5 && b.u < 8.5);
-    const signCodes = !b.noPhys && !hawker && gBase < 1 && shopUse && (style === STYLE.shophouse || style === STYLE.lowrise || (style === STYLE.office && top < 60))
-      ? dealSigns(outer, eFlag, DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id) : null;
+    // street frontage (aF2.w + 4096): a run of wall 25 m or more facing a street within 12 m. Where it has nothing else
+    // at its foot (no lobby, no shops) the facade shader gives it a shop unit every ~12 m with ad panels between, its
+    // boards a run through the district's pool (frontSigns)
+    const front = new Array(nE).fill(0);
+    if (!b.noPhys && !hawker && gBase < 1 && FRONT_STYLES.has(style) && FRONT_USES.has(b.u || 0)) {
+      const run = wallRuns(outer, eFlag);
+      for (let i = 0; i < nE; i++) {
+        const [nx, nz, len] = edgeN(i); if (eFlag[i] || len < 4 || run.len[i] < 25) continue;
+        const p = outer[i], q = outer[(i + 1) % nE];
+        if (roadScore((p[0] + q[0]) / 2 + nx * 1.5, (p[1] + q[1]) / 2 + nz * 1.5) < 12) front[i] = 1;
+      }
+    }
+    const shopFronted = !b.noPhys && !hawker && gBase < 1 && shopUse && (style === STYLE.shophouse || style === STYLE.lowrise || (style === STYLE.office && top < 60));
+    const signCodes = shopFronted ? dealSigns(outer, eFlag, DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id)
+      : !blockNo && front.includes(1) ? new Array(nE).fill(frontSigns(DISTRICT_POOL[districtAt(cx, cz)] || 0, b.id)) : null;
     if (recess) H1 = gBase + floorH;
     if (hawker) H1 = gBase + hallH;
 
@@ -651,7 +697,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
         const ex = q[0] - p[0], ez = q[1] - p[1]; const len = Math.hypot(ex, ez); if (len < 0.05) continue;
         let nx = ez / len, nz = -ex / len;
         if (inward) { nx = -nx; nz = -nz; }
-        const f2 = [align ? alen[i] : run.len[i], fTop, codes ? codes[i] : blockNo, accent + 16 * (flags ? flags[i] : 0)];
+        const f2 = [align ? alen[i] : run.len[i], fTop, codes ? codes[i] : blockNo, accent + 16 * (flags ? flags[i] : 0) + (ring === outer ? 4096 * front[i] : 0)];
         const n = [nx, 0, nz], u0 = align ? au0[i] + (p[0] - align[i][0]) * ex / len + (p[1] - align[i][1]) * ez / len : run.u0[i];
         const W = ch.walls;
         const a = W.wv(p[0], yA, p[1], n, colour, u0, yA, f1x, f2);
@@ -769,7 +815,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       // upper floors stand on the original outline; the ground floor steps back behind a colonnade (its shopfronts
       // under the same shops' boards)
       addWalls(outer, H1, wallTop, f1, wallCol, false, eFlag, 'w.main', signCodes);
-      addWalls(recess.ring, y0, H1, f1, wallCol, false, recess.D.map((d, i) => d > 0 ? recess.flag : eFlag[i]), 'w.recess', signCodes, outer);
+      addWalls(recess.ring, y0, H1, f1, wallCol, false, recess.D.map((d, i) => d > 0 ? recess.flag : eFlag[i]), 'w.recess', deckCodes || signCodes, outer);
       const FLOOR_Y = 0.12, col0 = colonnade.length;
       for (let i = 0; i < nE; i++) {
         if (!(recess.D[i] > 0)) continue;
@@ -806,7 +852,7 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           colonnade.push([x, z, yaw, kind, undefined, FLOOR_Y]); // (on the bay's raised floor)
         };
         // stone (chess) tables mid-bay; residents' bicycles and benches against the back wall, facing out
-        if (!isShop && gBase < 0.5) for (let k = 1; k < nP; k++) {
+        if (!isShop && gBase < 0.5 && i !== deckShops) for (let k = 1; k < nP; k++) {
           const t = pw / 2 + (len - pw) * (k - 0.5) / (nP - 1), D = recess.D[i], hb = hash1(b.id * 1.9 + i * 7.3 + k * 3.1);
           if (len / (nP - 1) <= 4) continue;
           if (hb < 0.3) spot(p[0] + ux * t + inx * D / 2, p[1] + uz * t + inz * D / 2, 'stoneTable');
@@ -1528,10 +1574,10 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   }
   const treeArr = new Float32Array(trees); transfer.push(treeArr.buffer);
   const binfo = new Float32Array(buildingInfo); transfer.push(binfo.buffer);
-  const stallArr = new Float32Array(hawkerStalls), railings = railBays.out();
-  transfer.push(furniture.pieces.buffer, furniture.obstacles.buffer, stallArr.buffer, railings.buffer);
+  const stallArr = new Float32Array(hawkerStalls), outletArr = new Float32Array(deckOutlets), railings = railBays.out();
+  transfer.push(furniture.pieces.buffer, furniture.obstacles.buffer, stallArr.buffer, outletArr.buffer, railings.buffer);
   const recs = REC.data.out(); transfer.push(recs.buffer); REC.f64.free(); REC.tab = null;
-  self.postMessage({ type: 'done', chunks: outChunks, trees: treeArr, buildingInfo: binfo, furniture: { pieces: furniture.pieces, obstacles: furniture.obstacles, stalls: stallArr }, rebuilt, railings, facadeRecords: recs, stats: { mem, buildings: nb, wallTris, roofTris, kerbPushed, tc: TC, trees: trees.length / 5, furniture: furniture.counts, ms: Math.round(performance.now() - t0) }, nCx, nCz }, transfer);
+  self.postMessage({ type: 'done', chunks: outChunks, trees: treeArr, buildingInfo: binfo, furniture: { pieces: furniture.pieces, obstacles: furniture.obstacles, stalls: stallArr, outlets: outletArr }, rebuilt, railings, facadeRecords: recs, stats: { mem, buildings: nb, wallTris, roofTris, kerbPushed, tc: TC, trees: trees.length / 5, furniture: furniture.counts, ms: Math.round(performance.now() - t0) }, nCx, nCz }, transfer);
 }
 
 function quadGeo(g, a, b, c, d, n, col, doubleSided = false) {
