@@ -147,13 +147,14 @@ export class Renderer {
     // jitter moves it over the pixel grid, and which pixels it lights decides how much glow it makes. The TAA history,
     // clipped to each new frame and blended at weights that follow the sample grid, printed that flicker as a lattice
     // of squares round the light (the Flyer's rim at night). While the view holds still the glow is averaged over
-    // frames instead (bloomKeep: the share of last frame's glow kept, set in render()).
+    // frames instead (bloomKeep: the share of last frame's glow kept, set in render()). A non-finite texel in last
+    // frame's glow is no history: NaN * 0 is NaN, so mixing it in at any share kept one bad frame's block for good.
     { const b = this.bloom, mip = b.mipmapBlurPass, blur = mip.render.bind(mip), setSize = mip.setSize.bind(mip);
       const acc = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType }));
       const mat = new THREE.ShaderMaterial({
         uniforms: { tCur: { value: null }, tPrev: { value: null }, uKeep: { value: 0 } },
         vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
-        fragmentShader: 'uniform sampler2D tCur, tPrev;\nuniform float uKeep;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = mix(texture2D(tCur, vUv), texture2D(tPrev, vUv), uKeep); }',
+        fragmentShader: 'uniform sampler2D tCur, tPrev;\nuniform float uKeep;\nvarying vec2 vUv;\nvoid main() {\n  vec4 c = texture2D(tCur, vUv), p = texture2D(tPrev, vUv);\n  gl_FragColor = all(lessThan(abs(p), vec4(6e4))) ? mix(c, p, uKeep) : c;\n}',
         depthTest: false, depthWrite: false });
       let k = 0, fresh = true;
       this.bloomKeep = 0;
