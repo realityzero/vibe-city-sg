@@ -383,14 +383,15 @@ export class SkySystem {
 
     // hemisphere / ambient
     const day = 1 - night;
-    // day: blue sky / warm ground bounce; night: sodium-orange urban glow from below, dim blue above (strong enough
-    // that a back lane still reads as walls and a street, not a black hole)
+    // day: blue sky / warm ground bounce; night: a faint sodium-orange urban glow from below, dim blue above — a back
+    // lane still reads as walls and a street, but the lamps, shopfronts and neon light the night, not the sky (a
+    // stronger fill lit every wall to its eaves like an overcast day)
     // a low sun: the humid sky fill turns a soft peach and weakens a little, sunlit pavements bounce warm light into the
     // street canyons (golden-hour contrast, not noon light — and no grey-brown mud in the shade)
     const lowSun = (1 - THREE.MathUtils.smoothstep(sunY, 0.02, 0.32)) * day * (1 - this.rain);
     this.hemi.color.setRGB(THREE.MathUtils.lerp(0.45, 0.87, day), THREE.MathUtils.lerp(0.5, 0.92, day), THREE.MathUtils.lerp(0.85, 1.0, day)).lerp(this._hc.setRGB(0.95, 0.8, 0.8), lowSun * 0.6);
     this.hemi.groundColor.setRGB(THREE.MathUtils.lerp(0.9, 0.42, day), THREE.MathUtils.lerp(0.55, 0.36, day), THREE.MathUtils.lerp(0.3, 0.28, day)).lerp(this._hc.setRGB(0.72, 0.46, 0.28), lowSun * 0.6);
-    this.hemi.intensity = (0.05 + 0.55 * day * (1 - 0.1 * lowSun)) * (1 - this.rain * 0.3) + night * 0.16 + this.rain * 0.12 * day + this.lightning * 2.2;
+    this.hemi.intensity = (0.05 + 0.55 * day * (1 - 0.1 * lowSun)) * (1 - this.rain * 0.3) + night * 0.03 + this.rain * 0.12 * day + this.lightning * 2.2;
 
     // fog = haze: the horizon sky's colour (golden at sunset, blue at dusk, city glow at night, grey in rain), so
     // distant towers and the sea fade into the sky instead of into a darker band under it
@@ -416,7 +417,8 @@ export class SkySystem {
     // env map refresh when sun moved enough or rain changed
     if (Math.abs(t - this.lastEnvTime) > 0.12 || Math.abs(this.rain - this.lastEnvRain) > 0.08) this.refreshEnv();
     this.scene.environmentIntensity = 0.5 * (1 + this.rain * 0.2);
-    U.iblDiffuse.value = (0.9 + 0.1 * night) * (1 + this.rain * 0.1);
+    // (the night sky's bounce is weaker still than its glow: the city's walls stay dark between their lights)
+    U.iblDiffuse.value = THREE.MathUtils.lerp(0.9, 0.4, night) * (1 + this.rain * 0.1);
     U.iblSpec.value = 1.0;
   }
 

@@ -260,10 +260,17 @@ export const NEON_WORDS = [
   '卡拉OK', 'SHIOK!', 'BURN RATE', 'COCKTAILS', 'KIASU KTV', '火锅', 'SEED ROUND', 'ATAS BAR',
 ];
 export const NEON_COLS = 2, NEON_ROWS = 8; // cells of 256 x 64
+// The words down the blade signs, one upright character under the other, by length: a blade holds 2, 3 or 4 of them
+export const NEON_BLADES = [['酒吧', '茶室', '啤酒', '海鲜'], ['BAR', 'KTV', 'PUB', '肉骨茶'], ['卡拉OK', 'LIVE', 'CLUB', 'BEER']];
+const BLADE_GLYPHS = [...new Set(NEON_BLADES.flat().flatMap(w => Array.from(w)))];
+export const NEON_BLADE_ROWS = Math.ceil(BLADE_GLYPHS.length / 8); // cells of 64 x 64 under the words, 8 a row
+/** GLSL: BLADE[((len - 2) * 4 + word) * 4 + char] = the character's glyph cell */
+export const NEON_BLADE_GLSL = `const float BLADE[48] = float[48](${NEON_BLADES.flat().flatMap(w => { const g = Array.from(w).map(c => BLADE_GLYPHS.indexOf(c)); return [...g, ...Array(4 - g.length).fill(0)]; }).map(i => i.toFixed(1)).join(', ')});`;
 
-/** The neon words as a coverage mask (R8, 2 x 8 cells of 256 x 64, mip-mapped: far away a word is its average glow) */
+/** The neon words as a coverage mask (R8, 2 x 8 cells of 256 x 64, then the blades' characters in cells of 64 x 64;
+ * mip-mapped: far away a word is its average glow) */
 export function makeNeonWordAtlas() {
-  const W = 256 * NEON_COLS, H = 64 * NEON_ROWS;
+  const W = 256 * NEON_COLS, H = 64 * (NEON_ROWS + NEON_BLADE_ROWS);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
@@ -274,6 +281,11 @@ export function makeNeonWordAtlas() {
     const cjk = /[^\x00-\x7f]/.test(w);
     fit(g, w, cjk ? `$px ${CN}` : '600 $px "Avenir Next", "Helvetica Neue", Arial, sans-serif', 228, 42);
     g.fillText(w, x, y);
+  });
+  BLADE_GLYPHS.forEach((ch, i) => {
+    const x = (i % 8) * 64 + 32, y = (NEON_ROWS + Math.floor(i / 8)) * 64 + 33;
+    fit(g, ch, /[^\x00-\x7f]/.test(ch) ? `$px ${CN}` : '600 $px "Avenir Next", "Helvetica Neue", Arial, sans-serif', 44, 44);
+    g.fillText(ch, x, y);
   });
   const rgba = g.getImageData(0, 0, W, H).data, px = new Uint8Array(W * H);
   for (let i = 0; i < px.length; i++) px[i] = rgba[i * 4];
