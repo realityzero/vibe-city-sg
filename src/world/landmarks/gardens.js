@@ -3,7 +3,7 @@ import {
   THREE, U, Bucket, materials, canvasTexture, rng, lerp, smooth, ringOf, areaCentroid, resampleRing, exclusionsForBuildings,
   tubeAlong, circlePoly, signedArea, domeGeometry, strut, flipFaces, extrudeFootprint, offsetRing, capGeometry,
 } from './common.js';
-import { BED_KINDS, BED_R, bedVariant } from '../streetpieces.js';
+import { BED_KINDS, BED_PATH, BED_R, bedVariant } from '../streetpieces.js';
 
 // Supertree Grove trees (x, z, height): the OSM building:part stacks' positions; their heights 25-50 m as the real
 // grove's (OSM gives most of them the same 41 m), the two the Skyway rings round and its neighbours among the tallest
@@ -465,14 +465,14 @@ function gardenBeds(city, trees, quality) {
   // slow waves over the garden (-1..1): which kind a stretch of bed is planted with, and a drift's colour
   const wave = (x, z, k) => (Math.sin(x * 0.045 + k) + Math.sin(z * 0.052 + 2 * k) + Math.sin((x + z) * 0.031 + 3 * k)) / 3;
   const shade = (x, z) => Math.min(BED_KINDS - 1, Math.floor((wave(x, z, 4) * 0.5 + 0.5) * BED_KINDS));
-  const planted = (x, z) => pathDist(x, z) < BED_R + 1.2
+  const planted = (x, z) => pathDist(x, z) < BED_R + 0.3
     ? (wave(x, z, 1) > 0 ? bedVariant('flowers', shade(x, z)) : bedVariant('bromeliads', shade(x, z)))
     : bedVariant(wave(x, z, 2) > 0.1 ? 'tall' : 'foliage', Math.floor(hash(x * 1.7, z) * BED_KINDS));
   const aprons = trees.map(([x, z, h]) => { const k = h / ST_H; return [x, z, trunkR(0) * k + 6.5 * k + 2.5]; });
   const out = [], taken = [];
-  const free = (x, z, r) => aprons.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar + 0.4) && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > r) && pathDist(x, z) > BED_R;
+  const free = (x, z, r) => aprons.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar + 0.4) && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > r) && pathDist(x, z) > BED_PATH;
   const put = (kind, x, z, h = hash(z, x)) => { out.push([kind, x, z, hash(x, z) * 6.283, h]); taken.push([x, z]); };
-  for (const [x, z, rp] of aprons) for (const [dr, step] of [[BED_R + 0.1, 2.4], [BED_R + 3.3, 2.7]]) {
+  for (const [x, z, rp] of aprons) for (const [dr, step] of [[BED_PATH + 0.1, 2.4], [BED_PATH + 3.3, 2.7]]) {
     const R = rp + dr, n = Math.round(2 * Math.PI * R / step), ring = bedVariant('flowers', Math.floor(hash(x, z) * BED_KINDS));
     for (let k = 0; k < n; k++) {
       const a = k / n * Math.PI * 2 + x, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R;

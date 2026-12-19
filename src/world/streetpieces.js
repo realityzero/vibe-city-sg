@@ -174,36 +174,37 @@ function rosette(K, x, z, n, reach, ht, w, col, a0) {
 }
 // what a garden bed's patch is planted with: a drift is one kind across neighbouring patches (landmarks/gardens.js
 // picks it from where the patch lies, low ones along the paths), each kind in BED_KINDS variants (k: a flower colour, a
-// height); R(i) the variant's own random numbers
-export const BED_KINDS = 3, BED_R = 2.7; // (a patch's reach: its centre keeps that far off a path)
+// height); r how far a patch reaches (the low ones' small enough to sit by a path, BED_PATH m off it), R(i) the
+// variant's own random numbers
+export const BED_KINDS = 3, BED_PATH = 2.1, BED_R = 2.7;
 const BED_DRIFTS = [
   // flowering shrubs massed low along a path, all of a drift one colour (magenta, orange or yellow), a few still green
-  { name: 'flowers', plant(K, k, R) {
+  { name: 'flowers', r: BED_PATH, plant(K, k, R) {
     for (let i = 0; i < 7; i++) {
-      const a = i * 0.898 + R(i) * 0.5, d = 0.4 + 1.3 * R(i + 5), b = 0.75 + 0.25 * R(i + 10), green = pick(C.fern, R(i + 25));
+      const a = i * 0.898 + R(i) * 0.5, d = 0.35 + 1.15 * R(i + 5), b = 0.75 + 0.25 * R(i + 10), green = pick(C.fern, R(i + 25));
       mound(K, Math.cos(a) * d, Math.sin(a) * d, 0.38 + 0.2 * R(i + 15), 0.35 + 0.2 * R(i + 20), green, R(i + 30) < 0.3 ? green : C.bloom[k].map(c => c * b));
     }
   } },
   // bromeliad rosettes among ferns, a drift of one colour family
-  { name: 'bromeliads', plant(K, k, R) {
+  { name: 'bromeliads', r: BED_PATH, plant(K, k, R) {
     mound(K, 0.3 - 0.6 * R(1), 0.3 - 0.6 * R(2), 0.7, 0.5, pick(C.fern, R(3)));
     for (let i = 0; i < 7; i++) {
-      const a = i * 0.898 + R(i + 30), d = 0.9 + 0.8 * R(i + 35), b = 0.8 + 0.35 * R(i + 40);
+      const a = i * 0.898 + R(i + 30), d = 0.6 + 1.0 * R(i + 35), b = 0.8 + 0.35 * R(i + 40);
       rosette(K, Math.cos(a) * d, Math.sin(a) * d, 6, 0.28 + 0.1 * R(i + 45), 0.32 + 0.14 * R(i + 50), 0.065, C.bromeliad[k].map(c => c * b), R(i + 55) * 3);
     }
   } },
   // mounds of shrubs and ferns in mixed greens, a red or golden cordyline standing out of them; taller by variant
-  { name: 'foliage', plant(K, k, R) {
+  { name: 'foliage', r: BED_R, plant(K, k, R) {
     const tall = 0.75 + 0.25 * k;
     for (let i = 0; i < 4; i++) {
-      const a = i * 1.571 + R(i + 60) * 0.8, d = 0.6 + 0.9 * R(i + 65);
+      const a = i * 1.571 + R(i + 60) * 0.8, d = 0.7 + 1.2 * R(i + 65);
       mound(K, Math.cos(a) * d, Math.sin(a) * d, 0.6 + 0.4 * R(i + 70), (0.6 + 0.5 * R(i + 75)) * tall, pick(C.leafy, R(i + 80)));
     }
     rosette(K, 0.4 * R(85) - 0.2, 0.4 * R(86) - 0.2, 5, 0.32, 1.0 + 0.4 * tall, 0.06, pick(C.accent, R(87)), R(88) * 3);
   } },
   // heliconia and ginger: three clumps of tall paddle leaves with red, orange or yellow bracts over a fern skirt;
   // 1.6, 2.1 or 2.6 m tall by variant
-  { name: 'tall', plant(K, k, R) {
+  { name: 'tall', r: BED_R, plant(K, k, R) {
     const H = 1.6 + 0.5 * k;
     for (let i = 0; i < 2; i++) mound(K, (i ? 1 : -1) * (0.9 + 0.4 * R(i + 90)), 0.5 - R(i + 92), 0.65, 0.45, pick(C.fern, R(i + 94)));
     for (let i = 0; i < 3; i++) {
@@ -454,10 +455,10 @@ export const PIECE = {
   // of bare mulch: patches overlap into one bed, and it fades into the darker ground round them) and on it one drift's
   // planting (BED_DRIFTS)
   bed(K, h) {
-    const v = Math.floor(h * VARIANTS.bed), R = k => hash(v * 13.1 + k * 3.7, k * 1.3 + 0.5), rim = k => BED_R * (0.88 + 0.12 * R(k % 9 + 50));
+    const v = Math.floor(h * VARIANTS.bed), drift = BED_DRIFTS[Math.floor(v / BED_KINDS)], R = k => hash(v * 13.1 + k * 3.7, k * 1.3 + 0.5), rim = k => drift.r * (0.88 + 0.12 * R(k % 9 + 50));
     for (let k = 0; k < 9; k++) { const a = k * Math.PI * 2 / 9, b = a + Math.PI * 2 / 9; K.tri(0, 0.04, 0, Math.cos(b) * rim(k + 1), 0.04, Math.sin(b) * rim(k + 1), Math.cos(a) * rim(k), 0.04, Math.sin(a) * rim(k), C.edge); }
-    K.prism(0, 0, 0.04, 0.1, 2.35, 2.2, 9, C.cover);
-    BED_DRIFTS[Math.floor(v / BED_KINDS)].plant(K, v % BED_KINDS, R);
+    K.prism(0, 0, 0.04, 0.1, drift.r * 0.87, drift.r * 0.81, 9, C.cover);
+    drift.plant(K, v % BED_KINDS, R);
   },
   // a small garden palm (3-5 m): a slim ringed trunk and a crown of arching fronds, tapering to their tips
   gardenPalm(K, h) {
