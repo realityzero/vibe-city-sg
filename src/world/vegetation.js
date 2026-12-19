@@ -900,9 +900,9 @@ function leafDepthMaterial(atlas) {
 // (uCamMain); orientation uses cameraPosition, so in the shadow pass the cards turn to face the sun and cast the
 // silhouette the sun would see.
 function impostorVertex(nSp, color) {
-  const pars = `attribute vec4 iA; attribute vec4 iB; uniform vec4 uSp[${nSp}]; uniform vec2 uFade; uniform float uFar; uniform float uWaterY; uniform vec3 uCamMain;
+  const pars = `attribute vec4 iA; attribute vec4 iB; uniform vec4 uSp[${nSp}]; uniform vec2 uFade; uniform float uFar; uniform float uWaterY; uniform vec3 uCamMain; uniform float uShell;
     varying vec2 vUvA; varying vec2 vUvB; varying float vBlend; varying float vFadeI; varying float vCut;
-    ${color ? 'varying vec3 vR; varying vec3 vU; varying vec3 vF; varying float vIH; varying vec3 vTW;' : ''}
+    ${color ? 'varying vec3 vR; varying vec3 vU; varying vec3 vF; varying float vIH; varying vec3 vTW; varying vec2 vShell;' : ''}
     vec2 impCell(float c, vec2 uv) { return (vec2(mod(c, ${IMP_COLS}.0), floor(c / ${IMP_COLS}.0)) + uv) / vec2(${IMP_COLS}.0, ${IMP_ROWS}.0); }\n`;
   const main = `
     int si = int(iB.x + 0.5);
@@ -922,7 +922,16 @@ function impostorVertex(nSp, color) {
     vec2 vh = toC.xz / max(dH, 1e-3);
     float sinE = toC.y / max(length(toC), 1e-3);
     float cr = cos(iA.z), sr = sin(iA.z);
-    ${color ? 'vIH = fract(sin(dot(iA.xy, vec2(12.9898, 78.233))) * 43758.5453);' : ''}
+    ${color ? `vIH = fract(sin(dot(iA.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    // Low (uShell): a near tree keeps its impostor as a dark shell inside its crown, set back from the viewer, so the
+    // gaps between its leaf cards show the crown's shaded inside, not the sky or the street beyond: at a ~675 px render
+    // a crown's leaves are under a pixel and alpha-testing them left it a scatter of leaf and sky. Across the hand-over
+    // band the shell turns into the plain impostor early, so the near crown erodes away over a whole one instead of
+    // a half-eroded one (leaf confetti seen from above). x: weight (set back, darkened), y: presence (it erodes away
+    // within ~20 m, where the leaves are a few pixels big and the sky through the canopy reads as sky, and as the
+    // camera walks in under the crown)
+    float crownR = sp.z * sc * 0.5;
+    vShell = uShell * vec2(1.0 - smoothstep(0.0, 0.35, vFadeI), smoothstep(0.6, 1.0, dH / crownR) * smoothstep(14.0, 24.0, length(toC)));` : ''}
     vec3 transformed;
     if (position.z < 0.5) {
       // upright card facing the viewer; looking down it erodes away (raised alpha cut) in favour of the top card
@@ -946,7 +955,11 @@ function impostorVertex(nSp, color) {
       vUvA = vUvB = impCell(float(si) * ${IMP_VIEWS}.0 + 4.0, position.xy + 0.5); vBlend = 0.0;
       keep *= step(0.01, vis);
     }
-    if (vFadeI < 0.001 || keep < 0.001) transformed = ctr; // degenerate: not rasterised
+    // (the shell: 0.9 of the crown's size, set back 0.6 crown radii along each vertex's own view ray, so it keeps its
+    // place on screen)
+    ${color ? `transformed = ctr + (transformed - ctr) * (1.0 - 0.1 * vShell.x);
+    transformed = cameraPosition + (transformed - cameraPosition) * (1.0 + vShell.x * 0.6 * crownR / max(length(toC), 1e-3));` : ''}
+    if (${color ? 'max(vFadeI, vShell.y)' : 'vFadeI'} < 0.001 || keep < 0.001) transformed = ctr; // degenerate: not rasterised
     else transformed = mix(ctr, transformed, keep);
     ${color ? 'vTW = transformed;' : ''}`;
   return { pars, main };
@@ -966,16 +979,28 @@ function impostorMaterial(albedo, normalTex, sp, shared) {
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', V.main + `
       vHFSun = 1.0;
-      if (uHFOn > 0.5 && vFadeI > 0.001 && keep > 0.001) vHFSun = hfSunVis(ctr + vec3(0.0, ctr.y * 0.3, 0.0), vec3(0.0, 1.0, 0.0), uHFSun);`);
+      if (uHFOn > 0.5 && vFadeI > 0.001 && keep > 0.001) vHFSun = hfSunVis(ctr + vec3(0.0, ctr.y * 0.3, 0.0), vec3(0.0, 1.0, 0.0), uHFSun);`)
+      // the sun's shadow map is read on the cards the tree casts with (impostorDepthMaterial: an upright card turned to
+      // the sun, the top card under a high sun): down the upright card's centre line, no lower than the top card. Read
+      // where the camera-facing card stands, half of every far crown lay behind its own caster and took its shadow,
+      // split from the lit half by a hard seam
+      .replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP
+      vec4 cardPos = worldPosition;
+      worldPosition.xyz = position.z < 0.5 ? ctr + vec3(0.0, max(position.y, 0.0) * sp.x * sc * sy, 0.0) : vec3(transformed.x, ctr.y, transformed.z);
+      #endif
+      #include <shadowmap_vertex>
+      #ifdef USE_SHADOWMAP
+      worldPosition = cardPos;
+      #endif`);
     sh.fragmentShader = `uniform sampler2D uImp; uniform sampler2D uImpN; uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uIblDiffuse; uniform float uNight;
-      varying vec2 vUvA; varying vec2 vUvB; varying float vBlend; varying vec3 vR; varying vec3 vU; varying vec3 vF; varying float vIH; varying float vFadeI; varying vec3 vTW; varying float vCut; varying float vHFSun;\n` + sh.fragmentShader
-      .replace('#include <lights_fragment_begin>', litBegin(' directLight.color *= vHFSun;'))
+      varying vec2 vUvA; varying vec2 vUvB; varying float vBlend; varying vec3 vR; varying vec3 vU; varying vec3 vF; varying float vIH; varying float vFadeI; varying vec3 vTW; varying float vCut; varying float vHFSun; varying vec2 vShell;\n` + sh.fragmentShader
+      .replace('#include <lights_fragment_begin>', litBegin(' directLight.color *= vHFSun * (1.0 - vShell.x);'))
       .replace('#include <map_fragment>', `
       vec4 it = mix(texture2D(uImp, vUvA), texture2D(uImp, vUvB), vBlend);
-      if (it.a < mix(1.01, vCut, vFadeI)) discard; // (fades in by alpha erosion across the hand-over band)
-      diffuseColor.rgb *= it.rgb;
+      if (it.a < mix(1.01, vCut, max(vFadeI, vShell.y))) discard; // (fades in by alpha erosion across the hand-over band)
+      diffuseColor.rgb *= it.rgb * (1.0 - 0.6 * vShell.x);
       vec4 inr = mix(texture2D(uImpN, vUvA), texture2D(uImpN, vUvB), vBlend);
-      float fAO = inr.a;`)
+      float fAO = inr.a * (1.0 - 0.5 * vShell.x);`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       { vec3 nb = inr.xyz * 2.0 - 1.0; normal = normalize((viewMatrix * vec4(normalize(vR * nb.x + vU * nb.y + vF * nb.z), 0.0)).xyz); }`)
       .replace('#include <lights_fragment_maps>', IBL_TWEAK)
@@ -1068,6 +1093,7 @@ export class Vegetation {
   constructor(scene, trees /* Float32Array x,z,type,scale,rot */, { treeDist = 1300, city = globalThis.__game?.city } = {}) {
     this.scene = scene;
     this.uFade = { value: new THREE.Vector2() };
+    this.uShell = { value: 0 };
     this.uFar = { value: treeDist };
     this.uCam = { value: new THREE.Vector3() };
     this.lastPos = new THREE.Vector3(1e9, 0, 0);
@@ -1167,7 +1193,7 @@ export class Vegetation {
     ig.instanceCount = 0;
     this._impCenter = new THREE.Vector2(1e9, 1e9); this._impFar = -1;
     ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-    const shared = { uFade: this.uFade, uFar: this.uFar, uCamMain: this.uCam };
+    const shared = { uFade: this.uFade, uFar: this.uFar, uCamMain: this.uCam, uShell: this.uShell };
     this.impostors = new THREE.Mesh(ig, impostorMaterial(imp.albedo, imp.normal, imp.sp, shared));
     this.impostors.customDepthMaterial = impostorDepthMaterial(imp.albedo, imp.sp, shared);
     this.impostors.frustumCulled = false; this.impostors.receiveShadow = true; this.impostors.castShadow = true;
@@ -1181,6 +1207,8 @@ export class Vegetation {
 
   get nearDist() { return this._nearQ; }
   set nearDist(v) { this._nearQ = v; const b = v * NEAR_SCALE; this.uFade.value.set(b - FADE_BAND, b); this.lastPos?.set(1e9, 0, 0); }
+  /** a dark shell inside near crowns (impostorVertex), for the Low preset's coarse render */
+  set crownShell(on) { this.uShell.value = on ? 1 : 0; }
   get treeDist() { return this.uFar.value; }
   set treeDist(v) { this.uFar.value = v; }
 

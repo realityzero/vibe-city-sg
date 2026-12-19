@@ -383,6 +383,7 @@ export class Game {
     this.veg = new Vegetation(this.scene, this.city.trees, { treeDist: this.R.q.treeDist, city: this.city });
     await this.veg.ready;
     this.veg.nearDist = this.R.q.treeNear || 230;
+    this.veg.crownShell = !!this.R.q.crownShell;
     this.treeColliders = new TreeColliders(this, this.veg);
     await this.mark('vegetation');
     prog(0.84, 'Painting lane markings');
@@ -589,7 +590,7 @@ export class Game {
     this.sky?.setShadowQuality(q.shadows, q.shadowRadius);
     this.R.renderer.shadowMap.enabled = this.settings.shadows !== false;
     if (this.water) this.water.setReflections(q.reflections);
-    if (this.veg) { this.veg.treeDist = q.treeDist; this.veg.nearDist = q.treeNear || 230; this.veg.lastPos.set(1e9, 0, 0); }
+    if (this.veg) { this.veg.treeDist = q.treeDist; this.veg.nearDist = q.treeNear || 230; this.veg.crownShell = !!q.crownShell; this.veg.lastPos.set(1e9, 0, 0); }
     this.drawDist = this.settings.drawDistance ? Math.max(q.drawDist * 0.5, Math.min(q.drawDist, this.settings.drawDistance * 2)) : q.drawDist;
   }
 

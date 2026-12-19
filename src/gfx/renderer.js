@@ -41,7 +41,7 @@ export const QUALITY = {
   // 1.5 x CSS pixels (taa.js: a still view converges to that resolution's detail) instead of the browser's blurry
   // ~3.75x stretch; lite water reflections (quarter-res, amortised); no film grain (at that magnification it reads as
   // noise, not film)
-  low: { pixelRatio: 0.8, upscale: 1.5, taa: true, shadows: 1024, shadowRadius: 110, reflections: 'lite', bloom: true, smaa: false, sharpen: 0.5, grain: false, ao: false, treeDist: 600, treeNear: 90, drawDist: 2600 },
+  low: { pixelRatio: 0.8, upscale: 1.5, taa: true, shadows: 1024, shadowRadius: 110, reflections: 'lite', bloom: true, smaa: false, sharpen: 0.5, grain: false, ao: false, treeDist: 600, treeNear: 90, crownShell: true, drawDist: 2600 },
   medium: { pixelRatio: 1.0, shadows: 2048, shadowRadius: 150, reflections: true, bloom: true, smaa: true, ao: false, treeDist: 900, treeNear: 170, drawDist: 3500 },
   high: { pixelRatio: 1.25, shadows: 2048, shadowRadius: 170, reflections: true, bloom: true, smaa: true, ao: true, godrays: true, treeDist: 1300, treeNear: 230, drawDist: 5000 },
   ultra: { pixelRatio: 2.0, shadows: 4096, shadowRadius: 220, reflections: true, bloom: true, smaa: true, ao: true, godrays: true, treeDist: 1800, treeNear: 320, drawDist: 7000 },
@@ -49,6 +49,9 @@ export const QUALITY = {
 
 // dynamic resolution steps down to this fraction of the preset's pixel ratio before anything else is given up
 const DYN_FLOOR = 0.75;
+// share of last frame's bloom kept while the view holds still (Renderer.setupPost): 3/4 averages the flicker of
+// lights a pixel or two big over ~7 frames
+const BLOOM_HOLD = 0.75;
 
 export class Renderer {
   constructor(canvas, quality = 'high') {
@@ -127,6 +130,44 @@ export class Renderer {
     { const lm = this.bloom.luminanceMaterial; lm.uniforms.bloomMax = new THREE.Uniform(1e4); lm.uniforms.bloomHue = new THREE.Uniform(0);
       lm.fragmentShader = 'uniform float bloomMax;\nuniform float bloomHue;\n' + lm.fragmentShader.replace('vec4 texel=texture2D(inputBuffer,vUv);', 'vec4 texel=texture2D(inputBuffer,vUv);texel.rgb*=min(1.0,bloomMax/max(max(texel.r,max(texel.g,texel.b)),1e-4));')
         .replace('float l=luminance(texel.rgb);', 'float l=mix(luminance(texel.rgb),max(texel.r,max(texel.g,texel.b)),bloomHue);'); }
+    // the glow is composited from that quarter-resolution chain: one bilinear tap magnifies each of its texels 4x into
+    // a square with creased edges round a small bright light (a phone's chain is ~170 px wide, then upscaled again).
+    // A cubic B-spline in 4 bilinear taps rounds it off.
+    { const b = this.bloom, texel = new THREE.Uniform(new THREE.Vector2(1, 1)), setSize = b.setSize.bind(b);
+      b.uniforms.set('bloomTexel', texel);
+      b.setSize = (w, h) => { setSize(w, h); const t = b.mipmapBlurPass.texture.image; texel.value.set(1 / t.width, 1 / t.height); };
+      b.fragmentShader = b.fragmentShader.replace('uniform float intensity;', `uniform float intensity;uniform vec2 bloomTexel;
+        vec4 bloomSpline(vec2 uv){
+          vec2 st=uv/bloomTexel-0.5,i=floor(st),f=st-i,f2=f*f,f3=f2*f;
+          vec2 w0=(1.0-3.0*f+3.0*f2-f3)/6.0,w1=(4.0-6.0*f2+3.0*f3)/6.0,w3=f3/6.0,g0=w0+w1,g1=1.0-g0;
+          vec2 p0=(i-0.5+w1/g0)*bloomTexel,p1=(i+1.5+w3/g1)*bloomTexel;
+          return g0.y*(g0.x*texture2D(map,p0)+g1.x*texture2D(map,vec2(p1.x,p0.y)))+g1.y*(g0.x*texture2D(map,vec2(p0.x,p1.y))+g1.x*texture2D(map,p1));
+        }`).replace('outputColor=texture2D(map,uv)*intensity;', 'outputColor=bloomSpline(uv)*intensity;'); }
+    // A light a pixel or two big, or a lit line thinner than one, flickers in the bloom from frame to frame: the TAA
+    // jitter moves it over the pixel grid, and which pixels it lights decides how much glow it makes. The TAA history,
+    // clipped to each new frame and blended at weights that follow the sample grid, printed that flicker as a lattice
+    // of squares round the light (the Flyer's rim at night). While the view holds still the glow is averaged over
+    // frames instead (bloomKeep: the share of last frame's glow kept, set in render()).
+    { const b = this.bloom, mip = b.mipmapBlurPass, blur = mip.render.bind(mip), setSize = mip.setSize.bind(mip);
+      const acc = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType }));
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { tCur: { value: null }, tPrev: { value: null }, uKeep: { value: 0 } },
+        vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+        fragmentShader: 'uniform sampler2D tCur, tPrev;\nuniform float uKeep;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = mix(texture2D(tCur, vUv), texture2D(tPrev, vUv), uKeep); }',
+        depthTest: false, depthWrite: false });
+      let k = 0, fresh = true;
+      this.bloomKeep = 0;
+      mip.setSize = (w, h) => { setSize(w, h); const t = mip.texture.image; for (const a of acc) a.setSize(t.width, t.height); fresh = true; };
+      mip.render = (renderer, input, ...rest) => {
+        blur(renderer, input, ...rest);
+        const u = mat.uniforms, out = acc[k];
+        u.tCur.value = mip.texture; u.tPrev.value = acc[1 - k].texture; u.uKeep.value = fresh ? 0 : this.bloomKeep;
+        const own = mip.fullscreenMaterial; mip.fullscreenMaterial = mat;
+        renderer.setRenderTarget(out); renderer.render(mip.scene, mip.camera);
+        mip.fullscreenMaterial = own;
+        b.uniforms.get('map').value = out.texture; k = 1 - k; fresh = false;
+      };
+    }
     const tm = { aces: ToneMappingMode.ACES_FILMIC, agx: ToneMappingMode.AGX, neutral: ToneMappingMode.NEUTRAL }[new URLSearchParams(location.search).get('tm')] ?? ToneMappingMode.ACES_FILMIC;
     this.tone = new ToneMappingEffect({ mode: tm });
     const film = !new URLSearchParams(location.search).has('nofilm');
@@ -320,6 +361,13 @@ export class Renderer {
       this.bloom.intensity = (this._bloomI ?? 1) * THREE.MathUtils.lerp(0.2, 0.52, n);
       this.bloom.luminanceMaterial.uniforms.bloomMax.value = THREE.MathUtils.lerp(1e4, 8, n);
       this.bloom.luminanceMaterial.uniforms.bloomHue.value = n;
+      // (see setupPost) up to BLOOM_HOLD of last frame's glow is kept while the view moves under ~1/4 pixel a frame
+      // (a light 20 m off taken as typical for the camera's travel), none once it moves 1.5 pixels
+      const c = this.camera, S = this._still || (this._still = { q: new THREE.Quaternion(), p: new THREE.Vector3(1e9, 0, 0) });
+      const px = THREE.MathUtils.degToRad(c.getEffectiveFOV()) / Math.max(1, this.height);
+      const moved = (2 * Math.acos(Math.min(1, Math.abs(S.q.dot(c.quaternion)))) + c.position.distanceTo(S.p) / 20) / px;
+      this.bloomKeep = BLOOM_HOLD * (1 - THREE.MathUtils.smoothstep(moved, 0.25, 1.5));
+      S.q.copy(c.quaternion); S.p.copy(c.position);
     }
     // procedural detail is filtered for the displayed pixel: under temporal upscaling, a fraction of a rendered one
     U.pixelFoot.value = this.taa?.enabled && this.taa.temporal ? this.width / this.canvas.width : 1;
