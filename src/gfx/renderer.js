@@ -97,9 +97,7 @@ export class Renderer {
 
   setupPost(scene, camera) {
     this.scene = scene; this.camera = camera;
-    // a preset with temporal AA starts the composer with a stencil buffer: moving things mark themselves in it (taa.js)
-    const stencil = !!this.q.taa;
-    const c = this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, stencilBuffer: stencil });
+    const c = this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
     this.renderPass = new RenderPass(scene, camera);
     this.renderPass.clearPass.setClearFlags(true, true, true);
     c.addPass(this.renderPass);
@@ -164,19 +162,16 @@ export class Renderer {
     fxaa.uniforms.set('uSharpen', this.sharpenU = new THREE.Uniform(0));
     this.outPass = new EffectPass(camera, fxaa);
     c.addPass(this.outPass);
-    // phones: the canvas is drawn by temporal AA, upscaling (taa.js) whichever of the above ran last — or by a spatial
-    // upscale alone where the composer has no stencil for it (a desktop switched to Low)
+    // phones: the canvas is drawn by temporal AA, upscaling (taa.js) — or with ?notaa by a spatial upscale of
+    // whichever of the above ran last
     c.addPass(this.taa);
-    // (the composer pairs stencil with 24-bit depth; keep the 32-bit float depth it uses otherwise)
-    if (stencil) for (const t of [c.inputBuffer.depthTexture, c.outputBuffer.depthTexture, c.depthRenderTarget.depthTexture]) t.type = THREE.FloatType;
-    this.taaReady = stencil;
     this.applyQualityToPost();
     this.resize();
   }
 
   applyQualityToPost() {
     if (!this.composer) return;
-    const up = this.upscaling, taa = !!this.q.taa && this.taaReady && this.allow.taa;
+    const up = this.upscaling, taa = !!this.q.taa && this.allow.taa;
     // anti-aliasing: TAA, else SMAA, else FXAA; the last pass that runs draws the canvas
     this.taa.temporal = taa; this.taa.enabled = taa || up;
     this.smaaPass.enabled = !!this.q.smaa; this.outPass.enabled = !this.q.smaa && !taa;

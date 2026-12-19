@@ -1,37 +1,258 @@
 // Temporal anti-aliasing and upscaling for phones: the last pass of the chain, drawing the canvas at 1.5 x CSS pixels
 // from a frame rendered and post-processed at ~0.8 x. Each frame the scene is drawn with a different sub-pixel offset
 // of the projection (Halton 2,3, 32 phases), so over a few frames its samples land all over each canvas pixel. This
-// pass keeps an image at the canvas resolution (the history), reprojects it onto the new frame from the depth buffer
-// and the two camera poses — the static city lands exactly where it was — clips it to the new frame's 3x3
-// neighbourhood (whatever changed, lit up or was uncovered can't leave a trail) and blends in the new samples, each
-// weighted by how close it fell to the pixel's centre. A still or slowly moving view converges to detail the internal
-// resolution never had (signs, block numbers, leaves, louvres, railings); where there is no history, the new frame
-// alone is upscaled (the same weights, widened to the internal pixel). The canvas gets the history sharpened (FSR 1's
-// RCAS), which never feeds back into it.
+// pass keeps an image at the canvas resolution (the history), reprojects it onto the new frame — the static city from
+// the depth buffer and the two camera poses, whatever moves on its own by its motion vectors — clips it to the new
+// frame's 3x3 neighbourhood (whatever changed, lit up or was uncovered can't leave a trail) and blends in the new
+// samples, each weighted by how close it fell to the pixel's centre. A still or slowly moving view converges to detail
+// the internal resolution never had (signs, block numbers, leaves, louvres, railings, the cars' edges); where there is
+// no history, the new frame alone is upscaled (the same weights, widened to the internal pixel). The canvas gets the
+// history sharpened (FSR 1's RCAS), which never feeds back into it.
 // The temporal blend runs in display space, after bloom and tone mapping (which see the jittered frame: a sub-pixel
 // light's glow is averaged here with everything else), on sqrt-encoded colour (close to the display's gamma), stored
 // in 8 bits with stochastic rounding so the history converges instead of stalling a few levels short (a 1/10 blend
 // can't move an 8-bit value by less than 5 levels).
-// Things that move on their own (cars, people, boats) have no motion vectors, and a small one's neighbourhood always
-// holds the background it is crossing, so clipping alone would let them fade in like ghosts. Their materials write a
-// stencil mark instead (markMoving), turned into a mark texture at the internal resolution each frame; the history's
-// alpha remembers where moving things were:
-//  - the static world: reprojected history, except where a moving thing stood last frame (that is its trail);
-//  - moving things: the new frame upscaled, half of last frame's pixel at the same place if a moving thing was there
-//    too (clipped hard);
-//  - the player's vehicle (CARRIED, see carry()): one rigid body whose two poses are known, so its pixels are
-//    reprojected exactly through them and accumulate like the static world, whatever the camera does.
-// Memory (iPhone 12): two RGBA8 histories at the canvas resolution (~3 MB each, read one / write the other) and an R8
-// mark texture at the internal resolution (~0.2 MB) that shares the composer's depth-stencil buffer.
+// Motion vectors: things that move on their own and were drawn this frame (trackMotion) draw their motion since last
+// frame into an RG8 target at the internal resolution, kept to what the frame's depth buffer shows: rigid ones (cars,
+// boats) as a box, each pixel's surface inside it moved through the box's two poses; people as their geometry, each
+// vertex through this frame's and last frame's bones (or place, in the crowd). Their pixels are reprojected along it
+// and accumulate like the static world, whatever the camera does. The history's alpha remembers where a mover stood:
+// the static world refuses the history there (the mover's trail), a mover takes only history a mover left.
+// Memory (iPhone 12): two RGBA8 histories at the canvas resolution (~3 MB each, read one / write the other) and the RG8
+// motion target at the internal resolution (~0.4 MB).
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 
-export const MOVING = 1, CARRIED = 2;
+// ---------------------------------------------------------------- motion vectors
+// a pixel's motion since last frame, internal pixels, stored as sign * sqrt(|v| / MOTION_RANGE) in 8 bits around 128
+// (finest where motion is slow and the history sharpest: ~0.06 px at 1 px a frame, ~0.5 px at 64); 0 = the static world
+const MOTION_RANGE = 64;
+const MOTION_U = {
+  uViewProj: { value: new THREE.Matrix4() }, uPrevViewProj: { value: new THREE.Matrix4() }, // without the jitter
+  uInvViewProj: { value: new THREE.Matrix4() }, // with it: the depth buffer's
+  uHalf: { value: new THREE.Vector2() }, tDepth: { value: null },
+};
+const MOTION_ENCODE = /* glsl */`
+uniform vec2 uHalf; // half the internal resolution
+uniform highp sampler2D tDepth;
+// this frame's and last frame's clip positions -> the encoded motion between them
+vec4 motionOut(vec4 cur, vec4 prev) {
+  vec2 v = prev.w > 0.0 ? (cur.xy / cur.w - prev.xy / prev.w) * uHalf : vec2(${MOTION_RANGE}.0);
+  vec2 e = sign(v) * sqrt(min(abs(v) / ${MOTION_RANGE}.0, 1.0));
+  return vec4((128.0 + 127.0 * e) / 255.0, 0.0, 1.0);
+}`;
+// A rigid mover's motion vectors: its box drawn from behind (so the camera may be inside it), each pixel's surface —
+// from the depth buffer — that lies in the box moves with the box's two poses. Exact for every point of a rigid body
+// (a car's wheels ride along), whatever its geometry costs; 36 vertices an object. `pose` (GLSL) sets M and P, the
+// object's matrix this frame and last, and lo, hi, its box in its own space.
+const BOX_VERT = (pars, pose) => /* glsl */`
+uniform mat4 uPrevViewProj;
+flat varying mat4 vToLocal, vToPrev;
+flat varying vec3 vLo, vHi;
+${pars}
+void main() {
+  mat4 M, P; vec3 lo, hi;
+  ${pose}
+  vToLocal = inverse(M); vToPrev = uPrevViewProj * P * vToLocal; vLo = lo; vHi = hi;
+  gl_Position = projectionMatrix * viewMatrix * M * vec4(mix(lo, hi, position), 1.0);
+}`;
+const BOX_FRAG = /* glsl */`
+uniform mat4 uViewProj, uInvViewProj;
+flat varying mat4 vToLocal, vToPrev;
+flat varying vec3 vLo, vHi;
+${MOTION_ENCODE}
+void main() {
+  float d = texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r;
+  vec4 w = uInvViewProj * vec4(gl_FragCoord.xy / uHalf - 1.0, d * 2.0 - 1.0, 1.0);
+  w /= w.w;
+  vec3 l = (vToLocal * w).xyz;
+  if (any(lessThan(l, vLo)) || any(greaterThan(l, vHi))) discard;
+  gl_FragColor = motionOut(uViewProj * w, vToPrev * w);
+}`;
+/** the motion box: a unit cube, stretched to each object's bounds */
+export const MOTION_BOX = (() => {
+  const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0.5, 0.5, 0.5);
+  const b = new THREE.BufferGeometry(); b.setAttribute('position', g.getAttribute('position')); b.setIndex(g.index);
+  return b;
+})();
+// motion materials not compiled yet, with the kind of object that draws them: compiled with the next frame, so no
+// program is created in play (the first frame runs in the warm-up)
+const unwarmed = [];
+let collector = null; // the pass collecting this frame's movers
 
-/** Marks a material as drawing something that moves on its own (see above). Render state only: no new program. */
-export function markMoving(material, mark = MOVING) {
-  Object.assign(material, { stencilWrite: true, stencilRef: mark, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-  return material;
+/** whether two poses differ by less than shows (a parked car's physics settling: fractions of a millimetre) */
+function samePose(a, b) {
+  for (let i = 0; i < 16; i++) if (Math.abs(a.elements[i] - b.elements[i]) > 1e-4) return false;
+  return true;
+}
+
+// (depth is tested in the shaders: the motion target has no depth buffer, and the frame's is read)
+function motionMaterial(vertexShader, fragmentShader, uniforms, kind) {
+  const m = new THREE.ShaderMaterial({ uniforms: { ...MOTION_U, ...uniforms }, vertexShader, fragmentShader, depthTest: false, depthWrite: false });
+  unwarmed.push([m, kind]);
+  return m;
+}
+
+/** A material drawing a rigid mover's motion vectors (see BOX_VERT): `pose` (GLSL in main(), after `pars`); uPrevModel
+ * is the object's last matrixWorld, uBoxMin / uBoxMax its box. kind: 'mesh' | 'instanced'. */
+export function boxMotionMaterial({ pars = '', pose = 'M = modelMatrix; P = uPrevModel; lo = uBoxMin; hi = uBoxMax;', kind = 'mesh' } = {}) {
+  return Object.assign(motionMaterial(BOX_VERT('uniform mat4 uPrevModel;\nuniform vec3 uBoxMin, uBoxMax;\n' + pars, pose), BOX_FRAG, {
+    uPrevModel: { value: new THREE.Matrix4() }, uBoxMin: { value: new THREE.Vector3() }, uBoxMax: { value: new THREE.Vector3(1, 1, 1) },
+  }, kind), { side: THREE.BackSide });
+}
+
+function bounds(geometry) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry.boundingBox;
+}
+/** An object's motion box, from its bounds: with a margin for the depth buffer's precision (5 cm at ~300 m), and from
+ * 10 cm up (its origin is on the road or the water, which mustn't move with it). */
+export function motionBounds(box, margin = 0.08) {
+  const min = box.min.clone().subScalar(margin);
+  min.y = Math.max(min.y, 0.1);
+  return new THREE.Box3(min, box.max.clone().addScalar(margin));
+}
+/** the uniforms of an object's motion box (see boxMotionMaterial) */
+export const motionBox = box => { const b = motionBounds(box); return { uBoxMin: { value: b.min }, uBoxMax: { value: b.max } }; };
+
+/**
+ * Draws `object`'s motion vectors after each frame it is drawn in, with `material` (it may be shared: `values` holds
+ * this object's uniforms, each { value }; uPrevModel, its last matrixWorld, is kept here). `proxy` draws it
+ * (default: the motion box). `commit()` runs after the draw (this frame's pose becomes last frame's), `restart()`
+ * before it when the object was not drawn last frame (its last pose is unknown: this frame's stands in), `before()`
+ * before it every frame. `moved()`: whether anything but the object's own pose changed since last frame (default:
+ * nothing else can); an object that stands still draws no motion vectors (the static world's reprojection is exact
+ * for it: a parked car, a pool of cars at the lights).
+ */
+export function trackMotion(object, material, { proxy = new THREE.Mesh(MOTION_BOX, material), values = {}, commit, restart, before, moved = () => false } = {}) {
+  const prevModel = new THREE.Matrix4();
+  values = { ...values, uPrevModel: { value: prevModel } };
+  proxy.matrixAutoUpdate = false; proxy.frustumCulled = false;
+  // (only the draw order reads an instanced or skinned proxy's bounds: never computed from arrays that may be gone)
+  if (proxy.boundingSphere === null) proxy.boundingSphere = new THREE.Sphere();
+  proxy.onBeforeRender = () => { for (const k in values) material.uniforms[k].value = values[k].value; material.uniformsNeedUpdate = true; };
+  const mover = {
+    object, proxy, drawn: -1, queued: -1, before,
+    restart() { prevModel.copy(object.matrixWorld); restart?.(); },
+    commit() { prevModel.copy(object.matrixWorld); commit?.(); },
+  };
+  const draw = object.onBeforeRender;
+  object.onBeforeRender = function (renderer, scene, camera, ...rest) {
+    draw.call(this, renderer, scene, camera, ...rest);
+    if (collector?.view !== camera || !collector.collecting || mover.queued === collector.frame) return;
+    mover.queued = collector.frame;
+    // (standing still: as if drawn, its last pose is this one)
+    if (mover.drawn === collector.frame - 1 && samePose(prevModel, object.matrixWorld) && !moved()) { mover.drawn = collector.frame; return; }
+    proxy.matrixWorld.copy(object.matrixWorld);
+    collector.movers.push(mover);
+  };
+  return mover;
+}
+
+const BODIES_MOTION = boxMotionMaterial({ kind: 'instanced', pars: 'attribute mat4 iPrevMatrix;\nattribute vec3 iLo, iHi;', pose: 'M = modelMatrix * instanceMatrix; P = modelMatrix * iPrevMatrix; lo = iLo; hi = iHi;' });
+
+/** Motion vectors of many rigid bodies (up to `max`) in one draw, each in a box of its own, drawn in the frames
+ * `object` is. Before each draw `fill(add)` offers every body: add(m, i, last, j, box) — its matrix this frame at
+ * m[i..i+15], last frame's at last[j..j+15], its box in its own space (motionBounds) — and those that moved are
+ * drawn.
+ * `commit()` and `restart()` as trackMotion's, for every body. */
+export function trackBodies(object, max, { fill, commit, restart }) {
+  const attr = n => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
+  const g = new THREE.BufferGeometry(), prev = attr(16), lo = attr(3), hi = attr(3);
+  g.setAttribute('position', MOTION_BOX.getAttribute('position')); g.setIndex(MOTION_BOX.index);
+  g.setAttribute('iPrevMatrix', prev); g.setAttribute('iLo', lo); g.setAttribute('iHi', hi);
+  const proxy = new THREE.InstancedMesh(g, BODIES_MOTION, max);
+  proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  let n = 0;
+  const add = (m, i, last, j, box) => {
+    let k = 0; while (k < 16 && m[i + k] === last[j + k]) k++;
+    if (k === 16 || n === max) return; // (standing still: the static world's reprojection is exact for it)
+    proxy.instanceMatrix.array.set(m.subarray(i, i + 16), n * 16); prev.array.set(last.subarray(j, j + 16), n * 16);
+    box.min.toArray(lo.array, n * 3); box.max.toArray(hi.array, n * 3);
+    n++;
+  };
+  return trackMotion(object, BODIES_MOTION, {
+    proxy, commit, restart, moved: () => true,
+    before() {
+      n = 0; fill(add); proxy.count = n;
+      for (const a of [proxy.instanceMatrix, prev, lo, hi]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * a.itemSize); a.needsUpdate = true; }
+    },
+  });
+}
+
+/** Motion vectors of an InstancedMesh whose instances move (each keeping its slot), each rigid within `box` (default:
+ * the geometry's bounds): last frame's matrices are kept per instance (64 B each). */
+export function trackInstances(mesh, box = motionBounds(bounds(mesh.geometry))) {
+  const cur = mesh.instanceMatrix.array, last = new Float32Array(cur.length);
+  const keep = () => last.set(cur.subarray(0, mesh.count * 16));
+  return trackBodies(mesh, mesh.instanceMatrix.count, {
+    commit: keep, restart: keep, fill: add => { for (let o = 0; o < mesh.count * 16; o += 16) add(cur, o, last, o, box); },
+  });
+}
+
+const RIGID_MOTION = boxMotionMaterial();
+
+/** Motion vectors of a rigid object (with whatever rides on it) within `box`, in its own space. */
+export function trackRigid(object, box) { return trackMotion(object, RIGID_MOTION, { values: motionBox(box) }); }
+
+// A mover whose parts move apart (the people up close) is drawn again in full, each vertex through this frame's pose
+// and last frame's, kept to what the frame's depth shows of it. `body` (GLSL in main(), after `pars`) moves
+// `transformed` and `prev`, the vertex in object space this frame and last (`position` to begin with), as the object's
+// own vertex shader does; uPrevModel, the object's last matrixWorld, is applied after.
+const GEOMETRY_VERT = (pars, body) => /* glsl */`
+uniform mat4 uViewProj, uPrevViewProj, uPrevModel;
+varying vec4 vCur, vPrev;
+${pars}
+void main() {
+  vec3 transformed = position, prev = position;
+  ${body}
+  vCur = uViewProj * (modelMatrix * vec4(transformed, 1.0)); vPrev = uPrevViewProj * (uPrevModel * vec4(prev, 1.0));
+  gl_Position = projectionMatrix * (modelViewMatrix * vec4(transformed, 1.0)); // (as three's project_vertex)
+}`;
+const GEOMETRY_FRAG = /* glsl */`
+varying vec4 vCur, vPrev;
+${MOTION_ENCODE}
+void main() {
+  // (another program's depth for the same surface may differ in its last bits)
+  if (gl_FragCoord.z > texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r + fwidth(gl_FragCoord.z) + 1e-7) discard;
+  gl_FragColor = motionOut(vCur, vPrev);
+}`;
+/** A material drawing the motion vectors of a mover's geometry (see GEOMETRY_VERT). kind: 'mesh' | 'skinned'. */
+function geometryMotionMaterial({ pars = '', body = '', uniforms = {}, kind = 'mesh' } = {}) {
+  return motionMaterial(GEOMETRY_VERT(pars, body), GEOMETRY_FRAG, { uPrevModel: { value: new THREE.Matrix4() }, ...uniforms }, kind);
+}
+
+const SKINNED_MOTION = geometryMotionMaterial({
+  kind: 'skinned',
+  pars: /* glsl */`#include <skinning_pars_vertex>
+uniform highp sampler2D uPrevBones;
+uniform mat4 uPrevBindInv;
+mat4 prevBone(const in float i) {
+  int size = textureSize(uPrevBones, 0).x, j = int(i) * 4, x = j % size, y = j / size;
+  return mat4(texelFetch(uPrevBones, ivec2(x, y), 0), texelFetch(uPrevBones, ivec2(x + 1, y), 0), texelFetch(uPrevBones, ivec2(x + 2, y), 0), texelFetch(uPrevBones, ivec2(x + 3, y), 0));
+}`,
+  body: /* glsl */`#include <skinbase_vertex>
+#include <skinning_vertex>
+  vec4 pv = bindMatrix * vec4(prev, 1.0);
+  prev = (uPrevBindInv * (prevBone(skinIndex.x) * pv * skinWeight.x + prevBone(skinIndex.y) * pv * skinWeight.y
+    + prevBone(skinIndex.z) * pv * skinWeight.z + prevBone(skinIndex.w) * pv * skinWeight.w)).xyz;`,
+  uniforms: { uPrevBones: { value: null }, uPrevBindInv: { value: new THREE.Matrix4() } },
+});
+
+/** Motion vectors of a SkinnedMesh: last frame's bones are kept in a texture of their own. Returns its dispose(). */
+export function trackSkinned(mesh) {
+  const sk = mesh.skeleton, n = Math.max(4, Math.ceil(Math.sqrt(sk.bones.length * 4) / 4) * 4); // (three's bone texture layout)
+  const bones = new THREE.DataTexture(new Float32Array(n * n * 4), n, n, THREE.RGBAFormat, THREE.FloatType);
+  const bindInv = new THREE.Matrix4();
+  const proxy = new THREE.SkinnedMesh(mesh.geometry, SKINNED_MOTION);
+  proxy.bind(sk, mesh.bindMatrix);
+  const keep = () => { bones.image.data.set(sk.boneMatrices); bones.needsUpdate = true; bindInv.copy(mesh.bindMatrixInverse); };
+  trackMotion(mesh, SKINNED_MOTION, {
+    proxy, values: { uPrevBones: { value: bones }, uPrevBindInv: { value: bindInv } }, restart: keep, commit: keep,
+    moved() { const a = sk.boneMatrices, b = bones.image.data; for (let i = 0, k = sk.bones.length * 16; i < k; i++) if (a[i] !== b[i]) return true; return false; },
+    before() { proxy.bindMatrix.copy(mesh.bindMatrix); proxy.bindMatrixInverse.copy(mesh.bindMatrixInverse); },
+  });
+  return () => bones.dispose();
 }
 
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
@@ -43,10 +264,9 @@ const VERT = 'void main() { gl_Position = vec4(position.xy, 1.0, 1.0); }';
 const RESOLVE = /* glsl */`
 uniform sampler2D tColor;   // this frame after post (linear), drawn with the jitter, at the internal resolution
 uniform highp sampler2D tDepth; // its depth
-uniform sampler2D tMark;    // its marks: 0 static, 0.5 moving, 1 the carried vehicle
-uniform sampler2D tHistory; // last frame's result: sqrt-encoded colour, alpha 1 where a moving thing was
+uniform sampler2D tMotion;  // its movers' motion since last frame (encoded, see MOTION_RANGE); 0: the static world
+uniform sampler2D tHistory; // last frame's result: sqrt-encoded colour, alpha 1 where a mover was
 uniform mat4 uReproject;    // this frame's NDC -> last frame's clip space (both without jitter): the static world
-uniform mat4 uCarry;        // the same for points riding on the carried vehicle
 uniform vec2 uJitter;       // this frame's sub-pixel offset, internal pixels
 uniform vec2 uOut;          // the output size, pixels
 uniform float uHistory;     // 0: no usable history (no temporal AA, a cut, a resize)
@@ -81,24 +301,24 @@ void main() {
     float d = texelFetch(tDepth, k, 0).r;
     if (d < depth) { depth = d; kd = k; }
   }
-  float mark = texelFetch(tMark, kd, 0).r;
-  bool moving = mark > 0.25 && mark < 0.75, carried = mark > 0.75;
-  // reprojected through both camera poses (and, riding on the carried vehicle, both of its poses); a moving thing
-  // looks at last frame's same pixel
-  vec4 pc = (carried ? uCarry : uReproject) * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-  vec2 hv = moving ? uv : pc.xy / pc.w * 0.5 + 0.5;
-  bool onScreen = moving || (pc.w > 0.0 && all(greaterThan(hv, vec2(0.0))) && all(lessThan(hv, vec2(1.0))));
-  float was = texture2D(tHistory, hv).a; // a moving thing stood there last frame
-  // how much of the result is the new frame alone (no usable history)
-  float fresh = moving ? (was > 0.5 ? 0.5 : 1.0) : carried ? (onScreen && was > 0.5 ? 0.0 : 1.0) : (onScreen ? was : 1.0);
+  // a mover goes back along its motion vector, the static world is reprojected through both camera poses
+  vec2 mo = texelFetch(tMotion, kd, 0).rg, e = (mo * 255.0 - 128.0) / 127.0;
+  bool moving = mo.x > 0.0;
+  vec4 pc = uReproject * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  vec2 hv = moving ? uv - sign(e) * e * e * ${MOTION_RANGE}.0 / inSize : pc.xy / pc.w * 0.5 + 0.5;
+  bool onScreen = (moving || pc.w > 0.0) && all(greaterThan(hv, vec2(0.0))) && all(lessThan(hv, vec2(1.0)));
+  float was = texture2D(tHistory, hv).a; // a mover stood there last frame
+  // how much of the result is the new frame alone (no usable history): a mover takes what a mover left, the static
+  // world what none did
+  float fresh = !onScreen ? 1.0 : moving ? 1.0 - step(0.5, was) : was;
   if (uHistory < 0.5) fresh = 1.0;
   // a history resampled frame after frame softens: the faster the view sweeps across, the more of the new frame goes
   // in and the tighter the box (a still view averages ~25 jittered frames; driving past foliage, ~4)
   float motion = clamp(length((hv - uv) * inSize) / 10.0, 0.0, 1.0);
   // the new samples' weights: a Gaussian on their distance to the pixel's centre, as wide as an output pixel while the
   // history holds the detail (the pixel converges to the samples that fell on it), widening to an internal pixel in
-  // motion and wherever the new frame stands alone (moving things, the uncovered): an anti-aliased spatial upscale
-  float wide = moving ? 1.0 : max(fresh, clamp(motion * 4.0, 0.0, 1.0));
+  // motion and wherever the new frame stands alone (the uncovered): an anti-aliased spatial upscale
+  float wide = max(fresh, clamp(motion * 4.0, 0.0, 1.0));
   float K = 2.29 / mix(scale.x * scale.x, 1.0, wide);
   // the 3x3 neighbourhood: its colour moments (the clip box) and this frame resampled at the pixel's centre
   vec2 f = vec2(k0) + 0.5 - qj;
@@ -115,26 +335,26 @@ void main() {
   vec3 res = cur;
   if (fresh < 1.0) {
     vec3 mu = m1 / 9.0, sigma = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
-    float gamma = moving ? 1.0 : mix(1.25, 0.85, motion);
+    float gamma = mix(1.25, 0.85, motion);
     // this frame's share in proportion to the samples' weight, so the pixel converges to their weighted average: up
     // to ~1/8 for a sample right on a still pixel's centre, ~1/3 in fast motion
     float alpha = mix(0.12, 0.35, motion) * min(1.0, wsum);
-    vec3 h = toYCoCg(moving ? texelFetch(tHistory, ivec2(gl_FragCoord.xy), 0).rgb : historyAt(hv));
+    vec3 h = toYCoCg(historyAt(hv));
     // clip the history toward the box centre (not a per-channel clamp: keeps its hue). A still view keeps a margin of
     // the samples' range: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter
     // phases, and a box from only those would clip away, phase after phase, the detail the others resolved
-    float still = moving ? 0.0 : 1.0 - clamp(motion * 5.0, 0.0, 1.0);
+    float still = 1.0 - clamp(motion * 5.0, 0.0, 1.0);
     vec3 r = (mx - mn) * still;
     vec3 lo = mix(max(mn, mu - gamma * sigma), mn - r, still), hi = mix(min(mx, mu + gamma * sigma), mx + r, still);
     vec3 centre = 0.5 * (hi + lo), ext = max(0.5 * (hi - lo), vec3(1e-4)), v = h - centre;
     vec3 a = abs(v / ext);
     float m = max(a.x, max(a.y, a.z));
     if (m > 1.0) h = centre + v / m;
-    res = mix(moving ? h : mix(h, cur, alpha), cur, fresh);
+    res = mix(mix(h, cur, alpha), cur, fresh);
   }
   // rounded stochastically to 8 bits (interleaved gradient noise, a new phase each frame)
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + mod(uFrame, 64.0) * 5.588238, vec2(0.06711056, 0.00583715))));
-  gl_FragColor = vec4(max(fromYCoCg(res), 0.0) + (n - 0.5) / 255.0, moving || carried ? 1.0 : 0.0);
+  gl_FragColor = vec4(max(fromYCoCg(res), 0.0) + (n - 0.5) / 255.0, moving ? 1.0 : 0.0);
 }`;
 
 // to the canvas: the history sharpened with RCAS (FSR 1's contrast-adaptive sharpening: a negative-lobe cross whose
@@ -173,17 +393,16 @@ export class TAAPass extends Pass {
     // last frame's result and this frame's (swapped after each frame)
     this.histories = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }));
     for (const t of this.histories) t.texture.generateMipmaps = false;
-    // this frame's marks, drawn through the composer's stencil (its depth-stencil texture is attached)
-    this.marks = new THREE.WebGLRenderTarget(1, 1, { format: THREE.RedFormat, depthBuffer: true, stencilBuffer: true });
-    this.marks.texture.generateMipmaps = false;
-    const markMat = mark => new THREE.ShaderMaterial({ uniforms: { uMark: { value: mark === MOVING ? 0.5 : 1 } }, vertexShader: VERT,
-      fragmentShader: 'uniform float uMark; void main() { gl_FragColor = vec4(uMark); }', depthTest: false, depthWrite: false,
-      stencilWrite: true, stencilWriteMask: 0, stencilRef: mark, stencilFunc: THREE.EqualStencilFunc });
-    this.markMats = [markMat(MOVING), markMat(CARRIED)];
+    // this frame's motion vectors (each kept to what the frame's depth shows: no depth buffer of its own)
+    this.motion = new THREE.WebGLRenderTarget(1, 1, { format: THREE.RGFormat, depthBuffer: false });
+    this.motion.texture.generateMipmaps = false;
+    this.motionScene = new THREE.Scene(); this.motionScene.matrixWorldAutoUpdate = false;
+    this.movers = []; // this frame's (trackMotion)
+    collector = this;
     this.resolve = new THREE.ShaderMaterial({
       uniforms: {
-        tColor: { value: null }, tDepth: { value: null }, tMark: { value: this.marks.texture }, tHistory: { value: null },
-        uReproject: { value: new THREE.Matrix4() }, uCarry: { value: new THREE.Matrix4() }, uJitter: { value: new THREE.Vector2() },
+        tColor: { value: null }, tDepth: { value: null }, tMotion: { value: this.motion.texture }, tHistory: { value: null },
+        uReproject: { value: new THREE.Matrix4() }, uJitter: { value: new THREE.Vector2() },
         uOut: { value: new THREE.Vector2(1, 1) }, uHistory: { value: 0 }, uFrame: { value: 0 },
       },
       vertexShader: VERT, fragmentShader: RESOLVE, depthTest: false, depthWrite: false,
@@ -193,56 +412,74 @@ export class TAAPass extends Pass {
     this.frame = 0;
     this.saved = new THREE.Matrix4(); this.savedInv = new THREE.Matrix4();
     this.viewProj = new THREE.Matrix4(); this.prevViewProj = new THREE.Matrix4(); this.prevPos = new THREE.Vector3();
-    this.carried = null; this.carriedPose = new THREE.Matrix4(); this.prevCarriedPose = null;
     this.reset = true;
     this._size = new THREE.Vector2(); this._clear = new THREE.Color();
   }
 
-  /** marks the player's vehicle: its pixels are reprojected through its own two poses (see above) */
-  carry(object) {
-    if (object === this.carried) return;
-    this.carried?.traverse(o => { if (o.material?.stencilRef === CARRIED) o.material.stencilRef = MOVING; });
-    object?.traverse(o => { if (o.material?.stencilRef === MOVING) o.material.stencilRef = CARRIED; });
-    this.carried = object; this.prevCarriedPose = null;
-  }
+  /** movers drawn by the view this frame queue their motion vectors (trackMotion) */
+  get collecting() { return this.enabled && this.temporal; }
 
-  setDepthTexture(depthTexture) { this.resolve.uniforms.tDepth.value = depthTexture; this.marks.depthTexture = depthTexture; }
-  setSize(width, height) { this.marks.setSize(width, height); this.reset = true; }
+  setDepthTexture(depthTexture) { this.resolve.uniforms.tDepth.value = MOTION_U.tDepth.value = depthTexture; }
+  setSize(width, height) { this.motion.setSize(width, height); this.reset = true; }
 
   /** offsets the projection by this frame's sub-pixel jitter (the RenderPass draws with it); returns true if applied */
   jitter() {
-    const cam = this.view, { width: w, height: h } = this.marks;
-    if (w < 2) return false;
+    const cam = this.view;
+    if (this.motion.width < 2) return false;
     cam.updateMatrixWorld();
     this.viewProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    const [jx, jy] = JITTER[this.frame++ % JITTER.length];
-    this.resolve.uniforms.uJitter.value.set(jx, jy);
-    this.saved.copy(cam.projectionMatrix); this.savedInv.copy(cam.projectionMatrixInverse);
-    const e = cam.projectionMatrix.elements;
-    e[8] -= 2 * jx / w; e[9] -= 2 * jy / h; // shifts the image by (jx, jy) pixels
-    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    this.resolve.uniforms.uJitter.value.fromArray(JITTER[this.frame++ % JITTER.length]);
+    this.shift();
     return true;
   }
+  /** offsets the projection by this frame's jitter (undone by unjitter) */
+  shift() {
+    const cam = this.view, { width: w, height: h } = this.motion, j = this.resolve.uniforms.uJitter.value;
+    this.saved.copy(cam.projectionMatrix); this.savedInv.copy(cam.projectionMatrixInverse);
+    const e = cam.projectionMatrix.elements;
+    e[8] -= 2 * j.x / w; e[9] -= 2 * j.y / h; // shifts the image by (jx, jy) pixels
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  }
   unjitter() { this.view.projectionMatrix.copy(this.saved); this.view.projectionMatrixInverse.copy(this.savedInv); }
+
+  /** this frame's motion vectors: every mover drawn this frame, once more with its motion material and the jitter */
+  drawMotion(renderer) {
+    const clearAlpha = renderer.getClearAlpha(); renderer.getClearColor(this._clear);
+    renderer.setRenderTarget(this.motion);
+    renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setClearColor(this._clear, clearAlpha);
+    if (unwarmed.length) this.compileMotion(renderer);
+    const list = this.movers, drawn = this.motionScene.children;
+    if (!list.length) return;
+    MOTION_U.uViewProj.value.copy(this.viewProj); MOTION_U.uPrevViewProj.value.copy(this.prevViewProj);
+    MOTION_U.uHalf.value.set(this.motion.width / 2, this.motion.height / 2);
+    for (const m of list) { if (m.drawn !== this.frame - 1) m.restart(); m.before?.(); drawn.push(m.proxy); }
+    this.shift();
+    MOTION_U.uInvViewProj.value.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse).invert();
+    try { renderer.render(this.motionScene, this.view); } finally { this.unjitter(); }
+    for (const m of list) { m.commit(); m.drawn = this.frame; }
+    drawn.length = 0; list.length = 0;
+  }
+  /** compiles the motion materials made since the last frame, each on a stand-in of the objects that will draw it */
+  compileMotion(renderer) {
+    const scene = new THREE.Scene(), g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3));
+    for (const [m, kind] of unwarmed.splice(0)) {
+      const o = kind === 'instanced' ? new THREE.InstancedMesh(g, m, 1) : kind === 'skinned' ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m);
+      if (o.isSkinnedMesh) o.bind(new THREE.Skeleton([new THREE.Bone()]));
+      scene.add(o);
+    }
+    renderer.compile(scene, this.view);
+    g.dispose();
+  }
 
   render(renderer, inputBuffer) {
     const U = this.resolve.uniforms, cam = this.view, temporal = this.temporal;
     const out = renderer.getDrawingBufferSize(this._size), [prev, next] = this.histories;
     if (next.width !== out.x || next.height !== out.y) { for (const t of this.histories) t.setSize(out.x, out.y); this.reset = true; }
     if (temporal) {
-      // this frame's marks from the stencil
-      const clearAlpha = renderer.getClearAlpha(); renderer.getClearColor(this._clear);
-      renderer.setRenderTarget(this.marks);
-      renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setClearColor(this._clear, clearAlpha);
-      for (const m of this.markMats) { this.fullscreenMaterial = m; renderer.render(this.scene, this.camera); }
+      this.drawMotion(renderer);
       // a cut (teleport, cutscene shot change) starts over rather than blending two unrelated views
       U.uHistory.value = this.reset || cam.position.distanceToSquared(this.prevPos) > 400 ? 0 : 1;
-      const toWorld = U.uReproject.value.copy(this.viewProj).invert();
-      // the carried vehicle: from this frame's view into its own frame, out to the world at its last pose (just taken
-      // over: as if it stood still)
-      if (this.carried) this.carriedPose.copy(this.carried.matrixWorld);
-      U.uCarry.value.copy(this.carriedPose).invert().premultiply(this.prevCarriedPose ?? this.carriedPose).premultiply(this.prevViewProj).multiply(toWorld);
-      toWorld.premultiply(this.prevViewProj);
+      U.uReproject.value.copy(this.viewProj).invert().premultiply(this.prevViewProj);
     } else { U.uHistory.value = 0; U.uJitter.value.set(0, 0); }
     U.tColor.value = inputBuffer.texture; U.tHistory.value = prev.texture;
     U.uOut.value.copy(out); U.uFrame.value = this.frame;
@@ -257,14 +494,14 @@ export class TAAPass extends Pass {
     this.histories.reverse();
     if (!temporal) return;
     this.prevViewProj.copy(this.viewProj); this.prevPos.copy(cam.position);
-    if (this.carried) (this.prevCarriedPose ??= new THREE.Matrix4()).copy(this.carriedPose);
     this.reset = false;
   }
 
   dispose() {
     super.dispose();
     for (const t of this.histories) t.dispose();
-    this.marks.depthTexture = null; this.marks.dispose(); // (the depth-stencil texture is the composer's)
-    for (const m of [this.resolve, this.present, ...this.markMats]) m.dispose();
+    this.motion.dispose();
+    for (const m of [this.resolve, this.present]) m.dispose();
+    if (collector === this) collector = null;
   }
 }

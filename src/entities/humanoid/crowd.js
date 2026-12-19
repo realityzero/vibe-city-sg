@@ -3,7 +3,7 @@
 // hair style and accessories vary per instance. Built on MeshStandardMaterial so lighting/shadows/fog match.
 import * as THREE from 'three';
 import { withLampField } from '../../gfx/lampfield.js';
-import { markMoving } from '../../gfx/taa.js';
+import { MOTION_BOX, boxMotionMaterial, motionBox, trackMotion } from '../../gfx/taa.js';
 import { MeshBuilder } from './builder.js';
 import { makeRest, makeShape, headRadius, headPoint, HEAD_C, HAIR_STYLES, hairShellRadius, EYE_DIR } from './body.js';
 import { getAtlas, cellRect, PATTERN_LIST } from './atlas.js';
@@ -432,6 +432,17 @@ function patchMaterial(mat, isDepth, uniforms) {
   mat.customProgramCacheKey = () => isDepth ? 'vc-crowd-depth' : 'vc-crowd';
 }
 
+// temporal AA's motion vectors (gfx/taa.js): each person a rigid body from last frame's place and heading to this
+// frame's, drawn as a box round them (gfx/taa.js: each pixel whose surface lies in it moves with it). The limbs' own
+// motion is left to the clip: posed again at last frame's clock, it moved 99.8% of crowd pixels on a busy pavement by
+// less than a pixel (p99 0.6 px)
+const CROWD_MOTION = boxMotionMaterial({
+  pars: 'attribute vec4 iPose, iPrevPose, iBody;\nmat4 crPlace(vec4 p) { float c = cos(p.w), s = sin(p.w), k = iBody.x; return mat4(c * k, 0., -s * k, 0., 0., k, 0., 0., s * k, 0., c * k, 0., p.xyz, 1.); }',
+  pose: 'M = modelMatrix * crPlace(iPose); P = uPrevModel * crPlace(iPrevPose); lo = uBoxMin; hi = uBoxMax;',
+});
+// (a body's width, not an arm's swing: two people walking side by side keep a box each)
+const PERSON = motionBox(new THREE.Box3(new THREE.Vector3(-0.25, 0, -0.25), new THREE.Vector3(0.25, 1.85, 0.25)));
+
 const packRGB = hex => (hex >>> 0) & 0xffffff;
 
 /**
@@ -462,7 +473,7 @@ export class Crowd {
     if (host) ({ uniforms: this.uniforms, material: this.material, depthMaterial: this.depthMaterial } = host);
     else {
       this.uniforms = { uCrowdTime: { value: 0 }, uCrowdAtlas: { value: getAtlas() }, uPatRect: { value: PATTERN_LIST.map(c => cellRect(c)) }, uNight: U.night };
-      this.material = markMoving(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }));
+      this.material = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
       patchMaterial(this.material, false, this.uniforms);
       withLampField(this.material); // pedestrians under a street lamp are lit by it
       this.depthMaterial = new THREE.MeshDepthMaterial();
@@ -472,6 +483,9 @@ export class Crowd {
     this.mesh.customDepthMaterial = this.depthMaterial;
     this.mesh.castShadow = !host; this.mesh.receiveShadow = true;
     this.mesh.name = 'crowd';
+    this._looks = new Array(maxCount); // (whose look each slot holds: who is in it)
+    // (past ~50 m a walker moves a tenth of a pixel a frame: the far crowd reprojects like the static world)
+    if (lod !== 'far') this._trackMotion(maxCount);
     this.count = 0;
     this.time = 0;
     this._lastAnim = new Int16Array(maxCount).fill(-1);
@@ -480,6 +494,40 @@ export class Crowd {
   }
 
   static randomLook(seed, variant) { return randomLook(seed, variant); }
+
+  /** temporal AA's motion vectors (gfx/taa.js): last frame's place of whoever is in each slot now — the street crowd
+   * packs the people in view into the first slots every frame, so one arriving or leaving moves all after it */
+  _trackMotion(max) {
+    const prev = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    const box = new THREE.InstancedBufferGeometry();
+    box.setAttribute('position', MOTION_BOX.getAttribute('position')); box.setIndex(MOTION_BOX.index);
+    box.setAttribute('iPose', this.aPose); box.setAttribute('iPrevPose', prev); box.setAttribute('iBody', this.aBody);
+    const last = new Float32Array(max * 4), lastLooks = new Array(max), slotOf = new Map();
+    let lastCount = 0;
+    const keep = () => {
+      last.set(this.aPose.array.subarray(0, this.count * 4));
+      for (let i = 0; i < this.count; i++) lastLooks[i] = this._looks[i];
+      lastCount = this.count;
+    };
+    trackMotion(this.mesh, CROWD_MOTION, {
+      proxy: new THREE.Mesh(box, CROWD_MOTION), values: PERSON, commit: keep, restart: keep, moved: () => true,
+      before: () => {
+        box.instanceCount = this.count;
+        const P = prev.array, cur = this.aPose.array;
+        slotOf.clear();
+        for (let i = 0; i < this.count; i++) {
+          let j = i;
+          if (i >= lastCount || this._looks[i] !== lastLooks[i]) {
+            if (!slotOf.size) for (let k = 0; k < lastCount; k++) slotOf.set(lastLooks[k], k);
+            j = slotOf.get(this._looks[i]) ?? -1;
+          }
+          // (someone new: no motion)
+          if (j < 0) P.set(cur.subarray(i * 4, i * 4 + 4), i * 4); else P.set(last.subarray(j * 4, j * 4 + 4), i * 4);
+        }
+        prev.clearUpdateRanges(); prev.addUpdateRange(0, Math.max(1, this.count) * 4); prev.needsUpdate = true;
+      },
+    });
+  }
 
   set(i, o) {
     if (i >= this.max) return;
@@ -501,6 +549,7 @@ export class Crowd {
     }
   }
   _writeLook(i, L) {
+    this._looks[i] = L;
     const c0 = this.aCol0.array, c1 = this.aCol1.array, st = this.aStyle.array, bd = this.aBody.array, an = this.aAnim.array;
     const C = L.colors;
     c0[i * 4] = packRGB(C.skin); c0[i * 4 + 1] = packRGB(C.top); c0[i * 4 + 2] = packRGB(C.bottom); c0[i * 4 + 3] = packRGB(C.hair);
