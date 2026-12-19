@@ -259,7 +259,7 @@ export class Renderer {
     // down) -> undo the drops and pace the loop to 30 Hz slots (the game loop goes back to 60 once callbacks arrive at
     // 60 Hz again)
     if (D.preDrop && now - D.changed > 1500) {
-      if (ratio < 0.42 || this.rafMs <= 28) D.preDrop = null; // the drops helped: not the 30 Hz cap
+      if (ratio < 0.42 || !(this.rafMs > 28)) D.preDrop = null; // the drops helped, or callbacks come at 60 Hz: not the cap
       else if (Math.abs(ratio - 0.5) < 0.08 && this.dynScale <= DYN_FLOOR + 0.01) {
         this.slotMs = 1000 / 30; step = D.preDrop.step; D.bad = D.good = 0; D.preDrop = null;
         if (this.setDynStep(step)) { D.changed = now; D.start = now + 1000; }
