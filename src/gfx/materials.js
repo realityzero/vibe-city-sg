@@ -586,14 +586,16 @@ ${SHOP_UNIT_SETUP}
         float win = winA.x * winA.y;
         if (cell.y > nFloors - 0.02 || cell.y < 0.0) win = 0.0;
         if (hdbVoid) win *= step(hash12(vec2(cid.x, fSeed * 13.0)), 0.42); // open passages through the void deck
+        // the view ray in the wall's frame (along it, up) per metre into it: how far a recess or a projection slides across
+        // the face seen at an angle (the relief the flat wall doesn't have)
+        vec3 Tw = vec3(-N.z, 0.0, N.x), Vw = normalize(vWPos - cameraPosition);
+        vec2 vPar = vec2(dot(Vw, Tw), Vw.y) / max(-dot(Vw, N), 0.3) * (1.0 - far);
+        // a shophouse's street front (or a terrace's walls) wears its owners' ornament: arched windows, fanlights
+        bool orn = shop && (terr || fFlag > 0.5 && fFlag < 1.5);
         // arched openings (civic windows, shophouse fronts that face no street)
-        if ((fStyle > 5.5 && fStyle < 6.5) || (ground && shop && !shopRecess) || (terr && !ground && unitH > 0.62 && cid.y < nFloors - 0.5)) {
-          float archY = mix(lo.y, hi.y, 0.72);
-          vec2 q = vec2((cf.x - 0.5) * cw, (cf.y - archY) * fh);
-          float r = (hi.x - lo.x) * 0.5 * cw;
-          float inArch = 1.0 - smoothstep(r - 0.05, r + 0.05, length(q));
-          if (cf.y > archY) win *= inArch;
-        }
+        bool arched = (fStyle > 5.5 && fStyle < 6.5) || (ground && shop && !shopRecess) || (orn && !ground && unitH > 0.62 && cid.y < nFloors - 0.5);
+        float archY = mix(lo.y, hi.y, 0.72), archR = (hi.x - lo.x) * 0.5 * cw;
+        if (arched && cf.y > archY) win *= 1.0 - smoothstep(archR - 0.05, archR + 0.05, length(vec2((cf.x - 0.5) * cw, (cf.y - archY) * fh)));
         win = mix(win, winF.x * winF.y * step(cell.y, nFloors) * step(0.0, cell.y), far);
         if (frUnit) win = (1.0 - aaStep(2.5, abs(frX))) * aaBand(fy0, 0.1, frTop);   // (one shopfront under its board)
         if (deckShop || wallShop) win = (1.0 - aaStep(shopBw * 0.5 - 0.3, abs(unitX))) * aaBand(fy0, 0.12, unitTop);
@@ -690,15 +692,57 @@ ${SHOP_UNIT_SETUP}
             float gate = aaPulse(vWall.x * 9.0 + 0.5, 0.5) * door;
             back = mix(back, vec3(0.28, 0.17, 0.1), door);
             back = mix(back, vec3(0.12), gate * 0.6);
-            albedo = mix(albedo, back * (0.6 + 0.4 * smoothstep(0.97, 0.6, cf.y)), corr);
+            vec3 cc = back * (0.6 + 0.4 * smoothstep(0.97, 0.6, cf.y));
             // the corridor's tube lights burn all night on every storey: up close a tube over each flat's door and its
             // light on the doors and the ceiling; far off, one fluorescent strip a storey (the corridor's share of the
             // pixel, box-filtered on the continuous storey coordinate: never moire, never gone)
             vec2 lq = vec2((cf.x - 0.62) * cw, (cf.y - 0.93) * fh);
             float tube = (1.0 - smoothstep(0.25, 0.32, abs(lq.x))) * (1.0 - smoothstep(0.03, 0.05, abs(lq.y)));
-            vec3 corrE = (tube * (0.2 + uNight * 3.0) + back * (0.15 + 0.6 * smoothstep(0.5, 0.95, cf.y)) * uNight) * corr;
+            vec3 corrE = tube * (0.2 + uNight * 3.0) + back * (0.15 + 0.6 * smoothstep(0.5, 0.95, cf.y)) * uNight;
+            if (far < 1.0 && corr > 0.0) {
+              // up close the corridor is a recess 1.8 m deep: the view ray, over the parapet's 0.2 m coping, finds the
+              // back wall (each flat's door, half of them behind a grilled gate, its shoe rack, its kitchen window), the
+              // ceiling with a tube over each door, the floor, or the potted plants along the parapet
+              float yl = cf.y * fh, yP = 0.42 * fh, yC = 0.97 * fh, t = 1.8;
+              float yB = yl + vPar.y * t;
+              if (yB > yC) t = (yC - yl) / vPar.y; else if (yB < 0.0) t = -yl / vPar.y;
+              vec2 hp = vec2(vWall.x + vPar.x * t, yl + vPar.y * t), bq = vec2(fract(hp.x / cw), hp.y / fh);
+              // (ao: in the corridor's shade, the deeper the darker: the sky it sees is a slot over the parapet)
+              float bay = floor(hp.x / cw), hb = hash12(vec2(bay * 3.7 + wallId, fSeed * 41.0)), ao = 0.6 - 0.25 * t / 1.8;
+              vec3 tc; vec3 te = vec3(0.0);
+              if (t < 1.79 && yB > yC) {   // ceiling
+                tc = vec3(0.62, 0.62, 0.6) * ao;
+                float tl = (1.0 - smoothstep(0.25, 0.32, abs(bq.x - 0.62) * cw)) * (1.0 - smoothstep(0.04, 0.07, abs(t - 1.4)));
+                tc = mix(tc, vec3(0.9), tl); te = vec3(tl * (0.2 + uNight * 3.0));
+              } else if (t < 1.79) tc = vec3(0.4, 0.4, 0.38) * ao;   // floor
+              else {
+                // back wall: painted pale; the door (timber, or a steel grilled gate before it), the rack, the window
+                tc = mix(wallCol, vec3(0.86, 0.85, 0.8), 0.5) * ao;
+                float dr = aaBand(bq.x, 0.1, 0.36) * (1.0 - aaStep(0.74, bq.y));
+                vec3 dc = hb < 0.4 ? vec3(0.3, 0.18, 0.1) : hb < 0.7 ? vec3(0.55, 0.42, 0.3) : vec3(0.42, 0.18, 0.14);
+                dc *= 1.0 - 0.25 * aaBand(bq.x, 0.225, 0.235);
+                if (hb > 0.45) dc = mix(dc, vec3(0.1), aaPulse(hp.x * 9.0 + 0.5, 0.3) * 0.8);   // (the gate's bars)
+                tc = mix(tc, dc * ao, dr);
+                float wn = aaBand(bq.x, 0.52, 0.9) * aaBand(bq.y, 0.38, 0.72);
+                tc = mix(tc, mix(vec3(0.03, 0.035, 0.04), vec3(0.35), aaPulse(hp.x * 7.0 + 0.5, 0.25) * 0.7), wn);
+                te = (lit ? (hc > 0.5 ? vec3(0.8, 0.9, 1.0) : vec3(1.0, 0.72, 0.45)) : vec3(0.0)) * wn * uNight * 0.5;
+                tc = mix(tc, vec3(0.2, 0.2, 0.22), aaBand(bq.x, 0.38, 0.5) * (1.0 - aaStep(0.18, bq.y)) * step(0.3, hb));
+              }
+              te += tc * uNight * 1.2;   // (lit by its tubes all night)
+              // potted plants against the parapet, their leaves over its coping; the coping's top seen from above
+              vec2 pp = vec2(vWall.x + vPar.x * 0.35, yl + vPar.y * 0.35);
+              float ph = hash12(vec2(floor(pp.x / 0.9) * 1.7 + wallId, fSeed * 19.0));
+              float leaf = step(0.55, ph) * (1.0 - aaStep(yP + 0.25 + 0.3 * ph * vnoise(pp * 6.0), pp.y));
+              tc = mix(tc, vec3(0.08, 0.2, 0.05) * (0.7 + 0.6 * vnoise(pp * 9.0)), leaf); te *= 1.0 - leaf;
+              float cope = 1.0 - aaStep(yP, yl + vPar.y * 0.2);
+              tc = mix(tc, mix(acc, vec3(0.9), 0.4), cope); te *= 1.0 - cope;
+              cc = mix(tc, cc, far); corrE = mix(te, corrE, far);
+              fSpecOcc = mix(fSpecOcc, 0.25, corr * (1.0 - far)); fAmbOcc = mix(fAmbOcc, 0.6, corr * (1.0 - far));
+            }
+            albedo = mix(albedo, cc, corr);
             float strip = aaPulse(cell.y - 0.42, 0.55) * step(1.0, cell.y) * step(cell.y, nFloors);
-            fEmis += vec3(0.85, 0.95, 1.0) * mix(corrE, vec3(0.14 * uNight * strip), far);
+            fEmis += vec3(0.85, 0.95, 1.0) * mix(corrE * corr, vec3(0.14 * uNight * strip), far);
+            win *= far;   // (the kitchen windows: on the corridor's back wall up close)
           } else {
             // AC ledges / planter bands at every floor, stair core with breeze blocks
             albedo = mix(albedo, pastel, tone);
@@ -752,16 +796,22 @@ ${SHOP_UNIT_SETUP}
           // (the pilasters stand proud of the wall from the first floor up to the eaves cornice: no floor's cornice, vent
           // or shadow line is drawn across them, and a party wall's pilaster is the terrace's plaster, not either unit's tint)
           float ex = terr ? min(unitU, unitW - unitU) : min(vWall.x, wallLen - vWall.x);
+          // the pilaster's face, 0.12 m proud, slides across the wall seen at an angle; off its footing its side shows,
+          // turned to the camera (and to the sun or away from it)
+          float uF = vWall.x - vPar.x * 0.12, uU = uF - floor(uF / unitW) * unitW;
+          float exF = terr ? min(uU, unitW - uU) : min(uF, wallLen - uF);
           float pilY = step(0.5, cell.y) * step(cell.y, nFloors - 0.18);
-          float pil = (1.0 - aaStep(0.38, ex)) * pilY;
+          float pilF = (1.0 - aaStep(0.38, exF)) * pilY, pilS = max((1.0 - aaStep(0.38, ex)) * pilY - pilF, 0.0);
+          float pil = max(pilF, pilS);
           float pil2 = mod(cid.x, 2.0) < 0.5 && !shopFront && !terr ? (1.0 - aaStep(0.09, cf.x)) * pilY : 0.0;
           float solid = 1.0 - max(pil, pil2);
           vec3 trim = mix(vec3(0.9, 0.88, 0.82), wallCol * 1.15, 0.25);
-          albedo = mix(albedo, vec3(0.9, 0.88, 0.82), max(pil, pil2 * 0.75));
+          albedo = mix(albedo, vec3(0.9, 0.88, 0.82) * (1.0 - 0.12 * pilS), max(pil, pil2 * 0.75));
+          fNTilt += (viewMatrix * vec4(-sign(vPar.x) * Tw - N, 0.0)).xyz * pilS;
           win *= solid;   // (the pilaster is solid: no shutter of the next bay through it)
-          albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * pilY;          // pilaster side shadow
+          albedo *= 1.0 - 0.25 * aaBand(ex, 0.38, 0.46) * pilY * (1.0 - pil);   // its shadow on the wall
           // capitals: the pilaster steps out under each floor's cornice
-          float capM = (1.0 - aaStep(0.52, ex)) * step(0.5, cell.y) * (1.0 - far);
+          float capM = (1.0 - aaStep(0.52, exF)) * step(0.5, cell.y) * (1.0 - far);
           albedo = mix(albedo, trim * 1.05, aaBand(cf.y, 0.88, 0.95) * capM);
           albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.86, 0.88) * capM;
           if (!ground) {
@@ -769,7 +819,7 @@ ${SHOP_UNIT_SETUP}
             albedo = mix(albedo, trim, corn * 0.85);
             albedo *= 1.0 - 0.3 * aaBand(cf.y, 0.07, 0.11) * (1.0 - far) * solid;
             float vent = aaBand(cf.x, lo.x + 0.04, hi.x - 0.04) * aaBand(cf.y, hi.y + 0.03, hi.y + 0.1) * solid;
-            if (terr && unitH > 0.3 && unitH <= 0.62) {
+            if (orn && unitH > 0.3 && unitH <= 0.62) {
               // glazed fanlight over the shutters: dark glass in a painted frame, three glazing bars
               float bars = max(aaPulse((cf.x - lo.x) / (hi.x - lo.x) * 4.0, 0.12), 1.0 - aaBand(cf.y, hi.y + 0.045, hi.y + 0.085));
               albedo = mix(albedo, mix(vec3(0.04, 0.05, 0.055), trim, bars), vent * (1.0 - far));
@@ -808,6 +858,20 @@ ${SHOP_UNIT_SETUP}
           albedo *= 1.0 - 0.22 * aaBand(cf.y, 0.07, 0.1) * (1.0 - far);
         } else {
           albedo *= 1.0 + 0.12 * aaBand(cf.y, lo.y - 0.05, lo.y);
+        }
+
+        // ---- window depth (a shophouse's upper floors): shutters and glass stand 0.2 m back in the wall. Seen at an angle
+        // the panel slides across its opening (pSh: by how much) and the reveal shows, a jamb or (from the street) the
+        // head, turned to the light like a face of its own
+        vec2 pSh = vec2(0.0); float rev = 0.0; vec3 revN = N;
+        if (shop && !ground && win > 0.001 && far < 1.0) {
+          pSh = vPar * 0.2;
+          vec2 fR = cf + pSh / vec2(cw, fh);
+          vec2 inR = vec2(aaBand(fR.x, lo.x, hi.x), aaBand(fR.y, lo.y, hi.y));
+          float aIn = arched && fR.y > archY ? 1.0 - smoothstep(archR - 0.05, archR + 0.05, length(vec2((fR.x - 0.5) * cw, (fR.y - archY) * fh))) : 1.0;
+          rev = win * (1.0 - inR.x * inR.y * aIn);
+          revN = normalize(N * 0.2 - sign(vPar.x) * Tw * (1.0 - inR.x) - sign(vPar.y) * vec3(0.0, 1.0 - inR.y * aIn, 0.0));
+          win -= rev;
         }
 
         // ---- windows
@@ -946,19 +1010,28 @@ ${SHOP_UNIT_SETUP}
           }
           // TV flicker
           if (resi && lit && hc > 0.93 && !shopG) interior += vec3(0.15, 0.25, 0.6) * (0.6 + 0.4 * sin(uTime * 13.0 + hc * 40.0)) * 0.8 * (1.0 - far);
-          float wx = (cf.x - lo.x) / max(hi.x - lo.x, 0.01);
+          float wx = (cf.x + pSh.x / cw - lo.x) / max(hi.x - lo.x, 0.01);
           if (shop && !ground && (hc < 0.75 || far > 0.0)) {
-            // louvred timber shutters: closed, or folded back to the jambs
+            // louvred timber shutters: closed, or folded back to the jambs; over them an arched window's glazed fanlight,
+            // its bars fanning out from a hub at the springing
             vec3 sc = shutterCol(fract(fSeed * 7.0 + (terr ? unitH * 3.7 : fAccent * 0.13)));
-            sc *= 0.62 + 0.38 * (1.0 - aaPulse(fy0 * 9.0, 0.42));
+            sc *= 0.62 + 0.38 * (1.0 - aaPulse((fy0 + pSh.y) * 9.0, 0.42));
             sc *= 1.0 - 0.3 * aaBand(wx, 0.48, 0.52);
             float shut = mix(hc < 0.45 ? 1.0 : hc < 0.75 ? 1.0 - aaBand(wx, 0.22, 0.78) : 0.0, 0.58, far);   // (far: the mean)
+            float fan = 0.0, bars = 0.0;
+            if (arched) {
+              vec2 fq = vec2((cf.x - 0.5) * cw + pSh.x, (cf.y - archY) * fh + pSh.y);
+              fan = aaStep(0.0, fq.y) * (1.0 - far);
+              bars = max(max(aaPulse(atan(fq.y, fq.x) * 1.91 + 0.07, 0.14), 1.0 - aaStep(0.06, fq.y)), 1.0 - aaStep(0.14, length(fq)));
+              shut *= 1.0 - fan;
+            }
             albedo = mix(albedo, sc, win * shut); fRough = mix(fRough, 0.6, win * shut);
             fEmis += sc * lampCol * (lit ? 0.1 : 0.0) * win * shut;
             if (shut < 1.0) {
               albedo = mix(albedo, gAlb, win * (1.0 - shut));
-              fEmis += interior * win * (1.0 - shut);
+              fEmis += interior * win * (1.0 - shut) * (1.0 - fan * bars);
             }
+            albedo = mix(albedo, vec3(0.9, 0.88, 0.82), win * fan * bars); fRough = mix(fRough, 0.15, win * fan * (1.0 - bars));
           } else if (shopG && !shopOpen) {
             // roller shutter pulled down: weathered galvanised slats (half-metallic and fairly rough, or the shade of
             // the five-foot-way mirrors the dark street into them and the arches read as empty holes)
@@ -1007,6 +1080,12 @@ ${SHOP_UNIT_SETUP}
             fEmis += interior * transmit * (1.0 - F) * win * (1.0 - reveal * 0.7);
             if (shopG && shopOpen) fEmis += lampCol * uNight * 0.05 * win;
           }
+        }
+        // (the reveal: the wall's plaster as a face of its own, in the recess's shade)
+        if (rev > 0.0) {
+          albedo *= 1.0 - 0.12 * rev; fRough = mix(fRough, 0.9, rev); fMetal = mix(fMetal, 0.0, rev);
+          fNTilt += (viewMatrix * vec4(revN - N, 0.0)).xyz * rev;
+          fAmbOcc = mix(fAmbOcc, 0.7, rev);
         }
         // ---- balconies: shade under the slab above, tinted glass balustrade with a slim top rail in front of the glazing
         if (balc && cell.y < nFloors - 0.02) {
