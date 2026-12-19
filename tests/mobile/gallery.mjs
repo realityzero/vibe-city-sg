@@ -5,6 +5,7 @@
 //                                 [--only merlion,bridge-east] [--t 12,21 (re-shoot the views at these hours: name@12)]
 //                                 [--engine webkit]
 import { launch } from './lib.mjs';
+import { flatShare, FLAT_MAX } from './flat.mjs';
 import fs from 'fs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const ENGINE = arg('engine', 'chromium'), OUT = arg('out', '/tmp/vc-gallery/run'), URL0 = arg('url', 'http://127.0.0.1:4173/'), SETS = arg('sets', 'phone,desktop').split(','), ONLY = arg('only', '');
@@ -301,6 +302,15 @@ export const ACTIONS = [
   } },
 ];
 
+// a capture mostly one flat colour is a broken frame (flat.mjs): said at once and again at the end
+const flat = [];
+function checkFlat(name, png) {
+  const { share, color } = flatShare(png);
+  if (share <= FLAT_MAX) return;
+  flat.push(name);
+  console.log(`!!! FLAT FRAME ${name}: ${Math.round(share * 100)}% of it one colour, rgb(${color})`);
+}
+
 async function shoot(set, list) {
   const phone = set === 'phone';
   const h = await launch(ENGINE, { exclusive: false, device: phone ? undefined : { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 } });
@@ -319,7 +329,7 @@ async function shoot(set, list) {
       // (the new game's own toasts gone first)
       await h.page.waitForFunction(() => __game.player.controlsEnabled && !document.querySelector('.vc-toast'), null, { timeout: 60000 });
       const opts = await action.stage(h.page, phone).catch(e => console.log(set, name, 'stage failed:', e.message.split('\n')[0]));
-      await h.page.screenshot({ path: `${OUT}/${set}-${name}.png`, timeout: 90000, ...opts });
+      checkFlat(`${set}-${name}`, await h.page.screenshot({ path: `${OUT}/${set}-${name}.png`, timeout: 90000, ...opts }));
       continue;
     }
     await h.page.evaluate(([pos, look, hud]) => {
@@ -335,7 +345,7 @@ async function shoot(set, list) {
       }
     }, [pos, look, hud]);
     await h.page.waitForTimeout(hud === 'drive' ? 9000 : 3500);
-    await h.page.screenshot({ path: `${OUT}/${set}-${name}.png` });
+    checkFlat(`${set}-${name}`, await h.page.screenshot({ path: `${OUT}/${set}-${name}.png` }));
   }
   if (errs.length) console.log(set, 'page errors:', errs.slice(0, 3));
   await h.browser.close();
@@ -346,3 +356,4 @@ const list = VIEWS.filter(only).flatMap(v => TIMES ? TIMES.map(t => [`${v[0]}@${
   .concat(ACTIONS.map(a => [a.name, a.t]).filter(only)).sort((a, b) => a[1] - b[1]);
 for (const set of SETS) await shoot(set, list);
 console.log(`${list.length * SETS.length} shots → ${OUT}`);
+if (flat.length) { console.log(`!!! ${flat.length} FLAT FRAME(S), broken captures: ${flat.join(', ')}`); process.exitCode = 1; }
