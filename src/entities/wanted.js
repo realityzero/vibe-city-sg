@@ -492,12 +492,14 @@ export class Wanted {
     if (lane.s1 - s < 10) return false;
     const p = lane.path.sample(s, _p, _f);
     if (T.seen(p) && Math.hypot(p.x - v.position.x, p.z - v.position.z) < 170) return false;
-    // across every lane of the carriageway, angled nose to nose; cars on the spot are let go (out of view)
-    const lanes = net.nodes[lane.from].out.filter(o => o.edge === lane.edge);
-    for (const c of [...T.cars]) if (c.state === 'drive' && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 14) T.despawn(c);
+    // across the carriageway, nose to nose: each car turned 0.8 rad off its lane and set 1.2 m ahead of or behind its
+    // neighbour, which leaves ~0.8 m between them (turned 1.15 rad side by side, neighbours spawned 1.5 m into each
+    // other and the physics threw them apart). Every car on the spot, queued or parked too, is let go (out of view).
+    const lanes = net.nodes[lane.from].out.filter(o => o.edge === lane.edge).sort((a, b) => a.idx - b.idx);
+    for (const c of [...T.cars]) if (Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 14) T.despawn(c);
     const rb = { x: p.x, z: p.z, fx: _f.x, fz: _f.z, t: 0, cars: [], obs: [], cops: [] };
     lanes.slice(0, 3).forEach((l, k) => {
-      const q = l.path.sample(Math.min(l.s1 - 2, s), new THREE.Vector3(), _a), yaw = Math.atan2(-_a.x, -_a.z) + (k % 2 ? 1.15 : -1.15);
+      const q = l.path.sample(clamp(s + (k % 2 ? -1.2 : 1.2), l.s0, l.s1 - 2), new THREE.Vector3(), _a), yaw = Math.atan2(-_a.x, -_a.z) + (k % 2 ? 0.8 : -0.8);
       const car = new Vehicle(g, 'police', { position: q, yaw });
       car.sirenOn = true; car.driver = 'ai'; car.locked = true;
       car.setDriverControls({ throttle: 0, brake: 1, steer: 0, handbrake: true }, 0.016);
