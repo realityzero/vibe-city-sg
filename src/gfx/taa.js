@@ -341,12 +341,13 @@ void main() {
     m1 += c; m2 += c * c; mn = min(mn, c); mx = max(mx, c);
     vec2 o = f + vec2(x, y);
     float w = exp(-K * dot(o, o));
-    cur += c * w; wsum += w; react += (1.0 - t.a) * w;
+    cur += c * w; wsum += w; react += max(1.0 - t.a, 0.0) * w;
   }
   cur /= wsum;
   // what the motion vectors don't describe marks itself by taking alpha out of the frame (the rain its coverage, the
   // water half): reactive, it keeps no still margin, a tight box and at least half the new frame. Weighed as the new
-  // frame is (a streak's neighbours keep their history: the 3x3's max left a noisy fringe round all the rain crossed)
+  // frame is (a streak's neighbours keep their history: the 3x3's max left a noisy fringe round all the rain crossed);
+  // additive light lifts the alpha over 1 and counts for nothing (not against the rain beside a lamp)
   react = clamp(react / wsum * 4.0, 0.0, 1.0);
   vec3 res = cur;
   // the weight of samples the result holds: the new frame alone counts for half a frame's (its upscale is soft: the
