@@ -14,13 +14,10 @@ const MAX_ASPECT = 16 / 9; // phones: the horizontal field of view is capped at 
 // HARD_R: how close it may get while still easing in; TRIM: room left between the near plane and a collider for what is
 // drawn proud of it (cornices, sills, pilasters).
 const CAM_R = 0.6, HARD_R = 0.35, TRIM = 0.15;
-const NO_ROT = { x: 0, y: 0, z: 0, w: 1 }, DOWN = { x: 0, y: -1, z: 0 };
+const NO_ROT = { x: 0, y: 0, z: 0, w: 1 };
 // a boom pinned short of this share of its length for PIN_T s swings round to whichever of these headings (rad off
 // the view's) has the most room
 const PINNED = 0.6, PIN_T = 0.4, SWING = [0.35, -0.35, 0.7, -0.7];
-// a shot stepping back (frameShot) keeps NEAR m beyond where it stood (at most half way to its subject) clear of what
-// stands more than TALL m off the ground: a roof or a wall, not a deck, a kerb or a car
-const NEAR = 30, TALL = 6;
 
 export class CameraRig {
   constructor(game, camera) {
@@ -46,13 +43,13 @@ export class CameraRig {
     // phone-sized screens: the chase view sits further back and higher, or the car fills half the screen. A wide phone
     // in landscape (19.5:9) also sees no more across than a 16:9 screen while playing: every FOV here is vertical, and
     // at 62 deg a 2.16:1 screen spans ~105 deg horizontally (~118 at speed) — small subjects, stretched edges.
-    // camera.zoom narrows the FOV; camera.getEffectiveFOV() is the vertical FOV seen. Shots that frame a subject
-    // (cutscenes, photo mode, test views: the override) narrow too, and step back to keep the subject framed (frameShot).
-    this.stepBack = new THREE.Vector3(); // what frameShot moved the lens back by this frame
+    // camera.zoom narrows the follow view's FOV; camera.getEffectiveFOV() is the vertical FOV seen. Shots that frame a
+    // subject (cutscenes, photo mode, test views: the override) keep the vertical FOV they were framed with and see
+    // wider instead — narrowed, the Flyer lost the top of its wheel.
     const fit = () => {
       this.compact = Math.min(innerWidth, innerHeight) < 520;
       this.capZoom = this.compact ? Math.max(1, innerWidth / innerHeight / MAX_ASPECT) : 1;
-      if (!this.override) camera.zoom = this.capZoom;
+      camera.zoom = this.override ? 1 : this.capZoom;
       camera.updateProjectionMatrix();
     };
     fit(); addEventListener('resize', fit);
@@ -75,75 +72,21 @@ export class CameraRig {
     this.blend = { off: cam.position.clone().sub(this.target), quat: cam.quaternion.clone(), fov: cam.fov, t: 0, dur };
   }
 
-  /** Phones: a shot sees no wider across than play does (capZoom) and keeps its subject framed. The lens narrows by z
-   * and steps back along its view axis by d * (z - 1), d the subject's depth (the point looked at; for a tracking shot,
-   * the player or their vehicle): what stands at that depth keeps its size and the edges stop stretching. A wall or the
-   * ground behind the lens, or a roof the step would bring into view, shortens the step and the narrowing with it. A
-   * shot with no subject ahead keeps its width. */
-  frameShot(o, snap, dt) {
-    const cam = this.camera, P = this.game.physics;
-    let z = 1, d = 0;
-    if (this.capZoom > 1) {
-      cam.getWorldDirection(_f);
-      d = o.lookAt ? cam.position.distanceTo(this._look) : _d.subVectors((this.game.player.vehicle || this.game.player).position, cam.position).dot(_f);
-      if (d > 0.5) {
-        let back = d * (this.capZoom - 1), floor = WATER_LEVEL;
-        if (P) {
-          const ball = this.ball || (this.ball = new P.R.Ball(CAM_R));
-          ball.radius = Math.max(0.05, Math.min(CAM_R, this.clearance(cam.position) - 0.05));
-          const hit = P.world.castShape(cam.position, NO_ROT, _n.copy(_f).negate(), ball, 0, back, false, undefined, FILTER.cameraBoom, undefined, this.game.player.vehicle?.body);
-          if (hit) back = hit.time_of_impact;
-          const below = P.raycast(cam.position, DOWN, 500, FILTER.cameraBoom);
-          if (below) floor = Math.max(floor, below.point.y);
-        }
-        // a shot looking up steps back downhill: no nearer the floor (ground, deck, roof, the bay) than 1.5 m
-        if (_f.y > 0) back = Math.min(back, Math.max(0, (cam.position.y - floor - 1.5) / _f.y));
-        // (the ground: under the lens, or the subject's, whichever is lower; a deck or a roof the lens stood over isn't)
-        const ground = Math.min(floor, (this.game.player.vehicle || this.game.player).position.y);
-        for (let tries = 3; back > 0.5 && P && this.inForeground(_f, back, 1 + back / d, ground, Math.min(NEAR, d * 0.5));) back = --tries ? back * 0.5 : 0;
-        z = 1 + back / d;
-      } else d = 0;
-    }
-    // wider at once (a wall closing in behind a tracking shot), narrower over a moment
-    if (!snap && z > cam.zoom) z = cam.zoom + (z - cam.zoom) * ease(3, dt);
-    if (cam.zoom !== z) { cam.zoom = z; cam.updateProjectionMatrix(); }
-    if (d) cam.position.add(this.stepBack.copy(_f).multiplyScalar(-d * (z - 1))); else this.stepBack.set(0, 0, 0);
-  }
-
-  /** Stepped back by `back` along the view axis `fwd` and narrowed by `z`, does the lens see anything standing TALL m
-   * off the ground (at height `ground`) within `near` m of where the shot put it, or nearer (a roof below, a tower
-   * beside: new foreground)? Rays out along the frustum's edges, corners and axis, as far as that depth. */
-  inForeground(fwd, back, z, ground, near) {
-    const cam = this.camera, P = this.game.physics, ray = this.ray || (this.ray = new P.R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }));
-    const tanV = Math.tan(cam.fov * Math.PI / 360) / z, tanH = tanV * cam.aspect;
-    _c.copy(cam.position).addScaledVector(fwd, -back);
-    _d.set(1, 0, 0).applyQuaternion(cam.quaternion); _n.set(0, 1, 0).applyQuaternion(cam.quaternion);
-    ray.origin.x = _c.x; ray.origin.y = _c.y; ray.origin.z = _c.z;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      _t.copy(fwd).addScaledVector(_d, i * tanH).addScaledVector(_n, j * tanV); // (unnormalised: time of impact counts depth)
-      ray.dir.x = _t.x; ray.dir.y = _t.y; ray.dir.z = _t.z;
-      const hit = P.world.castRay(ray, back + near, true, undefined, FILTER.cameraBoom, undefined, this.game.player.vehicle?.body);
-      if (hit && _c.y + _t.y * hit.timeOfImpact > ground + TALL) return true;
-    }
-    return false;
-  }
-
   // depth precision: push the near plane out whenever the camera isn't hugging geometry
   setNear(n) { n = Math.max(0.05, Math.floor(n * 20) / 20); if (Math.abs(this.camera.near - n) > 0.01) { this.camera.near = n; this.camera.updateProjectionMatrix(); } }
 
   update(dt, input) {
     const cam = this.camera;
     if (this.override) {
-      const o = this.override, snap = o.snap;
-      cam.position.sub(this.stepBack); // (the shot moves on from its own pose)
+      if (cam.zoom !== 1) { cam.zoom = 1; cam.updateProjectionMatrix(); } // (from the shot's first frame)
+      this.setNear(cam.position.y > 25 ? 2.0 : 0.3);
+      const o = this.override;
       // (run here, after the world has moved this frame: a tracking shot stays locked to the interpolated car)
       if (o.track) o.track(cam, dt);
-      if (o.position) cam.position.lerp(o.position, snap ? 1 : Math.min(1, dt * (o.lerp ?? 3)));
-      if (o.lookAt) { this._look = this._look || o.lookAt.clone(); this._look.lerp(o.lookAt, snap ? 1 : Math.min(1, dt * (o.lerp ?? 3))); cam.lookAt(this._look); }
+      if (o.position) cam.position.lerp(o.position, o.snap ? 1 : Math.min(1, dt * (o.lerp ?? 3)));
+      if (o.lookAt) { this._look = this._look || o.lookAt.clone(); this._look.lerp(o.lookAt, o.snap ? 1 : Math.min(1, dt * (o.lerp ?? 3))); cam.lookAt(this._look); }
       if (o.fov && Math.abs(cam.fov - o.fov) > 0.1) { cam.fov += (o.fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
       o.snap = false;
-      this.frameShot(o, snap, dt);
-      this.setNear(cam.position.y > 25 ? 2.0 : 0.3);
       this.pos.copy(cam.position);
       this.fovKick = this.fovKickOut = 0;
       this.hideSubject(false);
@@ -152,8 +95,7 @@ export class CameraRig {
       return;
     }
     this._look = null;
-    this.stepBack.set(0, 0, 0);
-    // back in play: settle on the capped view as the hand-over from a shot runs
+    // back in play: narrow to the capped view as the hand-over from a shot runs
     if (cam.zoom !== this.capZoom) {
       cam.zoom = Math.abs(this.capZoom - cam.zoom) < 0.002 ? this.capZoom : cam.zoom + (this.capZoom - cam.zoom) * ease(2.5, dt);
       cam.updateProjectionMatrix();
