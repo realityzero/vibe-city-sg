@@ -35,8 +35,11 @@ const FS = /* glsl */`
   }`;
 
 export class Fireworks {
-  constructor(scene, max = 9000) {
+  /** big: fewer shells (3 in 5 of those launched), each breaking ~1.6x as wide (the phone's Low preset: at its
+   * resolution a burst across the bay was a small blob of streaks a pixel and a half wide) */
+  constructor(scene, max = 9000, { big = false } = {}) {
     this.scene = scene; this.max = max; this.n = 0;
+    this.spread = big ? 1.6 : 1; this.rate = big ? 0.6 : 1; this.due = 0;
     // per star (live ones packed at the front): position, velocity, colour, colour + tail seconds as drawn, life left,
     // life, drag, share of gravity, crackle; a shell also carries its burst type and two colours
     this.pos = new Float32Array(max * 3); this.vel = new Float32Array(max * 3); this.base = new Float32Array(max * 3); this.col = new Float32Array(max * 4);
@@ -69,19 +72,23 @@ export class Fireworks {
     return k;
   }
 
-  /** a shell from a barge on the water under `at`, climbing to break there into a burst of a random type */
+  /** a shell from a barge on the water under `at`, climbing to break there into a burst of a random type (false: this
+   * one isn't fired, the big preset's thinner cadence or no room) */
   launch(at) {
+    if ((this.due += this.rate) < 1) return false;
+    this.due -= 1;
     const gs = G * 3.2, vy = Math.sqrt(2 * gs * Math.max(20, at.y - 3));
     const k = this._add(at.x, 3, at.z, 0, vy, 0, EMBER, vy / gs, 0, 3.2, 0.12);
-    if (k < 0) return;
+    if (k < 0) return false;
     this.shell[k] = Math.floor(Math.random() * TYPES.length);
     const a = pick(), b = pick();
     this.shellCol.set([a.r, a.g, a.b, b.r, b.g, b.b], k * 6);
+    return true;
   }
 
   /** stars bursting at `center` (about `count`; the type sets its own share) */
   burst(center, count = 260, type = TYPES[Math.floor(Math.random() * TYPES.length)], A = pick(), B = pick()) {
-    const n = Math.min(count, 220), speed = 18 + Math.random() * 10, { x: cx, y: cy, z: cz } = center;
+    const n = Math.min(count, 220), speed = (18 + Math.random() * 10) * this.spread, { x: cx, y: cy, z: cz } = center;
     const star = (dx, dy, dz, s, c, life, drag, grav, tail) => this._add(cx, cy, cz, dx * s, dy * s, dz * s, _c.copy(c).multiplyScalar(INTENSITY), life, drag, grav, tail);
     const sphere = (m, s, f) => { for (let i = 0; i < m; i++) { const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u); f(r * Math.cos(a), u, r * Math.sin(a), s * (0.92 + Math.random() * 0.16), i); } };
     if (type === 'peony') sphere(n, speed, (x, y, z, s, i) => star(x, y, z, s, i % 2 ? A : B, 2.1 + Math.random() * 0.6, 1.7, 0.35, 0.07));

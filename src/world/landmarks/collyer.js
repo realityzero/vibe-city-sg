@@ -5,7 +5,7 @@
 // And the bay's floating pontoons, at the waterline.
 import {
   THREE, Bucket, materials, facadeMaterial, nightGlowMaterial, uplitMaterial, extrudeFootprint, ringOf, offsetRing,
-  capGeometry, exclusionsForBuildings, footprintClearing, pca, paramSurface, tubeAlong,
+  capGeometry, exclusionsForBuildings, footprintClearing, pca, paramSurface, tubeAlong, pointInRing,
 } from './common.js';
 import { WATER_LEVEL, PONTOON_DECK } from '../../core/constants.js';
 import { bayPontoons } from '../pontoons.js';
@@ -103,14 +103,25 @@ export function buildCollyer(city, quality, renderer, env = {}) {
   // the bay's floating pontoons (river-taxi jetties, the light show's platforms; world/pontoons.js): pale concrete floats
   // riding half a metre out of the water, a deck of weathered timber on top and a black rubber fender along the edge
   // just under it, each reached down a gangway from the quay or over a link span from its neighbour (StreetDetail rails
-  // them round)
+  // them round). Bare, a deck out on the bay read as a raft adrift: they are fitted out as the jetties they are, a
+  // safety-yellow edge round the deck, lamp posts, a lifebuoy and, on a deck with room, a waiting shelter
+  // (pontoonFittings). All in the landmarks' palette draw.
   const float = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8 }), timber = new THREE.MeshStandardMaterial({ color: 0x9a8268, roughness: 0.75 });
   const fender = new THREE.MeshStandardMaterial({ color: 0x232427, roughness: 0.9 }), rail = new THREE.MeshStandardMaterial({ color: 0x7d8587, roughness: 0.5, metalness: 0.6 });
-  for (const { ring: r, gangway: g } of bayPontoons(city.pontoons || [], env.isWater || (() => true))) {
+  const trim = new THREE.MeshStandardMaterial({ color: 0xd8ac2e, roughness: 0.7 });
+  const fit = {
+    post: rail, seat: timber, lantern: nightGlowMaterial(0xffd7a0, 3, { base: 0xe9e4d6, rough: 0.4 }),
+    buoy: new THREE.MeshStandardMaterial({ color: 0xe2461c, roughness: 0.6 }), roof: new THREE.MeshStandardMaterial({ color: 0x5d7a74, roughness: 0.55, metalness: 0.3 }),
+  };
+  const pontoons = bayPontoons(city.pontoons || [], env.isWater || (() => true));
+  const landings = pontoons.flatMap(({ gangway: g }) => g ? [[g.from[0], g.from[2]], g.edge] : []);
+  for (const { ring: r, gangway: g } of pontoons) {
     B.add(float, extrudeFootprint(r, WATER_LEVEL - 0.4, PONTOON_DECK));
     B.add(timber, capGeometry(offsetRing(r, -0.25), PONTOON_DECK + 0.01)); // (inside the float's concrete rim)
+    B.add(trim, capGeometry(offsetRing(r, -0.03), PONTOON_DECK + 0.012, false, [offsetRing(r, -0.2)]));
     B.add(fender, extrudeFootprint(offsetRing(r, 0.09), PONTOON_DECK - 0.32, PONTOON_DECK - 0.08, { top: false, bottom: true }));
     if (g) for (const [geo, mat] of gangwayParts(g)) B.add(mat === 'deck' ? timber : rail, geo);
+    for (const [geo, kind] of pontoonFittings(r, landings)) B.add(fit[kind], geo);
   }
 
   const meshes = B.build({ name: 'collyer' });
@@ -140,6 +151,45 @@ function gangwayParts({ from, to }) {
     box(0.05, 0.05, L, s * 0.7, 1.02, -L / 2, 'rail');
     box(0.03, 0.03, L, s * 0.7, 0.5, -L / 2, 'rail');
     for (let k = 0; k <= posts; k++) box(0.05, 1.04, 0.05, s * 0.7, 0.52, -L * k / posts, 'rail');
+  }
+  return out;
+}
+
+/** a pontoon's fittings, inside its railing ([geometry, kind of fit] pairs): a lamp post at each corner of the deck
+ * and every ~16 m between, a lifebuoy on a post facing the water 3 m along from the boarding gap in the middle of the
+ * longest side (StreetDetail's railing leaves it open there), all clear of where a gangway lands, and on a deck with
+ * room for it a waiting shelter (a sea-green roof on four posts over a bench), as the river-taxi stops have */
+function pontoonFittings(ring, landings) {
+  const r = offsetRing(ring, -0.55), n = r.length, out = [], y = PONTOON_DECK;
+  const clear = (x, z, d) => landings.every(([lx, lz]) => Math.hypot(x - lx, z - lz) > d);
+  const len = i => Math.hypot(r[(i + 1) % n][0] - r[i][0], r[(i + 1) % n][1] - r[i][1]);
+  let longest = 0; for (let i = 1; i < n; i++) if (len(i) > len(longest)) longest = i;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = r[i], [bx, bz] = r[(i + 1) % n], L = len(i), k = Math.max(1, Math.round(L / 16));
+    for (let j = 0; j < k; j++) {
+      const x = ax + (bx - ax) * j / k, z = az + (bz - az) * j / k;
+      if ((i === longest && Math.abs(j / k - 0.5) * L < 2.5) || !clear(x, z, 2)) continue;
+      out.push([new THREE.CylinderGeometry(0.08, 0.1, 3.2, 6).translate(x, y + 1.6, z), 'post']);
+      out.push([new THREE.BoxGeometry(0.26, 0.38, 0.26).translate(x, y + 3.39, z), 'lantern']);
+      out.push([new THREE.ConeGeometry(0.25, 0.16, 4).rotateY(Math.PI / 4).translate(x, y + 3.66, z), 'post']);
+    }
+  }
+  const [ax, az] = r[longest], [bx, bz] = r[(longest + 1) % n], L = len(longest), ux = (bx - ax) / L, uz = (bz - az) / L;
+  const t = L / 2 + Math.min(3, L / 2 - 0.5), x = ax + ux * t, z = az + uz * t, nx = uz, nz = -ux; // (n: out over the water)
+  if (clear(x, z, 1.5)) {
+    out.push([new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6).translate(x, y + 0.7, z), 'post']);
+    out.push([new THREE.TorusGeometry(0.3, 0.075, 6, 14).rotateY(Math.atan2(nx, nz)).translate(x + nx * 0.1, y + 1.0, z + nz * 0.1), 'buoy']);
+  }
+  const P = pca(ring), hl = Math.min(P.len / 2 - 2, 4), hw = Math.min(P.wid / 2 - 2, 2), [dx, dz] = P.dir, [cx, cz] = P.c;
+  const at = (u, v) => [cx + dx * u - dz * v, cz + dz * u + dx * v];
+  const corners = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([u, v]) => at(u, v));
+  if (hl >= 2.5 && hw >= 1.5 && corners.every(([px, pz]) => pointInRing(px, pz, r) && clear(px, pz, 2.5))) {
+    const frame = new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx)).setPosition(cx, y, cz);
+    const part = (geo, kind) => out.push([geo.applyMatrix4(frame), kind]);
+    for (const [u, v] of [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]]) part(new THREE.CylinderGeometry(0.12, 0.12, 2.7, 6).translate(u, 1.35, v), 'post');
+    part(new THREE.BoxGeometry(2 * hl + 0.8, 0.16, 2 * hw + 0.8).translate(0, 2.78, 0), 'roof');
+    part(new THREE.BoxGeometry(2 * hl - 1.2, 0.08, 0.42).translate(0, 0.45, 0), 'seat');
+    part(new THREE.BoxGeometry(2 * hl - 1.4, 0.4, 0.3).translate(0, 0.2, 0), 'post');
   }
   return out;
 }

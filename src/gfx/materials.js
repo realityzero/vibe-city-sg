@@ -1756,10 +1756,12 @@ export function createRoadMaterial() {
 
 // ------------------------------------------------------------------ structures (bridges, seawalls, canopies)
 // Thin near detail (HDB laundry: the city builder's thinQuadGeo) has in place of a normal the way to the point it
-// collapses to, halved (shorter than a unit normal). It shrinks to that point as it goes under a pixel, a 6 cm pole
-// onto its centre line long before a shirt to its hook, rather than alias into hatching across a far facade; it is
-// shaded by its face. Its colour greys out first (vThinC), from ~4 px down to the size it starts shrinking at: a
-// saturated red or blue shirt a pixel or two big read as a dead pixel on the phone, not as washing.
+// collapses to, halved (shorter than a unit normal); it is shaded by its face. Its size is reckoned by the washing's
+// (0.6 m) in pixels: a 6 cm pole is held a pixel wide while the washing on it shows (thinned to its true width, it
+// went under a pixel first and left shirts floating on the wall as coloured squares) and goes from ~4 px, a garment
+// shrinks to its hook under ~3 px rather than alias into hatching across a far facade. Its colour fades first (vThinC:
+// 0 at 3 px, 1 from 24 px), muted under ~16 px and grey under ~5 px: saturated reds, blues and purples a few pixels big
+// read as coloured squares stuck on the wall, or dead pixels on the phone, not as washing.
 // THIN_PXH: the height of the target being drawn, set as the near-detail meshes are drawn.
 export const THIN_PXH = { value: 1000 };
 const _dbSize = new THREE.Vector2();
@@ -1768,10 +1770,10 @@ const THIN_VBODY = /* glsl */`
   vThin = 0.0; vThinC = 1.0;
   if (length(objectNormal) < 0.95) {
     vec3 off = objectNormal * 2.0, anchor = transformed + off;
-    float size = length(off) < 0.1 ? 2.0 * length(off) : 0.6;   // (a pole's thickness; a garment's size)
-    float px = -(modelViewMatrix * vec4(anchor, 1.0)).z * 2.0 / (projectionMatrix[1][1] * uThinPxH);
-    transformed = anchor - off * smoothstep(0.6, 1.6, size / px);
-    vThinC = smoothstep(1.6, 4.0, size / px);
+    float px = -(modelViewMatrix * vec4(anchor, 1.0)).z * 2.0 / (projectionMatrix[1][1] * uThinPxH), wash = 0.6 / px;
+    float lo = length(off);   // (a pole: half its thickness; a garment: the way to its hook)
+    transformed = anchor - off * (lo < 0.1 ? max(1.0, 0.5 * px / lo) * smoothstep(2.0, 4.0, wash) : smoothstep(1.2, 3.0, wash));
+    vThinC = clamp((wash - 3.0) / 21.0, 0.0, 1.0);
     objectNormal = vec3(0.0, 1.0, 0.0); transformedNormal = normalMatrix * objectNormal; vNormal = normalize(transformedNormal);
     vThin = 1.0;
   }
@@ -1799,7 +1801,8 @@ export function createStructMaterial() {
         selfLit = 0.0;
       #endif
       vec3 albedo = diffuseColor.rgb * (0.8 + 0.35 * fbm3(vWPos.xz * 0.3 + vWPos.y * 0.5));
-      albedo = mix(vec3(0.4, 0.39, 0.37), albedo, vThinC);   // (washing too small to read: an HDB wall's grey)
+      albedo = mix(vec3(dot(albedo, vec3(0.3, 0.59, 0.11))), albedo, 0.55 + 0.45 * smoothstep(0.1, 0.6, vThinC));
+      albedo = mix(vec3(0.4, 0.39, 0.37), albedo, smoothstep(0.0, 0.12, vThinC));   // (washing too small to read: an HDB wall's grey)
       albedo *= mix(0.55, 1.0, smoothstep(-1.5, -0.6, vWPos.y));  // algae line at the waterline
       albedo *= 1.0 - uWet * 0.3;
       diffuseColor.rgb = albedo;
@@ -1892,9 +1895,11 @@ vec3 classCover(float c) { return vec3(c == 1.0 || c == 6.0 ? 1.0 : 0.0, c == 6.
 float classB(float c) { return c < 2.5 ? 1.0 : c < 3.5 ? 0.86 : c < 4.5 ? 0.78 : 0.59; }
 // share of the pixel footprint [x - w, x + w] inside [lo, hi]: crisp up close, a band's faint average once sub-pixel
 float bandF(float x, float lo, float hi, float w) { return clamp((min(hi, x + w) - max(lo, x - w)) / (2.0 * w), 0.0, 1.0); }`,
-    // (under a street lamp a lawn goes olive, as the trees do: see LEAF_LAMP in vegetation.js)
+    // (under a street lamp grass goes a dim warm olive, as the trees do: see LEAF_LAMP in vegetation.js. The lamp's
+    // light is poor in the green daylight brings out of grass, and the blades shade each other where paving reflects it.
+    // All the unpaved ground: verges and estate lawns are mostly bare-ground or apron texels drawn as grass, gv 0)
     fragAfterEmissive: `normal = bumpNormal(normal, bh, vViewPosition);
-      if (uNight > 0.02) totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.55 * gv * (1.0 - pavW)) * lampLight(wp, camD);`,
+      if (uNight > 0.02) { float lawn = 1.0 - pavW; totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.6 * lawn) * lampLight(wp, camD) * (1.0 - 0.4 * lawn); }`,
     fragAfterMetal: /* glsl */`
       float bh = 0.0;
       float camD = distance(cameraPosition, vWPos);
