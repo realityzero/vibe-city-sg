@@ -33,13 +33,14 @@ float skyAloft() { return uEnv > 0.5 || uCapture > 0.5 ? 0.0 : smoothstep(30.0, 
 // runs through less of the haze, so the low sky stays blue instead of milky white
 const AIR_MASS = /* glsl */`float zenithAngle = acos( clamp( direction.y + 0.18 * skyAloft(), 0.0, 1.0 ) );`;
 const EXTRA_TAIL = /* glsl */`
-  // ---- night: stars, moon, urban sky glow (orange-grey light pollution)
+  // ---- night: stars, moon, urban sky glow
   {
     float up = max(direction.y, 0.0);
-    // a Singapore night sky is never black, and rarely purple: the city's sodium and LED light scattered in the humid
-    // air is a low dome of orange-grey over the skyline (the haze the towers stand in), browning upward to a dull
-    // blue-grey zenith
-    vec3 glow = mix(vec3(0.005, 0.0064, 0.011), vec3(0.064, 0.042, 0.025), exp(-up * 4.5)) * (1.0 + uRain * 1.5);
+    // a Singapore night sky is never black: the city's light in the humid air is a low glowing dome over the skyline.
+    // Graded for the game rather than the photometer: indigo overhead, violet lower down, and a thin warm band on the
+    // horizon where the sodium and LED glow is thickest (a sepia dome read as dull brown, not neon)
+    vec3 glow = (mix(vec3(0.006, 0.0062, 0.019), vec3(0.042, 0.027, 0.056), exp(-up * 3.2))
+      + vec3(0.032, 0.013, 0.004) * exp(-up * 14.0)) * (1.0 + uRain * 1.5);
     vec3 nightCol = glow;
     vec2 sp = vec2(atan(direction.z, direction.x) * 120.0, direction.y * 240.0);
     vec2 cell = floor(sp); vec2 f = fract(sp) - 0.5;
@@ -252,9 +253,9 @@ const CLOUDS = /* glsl */`
           g += vec3( 1.0, 0.52, 0.32 ) * ( 1.0 - core ) * ( 0.5 + silver );
           cloudColor = mix( cloudColor, g * skyL, cGold * 0.9 );
         }
-        // at night the cloud deck is lit from below by the city, brighter than the sky behind it: sodium orange-grey
-        // low over the skyline, a dimmer brown-grey higher up; thick bases glow most
-        vec3 cityLit = mix( vec3( 0.026, 0.0185, 0.0118 ), vec3( 0.019, 0.0155, 0.0125 ), smoothstep( 0.05, 0.5, dy ) );
+        // at night the cloud deck is lit from below by the city, brighter than the sky behind it: warm rose low over
+        // the skyline, violet higher up (matching the dome); thick bases glow most
+        vec3 cityLit = mix( vec3( 0.027, 0.0165, 0.0165 ), vec3( 0.017, 0.0135, 0.022 ), smoothstep( 0.05, 0.5, dy ) );
         cloudColor += cityLit * ( 1.0 - dayFactor ) * ( 0.6 + core * 0.7 ) * ( 1.0 + cov );
         float horizon = smoothstep( -0.01, 0.06, direction.y );
         float alpha = dens * horizon; cloudA = alpha; towerA = tD * horizon;
