@@ -253,7 +253,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   While the view holds still the glow is averaged over frames (`BLOOM_HOLD`): a light a pixel or two big flickers in
   the bloom as the jitter moves it over the pixel grid, and the TAA printed that flicker as a lattice of squares round
   it (the Flyer's rim at night). A non-finite texel in last frame's glow counts as no history (NaN * 0 is NaN: mixed in
-  at any share, one bad frame's blurred NaN stayed on screen as a flat dark block). A shop's interior artwork magnified past ~4 displayed pixels a texel gives way to its cell out of focus (the cell's
+  at any share, one bad frame's blurred NaN stayed on screen as a flat dark block). Atlases magnified past a couple of displayed pixels a texel (shop interiors and signboards, the night markets'
+  banners) are reconstructed rather than bilinear-filtered, which prints the texel grid on them (`textureMag`,
+  `gfx/shaderlib.js`: Catmull-Rom clamped to its taps, a B-spline further in; five taps where magnified, one elsewhere).
+  A shop's interior artwork magnified past ~4 displayed pixels a texel gives way to its cell out of focus (the cell's
   mean colour graded down its height, mip 7 of the interior atlas).
 - Touch: the splash answers `pointerup`/`click`/`keydown` (iOS unlocks audio only in those), eats the ghost click that
   follows, and creates the AudioContext synchronously in the gesture. Small touch controls get their own layers so the

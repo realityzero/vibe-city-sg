@@ -1,7 +1,7 @@
 // Procedural PBR materials for the city: facades (with interior mapping), roofs, roads, footways, ground.
 import * as THREE from 'three';
 import { U } from './globals.js';
-import { NOISE, AA, TENANCY } from './shaderlib.js';
+import { NOISE, AA, MAGNIFY, TENANCY } from './shaderlib.js';
 import { getSignAtlas, SIGN_ROWS, FOOD_FIRST, FOOD_COUNT, BLOCK_GLYPHS, SIGN_GLSL, SIGN_TRADE } from './signAtlas.js';
 import { makeInteriorAtlas, INTERIOR } from './interiorAtlas.js';
 import { HF, HF_GLSL } from './heightfield.js';
@@ -212,7 +212,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
     vertexHead: COMMON_VHEAD + FACADE_VHEAD,
     vertexBody: COMMON_VBODY + FACADE_VBODY,
     // (window grids, signboards and block numbers filtered for the displayed pixel: shaderlib.js AA)
-    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + TENANCY + SHOP_UNITS + /* glsl */`
+    fragHead: PIXEL_FOOT_HEAD + COMMON_HEAD + TENANCY + MAGNIFY + SHOP_UNITS + /* glsl */`
       varying vec2 vWall; varying vec4 vF1; varying vec4 vF2;
       uniform sampler2D uSigns; uniform sampler2D uInterior; uniform vec3 uSunDirF;
       uniform sampler2D uLamp; uniform vec2 uLampOrigin; uniform vec2 uLampSize; uniform float uStreetGlow;
@@ -235,14 +235,18 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       vec3 interiorCell(float i, vec2 lc, vec2 gx, vec2 gy) {
         lc = clamp(lc, vec2(0.015), vec2(0.985));
         vec2 uv = vec2((mod(i, CELLS_X) + lc.x) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - lc.y) * CELL_V);
-        return textureGrad(uInterior, uv, gx * vec2(CELL_U, CELL_V), gy * vec2(CELL_U, CELL_V)).rgb;
+        return textureMag(uInterior, uv, gx * vec2(CELL_U, CELL_V), gy * vec2(CELL_U, CELL_V)).rgb;
       }
-      // a cell magnified past ~4 displayed pixels a texel (the nearest shopfronts) turns into blocks of paint, so its
-      // artwork gives way to the cell out of focus: its mean colour, graded from its lower half's to its upper half's
-      // (mip 7 holds each cell as 2 x 2 texels). texPx: the artwork's texels per displayed pixel.
-      vec3 interiorSoft(vec3 sharp, float i, float y, float texPx) {
-        vec2 uv = vec2((mod(i, CELLS_X) + 0.5) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - clamp(y, 0.25, 0.75)) * CELL_V);
-        return mix(textureLod(uInterior, uv, 7.0).rgb, sharp, smoothstep(0.1, 0.25, texPx));
+      // a cell magnified past ~4 displayed pixels a texel (the nearest shopfronts) has no more detail to give (textureMag
+      // only softens it), so its artwork gives way to the cell out of focus: its mean colour, graded from its lower
+      // half's to its upper half's (mip 7 holds each cell as 2 x 2 texels). texPx: the artwork's texels per displayed
+      // pixel. (Each read only where it shows: the artwork's is five taps up close.)
+      vec3 interiorSoft(float i, vec2 lc, vec2 gx, vec2 gy, float texPx) {
+        float k = smoothstep(0.1, 0.25, texPx);
+        vec3 c = vec3(0.0);
+        if (k < 1.0) c = textureLod(uInterior, vec2((mod(i, CELLS_X) + 0.5) * CELL_U, 1.0 - (floor(i / CELLS_X) + 1.0 - clamp(lc.y, 0.25, 0.75)) * CELL_V), 7.0).rgb;
+        if (k > 0.0) c = mix(c, interiorCell(i, lc, gx, gy), k);
+        return c;
       }
       ${SIGN_GLSL}
       ${DECK_GLSL}
@@ -278,7 +282,7 @@ export function createFacadeMaterial({ reflection = false } = {}) {
       const vec2 SIGN_GRID = vec2(4.0, ${SIGN_ROWS}.0);
       vec4 signBoard(float idx, vec2 bp, vec2 gx, vec2 gy) {
         vec2 o = vec2(mod(idx, 4.0), floor(idx / 4.0));
-        return textureGrad(uSigns, (o + vec2(bp.x, 1.0 - bp.y)) / SIGN_GRID, gx * PIXEL_FOOT / SIGN_GRID, gy * PIXEL_FOOT / SIGN_GRID);
+        return textureMag(uSigns, (o + vec2(bp.x, 1.0 - bp.y)) / SIGN_GRID, gx * PIXEL_FOOT / SIGN_GRID, gy * PIXEL_FOOT / SIGN_GRID);
       }
       // a backlit ad for a hawker dish (q: 0..1 across and up it, 1.3 x 2 m; dq its screen gradients): the stall's board
       // colour, the dish's photo and the board's name from its food cell in the atlas, the brand's strip along the foot
@@ -980,12 +984,12 @@ ${SHOP_UNIT_SETUP}
               float pxw = (camDist + t) * 0.0011, texPx = (camDist + t) * pxAng * ${INTERIOR.CELL}.0 / roomW;
               vec2 bgx = vec2(pxw / roomW, 0.0), bgy = vec2(0.0, pxw / roomH);
               // (room x runs right-to-left seen from outside, like the signboards: mirror the artwork back)
-              if (shopG) c = interiorSoft(interiorCell(shopFam, vec2(1.0 - bw.x, bw.y), bgx, bgy), shopFam, bw.y, texPx) * 0.85; // the shop's own goods, counter, menus
+              if (shopG) c = interiorSoft(shopFam, vec2(1.0 - bw.x, bw.y), bgx, bgy, texPx) * 0.85; // the shop's own goods, counter, menus
               else if (lobby) {
                 // hospital halls alternate registration counters and the pharmacy; offices show their reception
                 float hall = hash12(vec2(floor((vWall.x + fSeed * 7.0) / roomW), fSeed * 19.0));
                 float li = fUse > 1.5 && fUse < 2.5 ? (hall < 0.6 ? 3.0 : 7.0) : 2.0, ly = min(bw.y * 1.25, 1.0);
-                c = interiorSoft(interiorCell(li, vec2(1.0 - bw.x, ly), bgx, bgy * 1.25), li, ly, texPx) * 0.9;
+                c = interiorSoft(li, vec2(1.0 - bw.x, ly), bgx, bgy * 1.25, texPx) * 0.9;
               }
               else if (hc > 0.6 && abs(bw.x - 0.5) < 0.18 && abs(bw.y - 0.55) < 0.1) c = resi ? vec3(0.2, 0.3, 0.5) : vec3(0.1);
             } else if (t == ty) {
@@ -998,8 +1002,8 @@ ${SHOP_UNIT_SETUP}
               c = roomBase * 0.75;
               if (shopG) { // the back wall's shelving continues down the party walls
                 float k = clamp(hp.z / roomD, 0.0, 1.0) * 0.18, pxs = (camDist + t) * 0.0011;
-                vec3 side = interiorCell(shopFam, vec2(d.x < 0.0 ? 0.98 - k : 0.02 + k, hp.y / roomH), vec2(pxs / roomD, 0.0), vec2(0.0, pxs / roomH));
-                c = interiorSoft(side, shopFam, hp.y / roomH, (camDist + t) * pxAng * 0.18 * ${INTERIOR.CELL}.0 / roomD) * 0.62;
+                c = interiorSoft(shopFam, vec2(d.x < 0.0 ? 0.98 - k : 0.02 + k, hp.y / roomH), vec2(pxs / roomD, 0.0), vec2(0.0, pxs / roomH),
+                                 (camDist + t) * pxAng * 0.18 * ${INTERIOR.CELL}.0 / roomD) * 0.62;
               }
             }
             c *= mix(1.0, 0.55, clamp(hp.z / roomD, 0.0, 1.0));
@@ -1136,7 +1140,7 @@ ${SHOP_UNIT_SETUP}
             if (pp.x > 0.0 && pp.x < 1.0 && pp.y > 0.0 && pp.y < 1.0) {
               float k = blk - 1.0;
               vec2 puv = SIGNS_UV + vec2((mod(k, 4.0) + clamp(pp.x, 0.03, 0.97)) * CELL_U * 0.25, (1.0 - floor(k / 4.0) + clamp(pp.y, 0.04, 0.96)) * CELL_V * 0.25);
-              vec3 pc = textureGrad(uInterior, puv, vec2(pxs / pw * CELL_U * 0.25, 0.0), vec2(0.0, pxs / ph * CELL_V * 0.25)).rgb;
+              vec3 pc = textureMag(uInterior, puv, vec2(pxs / pw * CELL_U * 0.25, 0.0), vec2(0.0, pxs / ph * CELL_V * 0.25)).rgb;
               albedo = pc; fMetal = 0.0; fRough = 0.45;
               fEmis += pc * (0.02 + uNight * 0.9);
             }
