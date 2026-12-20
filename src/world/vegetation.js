@@ -1179,7 +1179,8 @@ export class Vegetation {
     }
     // fallen blossom cards
     const pg = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    const pm = new THREE.MeshStandardMaterial({ map: petalTexture(), alphaTest: 0.5, roughness: 0.75, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    // lamp-lit like the ground they lie on: without it they stayed unlit at night, black splotches on a lit pavement
+    const pm = withLampField(new THREE.MeshStandardMaterial({ map: petalTexture(), alphaTest: 0.5, roughness: 0.75, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
     this.petals = new THREE.InstancedMesh(pg, pm, 1024);
     this.petals.count = 0; this.petals.frustumCulled = false; this.petals.receiveShadow = true; this.petals.name = 'trees_petals';
     this.petals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
