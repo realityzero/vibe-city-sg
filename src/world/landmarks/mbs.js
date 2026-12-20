@@ -27,7 +27,9 @@ function skyParkHalfWidth(u) {
 
 // Beams are drawn as anti-aliased lines: the ribbon is a pixel wider than the beam on each side and every pixel takes
 // the share of it the beam covers. (A bare ribbon ~1.4 px wide put its profile between pixel centres: hairy, beaded.)
-const LASER_WIDTH = 0.45, LASER_MIN_PX = 1.4;
+// At least 2 px: a narrower beam lights one pixel here and two part-lit ones there, a rope of dots along a diagonal.
+// A beam widened that far carries the light of a LASER_LIGHT_PX one, so far beams don't thicken into bars.
+const LASER_WIDTH = 0.45, LASER_MIN_PX = 2.0, LASER_LIGHT_PX = 1.4;
 /** n beams of length `len` (world space) drawn as one mesh: ribbons facing the camera, origin[i] / dir[i] set per frame */
 class Lasers {
   constructor(n, len) {
@@ -48,11 +50,15 @@ class Lasers {
       uOpacity: { value: 0 }, uPxH: { value: 1000 },
     };
     const mat = new THREE.ShaderMaterial({
-      uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      // colour added; the frame's alpha loses the beam's coverage, which the phone's TAA reads as reactive (a thin
+      // moving beam resolved from the current frame, not smeared from history)
+      uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
         attribute vec3 beam; // beam index, distance along it (0..1), side of the ribbon (-1 / 1)
         uniform vec3 uOrigin[${n}], uDir[${n}]; uniform float uLen, uPxH;
-        varying float vFade, vAcross, vHalf;
+        varying float vFade, vAcross, vHalf, vCore, vLight;
         void main() {
           int i = int(beam.x + 0.5);
           vec4 mv = viewMatrix * vec4(uOrigin[i] + uDir[i] * (beam.y * uLen), 1.0);
@@ -61,17 +67,20 @@ class Lasers {
           float px = 2.0 * -mv.z / (projectionMatrix[1][1] * uPxH);
           float beamW = max(${LASER_WIDTH.toFixed(2)}, ${LASER_MIN_PX.toFixed(2)} * px), w = beamW + 2.0 * px;
           mv.xyz += across * beam.z * w * 0.5;
-          vFade = pow(1.0 - beam.y, 1.6); vAcross = beam.z; vHalf = beamW / w;
+          vFade = pow(1.0 - beam.y, 1.6); vAcross = beam.z; vHalf = beamW / w; vCore = clamp(beamW / px - 2.0, 0.0, 1.0);
+          vLight = max(${LASER_WIDTH.toFixed(2)}, ${LASER_LIGHT_PX.toFixed(2)} * px) / beamW;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */`
         uniform vec3 uColor; uniform float uOpacity;
-        varying float vFade, vAcross, vHalf;
+        varying float vFade, vAcross, vHalf, vCore, vLight;
         void main() {
-          // the beam's coverage of this pixel (vAcross runs -1..1 across the ribbon, the beam is the middle +-vHalf),
-          // and a soft core (same total light as the old 1 - x^2 profile)
-          float cover = clamp((vHalf - abs(vAcross)) / fwidth(vAcross) + 0.5, 0.0, 1.0), x = min(abs(vAcross) / vHalf, 1.0);
-          gl_FragColor = vec4(uColor * vFade * uOpacity * cover * (1.0 - 0.5 * x * x) * 0.8, 1.0);
+          // the beam's coverage of this pixel (vAcross runs -1..1 across the ribbon, the beam is the middle +-vHalf;
+          // the gradient's length, not fwidth's |dx| + |dy|, which made a diagonal beam up to 30% thinner), and a soft
+          // core (same total light as the old 1 - x^2 profile) once the beam is wide enough to show one: sampled at
+          // the pixel centres of a beam near 2 px it beads, so a thin beam gets the core's mean instead
+          float cover = clamp((vHalf - abs(vAcross)) / length(vec2(dFdx(vAcross), dFdy(vAcross))) + 0.5, 0.0, 1.0), x = min(abs(vAcross) / vHalf, 1.0);
+          gl_FragColor = vec4(uColor * vFade * uOpacity * vLight * cover * mix(0.8333, 1.0 - 0.5 * x * x, vCore) * 0.8, cover);
         }`,
     });
     this.mesh = new THREE.Mesh(g, mat);
