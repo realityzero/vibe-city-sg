@@ -50,7 +50,11 @@ class Lasers {
       uOpacity: { value: 0 }, uPxH: { value: 1000 },
     };
     const mat = new THREE.ShaderMaterial({
-      uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      // colour added; the frame's alpha loses the beam's coverage, which the phone's TAA reads as reactive (a thin
+      // moving beam resolved from the current frame, not smeared from history)
+      uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
         attribute vec3 beam; // beam index, distance along it (0..1), side of the ribbon (-1 / 1)
         uniform vec3 uOrigin[${n}], uDir[${n}]; uniform float uLen, uPxH;
@@ -76,7 +80,7 @@ class Lasers {
           // core (same total light as the old 1 - x^2 profile) once the beam is wide enough to show one: sampled at
           // the pixel centres of a beam near 2 px it beads, so a thin beam gets the core's mean instead
           float cover = clamp((vHalf - abs(vAcross)) / length(vec2(dFdx(vAcross), dFdy(vAcross))) + 0.5, 0.0, 1.0), x = min(abs(vAcross) / vHalf, 1.0);
-          gl_FragColor = vec4(uColor * vFade * uOpacity * vLight * cover * mix(0.8333, 1.0 - 0.5 * x * x, vCore) * 0.8, 1.0);
+          gl_FragColor = vec4(uColor * vFade * uOpacity * vLight * cover * mix(0.8333, 1.0 - 0.5 * x * x, vCore) * 0.8, cover);
         }`,
     });
     this.mesh = new THREE.Mesh(g, mat);
