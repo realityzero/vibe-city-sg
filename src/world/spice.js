@@ -355,9 +355,10 @@ export class LocalSpice {
     // its navigation lights, red to port and green to starboard on the sponsons' noses, a white strobe on the aft pylon
     // and a red beacon under the belly (what the street sees): at dusk the olive airframe is a dark shape against the
     // sky, the lights what the eye finds. Unlit spheres (the airliners' strobes' program; no light objects), held at a
-    // few pixels however far off (updateNdp)
+    // few pixels however far off (updateNdp); the red and green kept under ~2.5 so tone mapping leaves them red and green,
+    // not amber and white
     this.navLights = new THREE.Group(); this.navLights.name = 'chinookNavLights';
-    for (const [x, y, z, r, g, b] of [[-2.7, 1.6, -2.2, 5, 0.12, 0.08], [2.7, 1.6, -2.2, 0.1, 4, 0.9], [0, 6.42, 6.7, 8, 8, 8], [0, 0.6, 1.2, 6, 0.15, 0.1]]) {
+    for (const [x, y, z, r, g, b] of [[-2.7, 1.6, -2.2, 2.4, 0.03, 0.02], [2.7, 1.6, -2.2, 0.03, 2.2, 0.45], [0, 6.42, 6.7, 8, 8, 8], [0, 0.6, 1.2, 2.8, 0.04, 0.03]]) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) }));
       m.position.set(x, y, z); this.navLights.add(m);
     }
