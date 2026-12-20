@@ -85,6 +85,11 @@ function relax(V, src) {
   return d;
 }
 
+const segDist = (x, z, a, b) => {
+  const vx = b[0] - a[0], vz = b[1] - a[1], L2 = vx * vx + vz * vz, t = L2 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / L2)) : 0;
+  return Math.hypot(a[0] + vx * t - x, a[1] + vz * t - z);
+};
+
 // heights for one structure: members [{r, D (wanted height or null), g}], pins Map(vertex key -> fixed height); sets
 // each member's densified points m.np (m.orig: index of the source vertex or -1), vertex ids m.vid and heights m.y
 function solve(members, pinAt) {
@@ -115,23 +120,51 @@ function solve(members, pinAt) {
     m.vid.forEach((v, i) => { if (Math.abs(s[i] - mid) <= 6) pin(v, 0); if (Math.abs(s[i] - mid) < Math.abs(s[near] - mid)) near = i; });
     pin(m.vid[near], 0);
   }
-  const hiNeg = relax(V, up);
-  // lowest it must be: climbing from the ground (eased off it over a vertical curve) or from a deck it is pinned to
-  const fromGround = relax(V, ground), fromPins = relax(V, fixed.filter(([, y]) => y > 0));
-  const ease = (c, c0) => (c < c0 ? c * c / (2 * c0) : c - c0 / 2);
-  const drive = members[0].r.drive, c0 = drive ? GRADE.drive * SAG : 0;
-  let y = new Float64Array(V.length);
-  for (let v = 0; v < V.length; v++) y[v] = Math.max(0, Math.min(-hiNeg[v], ease(fromGround[v], c0), fromPins[v]));
-  const isFixed = new Uint8Array(V.length); for (const [v, h] of fixed) { isFixed[v] = 1; y[v] = h; }
-  if (drive) {
-    // round crests and sags ([1 2 1] passes), then take the steepest-allowed envelope below it again
-    for (let k = 0; k < SMOOTH; k++) {
-      const y2 = Float64Array.from(y);
-      for (let v = 0; v < V.length; v++) { if (isFixed[v] || !V[v].adj.length) continue; let s = 2 * y[v]; for (const [u] of V[v].adj) s += y[u]; y2[v] = s / (2 + V[v].adj.length); }
-      y = y2;
+  const profile = extra => {
+    const hiNeg = relax(V, up.concat(extra));
+    // lowest it must be: climbing from the ground (eased off it over a vertical curve) or from a deck it is pinned to
+    const fromGround = relax(V, ground), fromPins = relax(V, fixed.filter(([, y]) => y > 0));
+    const ease = (c, c0) => (c < c0 ? c * c / (2 * c0) : c - c0 / 2);
+    const drive = members[0].r.drive, c0 = drive ? GRADE.drive * SAG : 0;
+    let y = new Float64Array(V.length);
+    for (let v = 0; v < V.length; v++) y[v] = Math.max(0, Math.min(-hiNeg[v], ease(fromGround[v], c0), fromPins[v]));
+    const isFixed = new Uint8Array(V.length); for (const [v, h] of fixed) { isFixed[v] = 1; y[v] = h; }
+    if (drive) {
+      // round crests and sags ([1 2 1] passes), then take the steepest-allowed envelope below it again
+      for (let k = 0; k < SMOOTH; k++) {
+        const y2 = Float64Array.from(y);
+        for (let v = 0; v < V.length; v++) { if (isFixed[v] || !V[v].adj.length) continue; let s = 2 * y[v]; for (const [u] of V[v].adj) s += y[u]; y2[v] = s / (2 + V[v].adj.length); }
+        y = y2;
+      }
+      y = relax(V, [...y].map((h, v) => [v, h]));
     }
-    y = relax(V, [...y].map((h, v) => [v, h]));
+    return y;
+  };
+  let y = profile([]);
+  // a slip road joining or leaving a carriageway runs beside it for the length of the taper, OSM's two centrelines a
+  // few metres apart: their decks overlap there and must be one deck. The slip road only wanted to be as low as its
+  // grade from the junction allowed, so it ran under the carriageway's deck (lorries' cabs through it): every point
+  // of a way within the other's width, walking out from where they meet, wants the other's height there, and the
+  // profile is worked out again (wants only raise: the climb from the ground still holds)
+  const taper = [];
+  if (members[0].r.drive) for (const m of members) for (const end of [0, m.np.length - 1]) {
+    const dir = end ? -1 : 1;
+    for (const o of members) {
+      if (o === m || !o.vid.includes(m.vid[end])) continue;
+      const reach = (m.r.width + o.r.width) / 2;
+      for (let i = end + dir; i >= 0 && i < m.np.length; i += dir) {
+        const [x, z] = m.np[i]; let near = -1, nd = Infinity, seg = Infinity;
+        for (let j = 0; j < o.np.length; j++) {
+          const d = Math.hypot(o.np[j][0] - x, o.np[j][1] - z); if (d < nd) { nd = d; near = j; }
+          if (j) seg = Math.min(seg, segDist(x, z, o.np[j - 1], o.np[j]));
+        }
+        if (seg >= reach) break;
+        const want = y[o.vid[near]];
+        if (want > y[m.vid[i]] + 0.3) taper.push([m.vid[i], -want]);
+      }
+    }
   }
+  if (taper.length) y = profile(taper);
   for (const m of members) m.y = m.vid.map(v => y[v]);
 }
 

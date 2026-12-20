@@ -6,6 +6,7 @@ import { U } from '../gfx/globals.js';
 import { STREET } from '../gfx/materials.js';
 import { REFLECT_LAYER } from './water.js';
 import { atlasMaterial } from './streetdetail.js';
+import { deckOver, otherDeckAt } from './deckoverlap.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _d = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -65,7 +66,9 @@ export class Props {
     this.game = game;
     const net = game.roadnet, city = game.city;
     const lamps = [];
-    // street lamps along carriageways (both sides, staggered)
+    // street lamps along carriageways (both sides, staggered); none where a viaduct's deck passes lower than the lamp
+    // over its pole or its head (they stood up through the deck)
+    const deckY = deckOver(city.data.roads);
     for (const e of net.edges) {
       if (e.c > 5 || e.y) continue;
       const pts = []; for (let i = 0; i < e.p.length; i += 2) pts.push([e.p[i], e.p[i + 1]]);
@@ -76,8 +79,25 @@ export class Props {
         while (acc < l) {
           const f = acc / l; const side = (lamps.length % 2) ? 1 : -1;
           const x = ax + dx * f + rx * (e.hw + 0.7) * side, z = az + dz * f + rz * (e.hw + 0.7) * side;
-          if (!city.isWater(x, z)) lamps.push({ x, z, yaw: Math.atan2(rx * side, rz * side) });
+          if (!city.isWater(x, z) && Math.min(deckY(x, z), deckY(x - rx * side * 2.1, z - rz * side * 2.1)) > 10.5) lamps.push({ x, z, yaw: Math.atan2(rx * side, rz * side) });
           acc += 34;
+        }
+        acc -= l;
+      }
+    }
+    // raised carriageways (viaducts, flyovers, bridges): a lamp on the parapet every 40 m, sides alternating, its arm out
+    // over the lanes, standing at the deck's height; none where the parapet stands open onto a slip road's deck
+    const onDeck = otherDeckAt(city.data.roads);
+    for (const r of city.data.roads) {
+      if (!r.b || !r.y || r.c > 5) continue;
+      const hw = r.w / 2; let acc = 14;
+      for (let i = 0; i + 3 < r.p.length; i += 2) {
+        const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l = Math.hypot(dx, dz); if (l < 1) continue;
+        const rx = -dz / l, rz = dx / l;
+        for (; acc < l; acc += 40) {
+          const f = acc / l, side = (lamps.length % 2) ? 1 : -1, y = r.y[i / 2] + (r.y[i / 2 + 1] - r.y[i / 2]) * f;
+          const x = ax + dx * f + rx * (hw - 0.15) * side, z = az + dz * f + rz * (hw - 0.15) * side;
+          if (!onDeck(x, z, y, r)) lamps.push({ x, y, z, yaw: Math.atan2(rx * side, rz * side) });
         }
         acc -= l;
       }
@@ -90,7 +110,7 @@ export class Props {
     const lampGeo = mergeGeometries([pole, arm].map(g => g.toNonIndexed()));
     const metal = new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.5, metalness: 0.7 });
     // ~10k lamps city-wide: only the ones near the camera are instanced (poles to POLE_R, glowing heads further at night)
-    this.lampM = lamps.map(l => { _q.setFromAxisAngle(UP, l.yaw); _p.set(l.x, 0, l.z); return _m.compose(_p, _q, _s).toArray(new Float32Array(16)); });
+    this.lampM = lamps.map(l => { _q.setFromAxisAngle(UP, l.yaw); _p.set(l.x, l.y || 0, l.z); return _m.compose(_p, _q, _s).toArray(new Float32Array(16)); });
     this.lampGrid = new Map();
     lamps.forEach((l, i) => { const k = Math.floor(l.x / 100) * 100003 + Math.floor(l.z / 100); let c = this.lampGrid.get(k); if (!c) this.lampGrid.set(k, c = []); c.push(i); });
     this.lampMesh = new THREE.InstancedMesh(lampGeo, metal, Math.min(lamps.length, 2400));

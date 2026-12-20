@@ -1,12 +1,12 @@
 // Street dressing: Chinatown red lantern strings across the shophouse streets, bus shelters at every OSM bus stop
-// (with glowing ad panels at night), all instanced.
+// (with glowing ad panels at night), all instanced; the expressway gantries (gantries.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../gfx/globals.js';
-import { mergeStatic } from '../gfx/mergeStatic.js';
 import { FILTER } from '../physics/physics.js';
 import { DISTRICTS } from '../ui/districts.js';
 import { cityColors } from './city.js';
+import { Gantries } from './gantries.js';
 
 const CHINATOWN = /^(Pagoda Street|Temple Street|Smith Street|Trengganu Street|Sago Street|Mosque Street|Erskine Road|Club Street|Ann Siang Road|Keong Saik Road|Bukit Pasoh Road)$/;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
@@ -59,32 +59,9 @@ function adTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-// expressway direction signs (green, white text, route shields)
-const XWAY = {
-  'Ayer Rajah Expressway': [['AYE', 'Jurong · Tuas · Keppel'], ['AYE', 'City · Marina Coastal Expy']],
-  'Central Expressway': [['CTE', 'Ang Mo Kio · Seletar Expy'], ['CTE', 'Chinatown · Outram']],
-  'East Coast Parkway': [['ECP', 'Changi Airport · Marine Parade'], ['ECP', 'City · Marina Bay']],
-  'Marina Coastal Expressway': [['MCE', 'Tuas · Keppel Viaduct'], ['MCE', 'Changi · ECP']],
-  'Nicoll Highway': [['', 'Kallang · Stadium'], ['', 'City Hall · Bras Basah']],
-  'Kallang Paya Lebar Expressway': [['KPE', 'Tampines · Paya Lebar'], ['KPE', 'City · ECP']],
-};
-function signTexture(code, text) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = '#0b6b3a'; g.fillRect(0, 0, 512, 192);
-  g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 8, 496, 176);
-  let x = 30;
-  if (code) { g.fillStyle = '#fff'; g.fillRect(28, 46, 120, 70); g.fillStyle = '#0b6b3a'; g.font = 'bold 54px Arial'; g.textAlign = 'center'; g.fillText(code, 88, 102); x = 170; }
-  g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 36px Arial';
-  const parts = text.split(' · ');
-  parts.forEach((t, i) => g.fillText(t, x, 70 + i * 46));
-  g.font = 'bold 44px Arial'; g.fillText('↑', 470, 160);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-}
-
 export class StreetProps {
   constructor(game) {
     this.game = game;
-    this.signMats = [];
     this.meshes = [];
     const scene = game.scene, data = game.city.data;
     // ---------------- lantern strings: tied facade to facade across the street (a span with no wall within reach on
@@ -220,7 +197,7 @@ export class StreetProps {
       scene.add(im, ads);
       this.meshes.push(im, ads);
     }
-    this.addGantries();
+    this.gantries = new Gantries(game);
   }
   /**
    * Lanterns over Chinatown's open squares (the plaza class of the ground mask, off the streets): the square's cells
@@ -302,35 +279,6 @@ export class StreetProps {
     return poles;
   }
 
-  addGantries() {
-    const g = this.game, scene = g.scene;
-    const steel = new THREE.MeshStandardMaterial({ color: 0x8f969c, metalness: 0.7, roughness: 0.45 });
-    const placed = [];
-    for (const e of g.roadnet.edges) {
-      const signs = XWAY[e.n]; if (!signs || e.len < 260 || e.c > 2) continue;
-      if (placed.some(p => Math.hypot(p[0] - e.p[0], p[1] - e.p[1]) < 650)) continue;
-      const k = Math.floor(e.p.length / 4) * 2; if (k + 3 >= e.p.length) continue;
-      const x = e.p[k], z = e.p[k + 1], dx = e.p[k + 2] - x, dz = e.p[k + 3] - z, L = Math.hypot(dx, dz); if (L < 1) continue;
-      const y0 = e.y ? e.y[k / 2] : 0;
-      const yaw = Math.atan2(-dx / L, -dz / L);
-      const hw = e.hw + 0.8;
-      const grp = new THREE.Group(); grp.position.set(x, y0, z); grp.rotation.y = yaw;
-      for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7.2, 0.4), steel); post.position.set(sx * hw, 3.6, 0); grp.add(post); }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.6, 0.5, 0.5), steel); beam.position.y = 6.9; grp.add(beam);
-      const [code, text] = signs[e.lf >= e.lb ? 0 : 1];
-      const mat = new THREE.MeshStandardMaterial({ map: signTexture(code, text), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0 });
-      mat.emissiveMap = mat.map; this.signMats.push(mat);
-      const w = Math.min(hw * 1.6, 9), sign = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.375), mat);
-      sign.position.set(0, 6.9, 0.28); sign.rotation.y = 0; grp.add(sign);
-      // the sign faces oncoming traffic (towards +z in the gantry frame = behind the direction of travel)
-      grp.traverse(o => { if (o.isMesh) o.castShadow = true; });
-      scene.add(grp);
-      this.meshes.push(grp);
-      placed.push([x, z]);
-    }
-    mergeStatic(scene, this.meshes.filter(m => m.isGroup), 'xwayGantries'); // steel in one draw; each sign has its own texture
-  }
-
   /** bus shelters (indices in `stops`) the follow camera is pressed against: left out (core/occluders.js) */
   cutShelters(list) { this.shelterSet?.leaveOut(list); }
 
@@ -339,7 +287,7 @@ export class StreetProps {
     this.lanternSet?.refresh(cam); this.lanternFar?.refresh(cam); this.shelterSet?.refresh(cam);
     if (this.lanterns) this.lanterns.ls.visible = this.lanterns.im.count + this.lanternFar.meshes[0].count > 0;
     const n = U.night.value;
-    for (const m of this.signMats) m.emissiveIntensity = 0.05 + n * 0.5;
+    this.gantries.update();
     // lit from inside after dusk, in a red with no green in it: the filmic curve turns any bright red orange (and past
     // ~1.0 at night's exposure, peach), so the paper sits at the top of red instead, brighter than anything round it
     if (this.lanternMat) this.lanternMat.emissiveIntensity = 0.12 + n * 0.6;
