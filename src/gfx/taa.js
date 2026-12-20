@@ -17,7 +17,11 @@
 // boats) as a box, each pixel's surface inside it moved through the box's two poses; people as their geometry, each
 // vertex through this frame's and last frame's bones (or place, in the crowd). Their pixels are reprojected along it
 // and accumulate like the static world, whatever the camera does. The history's alpha remembers where a mover stood:
-// the static world refuses the history there (the mover's trail), a mover takes only history a mover left.
+// the static world refuses the history there (the mover's trail), a mover takes only history a mover left. It also
+// keeps the weight of samples each pixel has gathered: one the history barely knows (uncovered behind a mover, after a
+// cut) averages its next samples in at full weight instead of an eighth each, so it sharpens within a few frames.
+// What no motion vector describes (falling rain, the water's ripples) takes alpha out of the frame it is drawn into:
+// those pixels are reactive, the history held loosely there (no smear of the rain or the ripples a frame ago).
 // Memory (iPhone 12): two RGBA8 histories at the canvas resolution (~3 MB each, read one / write the other) and the RG8
 // motion target at the internal resolution (~0.4 MB).
 import * as THREE from 'three';
@@ -271,15 +275,18 @@ uniform vec2 uJitter;       // this frame's sub-pixel offset, internal pixels
 uniform vec2 uOut;          // the output size, pixels
 uniform float uHistory;     // 0: no usable history (no temporal AA, a cut, a resize)
 uniform float uFrame;
+// the most weight of samples a pixel's history counts (where this frame's share bottoms out, ~1/8 of a frame's)
+const float HELD_MAX = 8.0;
 
 vec3 toYCoCg(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 fromYCoCg(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
 
-// Catmull-Rom history fetch from 5 bilinear taps: a sharp resample, so the image doesn't soften frame after frame
-vec3 historyAt(vec2 uv) {
+// the history fetched with Keys' cubic (a: -0.5 is Catmull-Rom) from 5 bilinear taps: a sharp resample, so the image
+// doesn't soften frame after frame
+vec3 historyAt(vec2 uv, float a) {
   vec2 p = uv * uOut, t1 = floor(p - 0.5) + 0.5, f = p - t1;
-  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w0 = a * f * (1.0 - f) * (1.0 - f), w1 = 1.0 + f * f * ((a + 2.0) * f - (a + 3.0));
+  vec2 w3 = a * f * f * (1.0 - f), w2 = 1.0 - w0 - w1 - w3;
   vec2 w12 = w1 + w2, t12 = (t1 + w2 / w12) / uOut, t0 = (t1 - 1.0) / uOut, t3 = (t1 + 2.0) / uOut;
   vec3 c = texture2D(tHistory, vec2(t12.x, t0.y)).rgb * (w12.x * w0.y) + texture2D(tHistory, vec2(t0.x, t12.y)).rgb * (w0.x * w12.y)
     + texture2D(tHistory, t12).rgb * (w12.x * w12.y) + texture2D(tHistory, vec2(t3.x, t12.y)).rgb * (w3.x * w12.y)
@@ -307,7 +314,10 @@ void main() {
   vec4 pc = uReproject * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
   vec2 hv = moving ? uv - sign(e) * e * e * ${MOTION_RANGE}.0 / inSize : pc.xy / pc.w * 0.5 + 0.5;
   bool onScreen = (moving || pc.w > 0.0) && all(greaterThan(hv, vec2(0.0))) && all(lessThan(hv, vec2(1.0)));
-  float was = texture2D(tHistory, hv).a; // a mover stood there last frame
+  // the history's alpha there (its nearest texel): whether a mover stood there last frame (its top bit) and the weight
+  // of the samples the pixel had gathered (the rest, 0..HELD_MAX)
+  float ha = floor(texelFetch(tHistory, clamp(ivec2(hv * uOut), ivec2(0), textureSize(tHistory, 0) - 1), 0).a * 255.0 + 0.5);
+  float was = step(127.5, ha), held = (ha - 128.0 * was) * (HELD_MAX / 127.0);
   // how much of the result is the new frame alone (no usable history): a mover takes what a mover left, the static
   // world what none did
   float fresh = !onScreen ? 1.0 : moving ? 1.0 - step(0.5, was) : was;
@@ -316,34 +326,48 @@ void main() {
   // in and the tighter the box (a still view averages ~25 jittered frames; driving past foliage, ~4)
   float motion = clamp(length((hv - uv) * inSize) / 10.0, 0.0, 1.0);
   // the new samples' weights: a Gaussian on their distance to the pixel's centre, as wide as an output pixel while the
-  // history holds the detail (the pixel converges to the samples that fell on it), widening to an internal pixel in
-  // motion and wherever the new frame stands alone (the uncovered): an anti-aliased spatial upscale
+  // history holds the detail (the pixel converges to the samples that fell on it), widening in motion and wherever the
+  // new frame stands alone (the uncovered) to most of an internal pixel (sd 0.36): a spatial upscale, anti-aliased but
+  // not so soft that the history, resampled from it frame after frame, keeps a blur
   float wide = max(fresh, clamp(motion * 4.0, 0.0, 1.0));
-  float K = 2.29 / mix(scale.x * scale.x, 1.0, wide);
+  float K = 2.29 / mix(scale.x * scale.x, 0.6, wide);
   // the 3x3 neighbourhood: its colour moments (the clip box) and this frame resampled at the pixel's centre
   vec2 f = vec2(k0) + 0.5 - qj;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9), cur = vec3(0.0);
-  float wsum = 0.0;
+  float wsum = 0.0, react = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 c = toYCoCg(sqrt(max(texelFetch(tColor, clamp(k0 + ivec2(x, y), ivec2(0), lim), 0).rgb, 0.0)));
+    vec4 t = texelFetch(tColor, clamp(k0 + ivec2(x, y), ivec2(0), lim), 0);
+    vec3 c = toYCoCg(sqrt(max(t.rgb, 0.0)));
     m1 += c; m2 += c * c; mn = min(mn, c); mx = max(mx, c);
     vec2 o = f + vec2(x, y);
     float w = exp(-K * dot(o, o));
-    cur += c * w; wsum += w;
+    cur += c * w; wsum += w; react += max(1.0 - t.a, 0.0) * w;
   }
   cur /= wsum;
+  // what the motion vectors don't describe marks itself by taking alpha out of the frame (the rain its coverage, the
+  // water half): reactive, it keeps no still margin, a tight box and at least half the new frame. Weighed as the new
+  // frame is (a streak's neighbours keep their history: the 3x3's max left a noisy fringe round all the rain crossed);
+  // additive light lifts the alpha over 1 and counts for nothing (not against the rain beside a lamp)
+  react = clamp(react / wsum * 4.0, 0.0, 1.0);
   vec3 res = cur;
+  // the weight of samples the result holds: the new frame alone counts for half a frame's (its upscale is soft: the
+  // next samples outweigh it)
+  float holds = 0.5 * min(1.0, wsum);
   if (fresh < 1.0) {
     vec3 mu = m1 / 9.0, sigma = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
-    float gamma = mix(1.25, 0.85, motion);
+    float gamma = mix(mix(1.25, 0.85, motion), 0.75, react);
     // this frame's share in proportion to the samples' weight, so the pixel converges to their weighted average: up
-    // to ~1/8 for a sample right on a still pixel's centre, ~1/3 in fast motion
-    float alpha = mix(0.12, 0.35, motion) * min(1.0, wsum);
-    vec3 h = toYCoCg(historyAt(hv));
+    // to ~1/8 for a sample right on a still pixel's centre, ~1/3 in fast motion (there against what the widened kernel
+    // gathers on average, pi / K). While the history holds less than that (uncovered, after a cut) the pixel keeps a
+    // running average: its first samples count in full
+    float alpha = max(max(mix(0.12, 0.35, motion) * min(1.0, wsum / mix(1.0, 3.1416 / K, wide)), wsum / (held + wsum)), 0.5 * react);
     // clip the history toward the box centre (not a per-channel clamp: keeps its hue). A still view keeps a margin of
     // the samples' range: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter
     // phases, and a box from only those would clip away, phase after phase, the detail the others resolved
-    float still = 1.0 - clamp(motion * 5.0, 0.0, 1.0);
+    float still = (1.0 - clamp(motion * 5.0, 0.0, 1.0)) * (1.0 - react);
+    // (the history resampled sharper as the margin goes, a = -0.75 in motion: that cubic gains a little at low
+    // frequencies, which under a margin compounds frame after frame)
+    vec3 h = toYCoCg(historyAt(hv, mix(-0.75, -0.5, still)));
     vec3 r = (mx - mn) * still;
     vec3 lo = mix(max(mn, mu - gamma * sigma), mn - r, still), hi = mix(min(mx, mu + gamma * sigma), mx + r, still);
     vec3 centre = 0.5 * (hi + lo), ext = max(0.5 * (hi - lo), vec3(1e-4)), v = h - centre;
@@ -351,10 +375,11 @@ void main() {
     float m = max(a.x, max(a.y, a.z));
     if (m > 1.0) h = centre + v / m;
     res = mix(mix(h, cur, alpha), cur, fresh);
+    holds = min(HELD_MAX, mix(wsum / alpha, holds, fresh));
   }
   // rounded stochastically to 8 bits (interleaved gradient noise, a new phase each frame)
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + mod(uFrame, 64.0) * 5.588238, vec2(0.06711056, 0.00583715))));
-  gl_FragColor = vec4(max(fromYCoCg(res), 0.0) + (n - 0.5) / 255.0, moving ? 1.0 : 0.0);
+  gl_FragColor = vec4(max(fromYCoCg(res), 0.0) + (n - 0.5) / 255.0, ((moving ? 128.0 : 0.0) + floor(holds * (127.0 / HELD_MAX) + 0.5)) / 255.0);
 }`;
 
 // to the canvas: the history sharpened with RCAS (FSR 1's contrast-adaptive sharpening: a negative-lobe cross whose

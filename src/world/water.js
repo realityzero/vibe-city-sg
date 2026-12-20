@@ -143,9 +143,12 @@ vec2 waveGrad(vec2 p, float t) {
             // subsurface-ish scattering on wave faces lit by the sun
             float sss = pow(clamp(1.0 - cosT, 0.0, 1.0), 2.0) * max(uSunDir.y, 0.0);
             totalEmissiveRadiance += vec3(0.012, 0.055, 0.04) * sss * length(uSunCol) * 0.25;
-          }`);
+          }`)
+        // the surface marks itself in the frame's alpha, half reactive for the phone's TAA (gfx/taa.js): no motion
+        // vectors describe its ripples, which a still view's history held as an oil-painted smear
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a = 0.875;');
     };
-    mat.customProgramCacheKey = () => 'water-v5';
+    mat.customProgramCacheKey = () => 'water-v6';
     this.material = mat;
     REFL.tex.value = this.rt.texture; REFL.mat.value = this.texMatrix; REFL.on.value = reflections === true ? 1 : 0;
     const geo = new THREE.PlaneGeometry(size, size, 1, 1);

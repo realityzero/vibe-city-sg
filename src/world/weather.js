@@ -31,6 +31,10 @@ export class Weather {
     g.instanceCount = N + SHEETS;
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
+      // blended as usual, and the rain's coverage taken out of the frame's alpha: the phone's TAA (gfx/taa.js) takes
+      // it as reactive (no motion vectors describe falling rain, which a still view's history averaged away)
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uTime: U.time, uCam: { value: new THREE.Vector3() }, uRain: { value: 0 }, uWind: { value: new THREE.Vector2(1.5, 0.6) }, uNight: U.night, uFlash: { value: 0 }, uPx: { value: 0.003 }, uHaze: U.fogColor },
       vertexShader: /* glsl */`
         attribute vec4 aOff; uniform float uTime; uniform vec3 uCam; uniform float uRain; uniform vec2 uWind; uniform float uPx;
@@ -67,10 +71,12 @@ export class Weather {
         uniform float uNight; uniform float uFlash; uniform float uTime; uniform vec3 uHaze; varying float vA; varying vec2 vUv; varying float vSheet;
         void main() {
           if (vSheet > 0.5) {
-            // denser and sparser bands of rain sliding down the veil, soft at its sides and fading out up into the cloud
+            // denser and sparser bands of rain sliding down the veil, fading out at its sides, up into the cloud and down
+            // past eye level (vUv.y 0.375 is the camera's height): where the street cut the card off, it has gone
             float x = vUv.x * 9.0, y = vUv.y * 2.0 + uTime * 0.9;
             float band = 0.55 + 0.25 * sin(x * 2.3 + sin(y * 1.7 + x)) + 0.2 * sin(x * 7.1 - y * 3.0);
-            float a = vA * band * sin(vUv.x * 3.1416) * smoothstep(1.0, 0.4, vUv.y) * 0.3;
+            float side = sin(vUv.x * 3.1416);
+            float a = vA * band * side * side * smoothstep(0.3, 0.55, vUv.y) * smoothstep(1.0, 0.4, vUv.y) * 0.3;
             gl_FragColor = vec4(uHaze * 1.15 + uFlash * 0.5, a);
             return;
           }
