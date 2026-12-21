@@ -205,7 +205,9 @@ export class Traffic {
     if (!spec) return null;
     color ??= spec.colours[Math.floor(Math.random() * spec.colours.length)];
     lane.path.sample(s, _p, _d);
-    const yaw = Math.atan2(-_d.x, -_d.z), wb = spec.wheelBase, far = this._isFar(_p, true);
+    const yaw = Math.atan2(-_d.x, -_d.z), wb = spec.wheelBase;
+    if (!this._roomFor(_p, yaw, spec)) return null;
+    const far = this._isFar(_p, true);
     // temperament: one 0..1 "hurry" with some scatter per trait; heavy vehicles pull away and corner gently
     const hurry = Math.random(), jit = () => (Math.random() - 0.5) * 0.3, heavy = spec.mass > 3000;
     const vf = 0.82 + 0.26 * clamp(hurry + jit(), 0, 1);
@@ -230,6 +232,29 @@ export class Traffic {
     this.cars.push(car);
     if (!far) this._addBody(car);
     return car;
+  }
+
+  /** is there room for a `spec` car at p facing yaw: no car standing in its footprint (half a metre clear ahead and
+   *  behind, 0.2 m to the sides), parked or driven, traffic's or a physics one? The lane checks only see the cars on
+   *  the lane and where it joins or parts from another; where OSM draws two roads over each other (a slip road along
+   *  its expressway, a dual carriageway's ways too close) a car would appear inside one on the other */
+  _roomFor(p, yaw, spec) {
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), hl = spec.length / 2 + 0.5, hw = spec.width / 2 + 0.2;
+    const overlap = (x, z, y, oyaw, ol, ow) => {
+      const dx = x - p.x, dz = z - p.z, r = hl + ol / 2 + 0.5;
+      if (dx * dx + dz * dz > r * r || Math.abs(y - p.y) > 2.5) return false;
+      const gx = -Math.sin(oyaw), gz = -Math.cos(oyaw);
+      // separating axes: the two cars' lengths and widths
+      for (const [ux, uz] of [[fx, fz], [-fz, fx], [gx, gz], [-gz, gx]]) {
+        const a = hl * Math.abs(fx * ux + fz * uz) + hw * Math.abs(-fz * ux + fx * uz);
+        const b = ol / 2 * Math.abs(gx * ux + gz * uz) + ow / 2 * Math.abs(-gz * ux + gx * uz);
+        if (Math.abs(dx * ux + dz * uz) > a + b) return false;
+      }
+      return true;
+    };
+    for (const c of this.cars) if (overlap(c.pos.x, c.pos.z, c.pos.y, c.yaw, c.len, c.spec.width)) return false;
+    for (const v of this.game.vehicles) if (!v.isAircraft && !v.isBoat && overlap(v.position.x, v.position.z, v.position.y, v.yaw(), v.spec.length, v.spec.width)) return false;
+    return true;
   }
 
   /** a parked car at a Parking spot: no AI, a body only near the player */
@@ -300,6 +325,7 @@ export class Traffic {
   despawn(car) {
     if (car.lane) { const i = car.lane.cars.indexOf(car); if (i >= 0) car.lane.cars.splice(i, 1); }
     if (car.connNode) car.connNode.occ.delete(car);
+    this._untail(car);
     this._dropBody(car);
     this.renderer.remove(car.rid);
     const i = this.cars.indexOf(car); if (i >= 0) this.cars.splice(i, 1);
@@ -320,6 +346,7 @@ export class Traffic {
     car.state = 'wreck'; car.wreckT = 0;
     if (car.lane) { const i = car.lane.cars.indexOf(car); if (i >= 0) car.lane.cars.splice(i, 1); }
     if (car.connNode) car.connNode.occ.delete(car);
+    this._untail(car);
     car.body.setBodyType(R.RigidBodyType.Dynamic, true);
     car.body.setLinearDamping(0.6); car.body.setAngularDamping(1.2);
     const v = car.speed; _d.set(-Math.sin(car.yaw), 0, -Math.cos(car.yaw)).multiplyScalar(v);
@@ -489,10 +516,19 @@ export class Traffic {
           }
           // anyone in the junction standing across our way (cross traffic clearing it at the start of green, a turn
           // across ours): wait at the line
-          if (node.occ.size && this._across(car, node.occ, car.nextConn.path, 0, 1e9) < 1e9) this._stop(remain - half - 0.5);
-        } else if (node.occ.size && car.wait < 8) this._stop(remain + this._across(car, node.occ, car.nextConn.path, 0, 1e9, car.lane)); // too late for the line: short of them
+          if ((node.occ.size || node.tails.size) && this._across(car, node, car.nextConn.path, 0, 1e9) < 1e9) this._stop(remain - half - 0.5);
+        } else if ((node.occ.size || node.tails.size) && car.wait < 8) this._stop(remain + this._across(car, node, car.nextConn.path, 0, 1e9, car.lane)); // too late for the line: short of them
         // a street race coming through: wait at the line if our way crosses or joins theirs
         if (this.way?.held.has(car.nextConn) && (canStop || car.speed < 1)) this._stop(remain - half - 0.5);
+      }
+      // a car standing across our lane, or across our way through the junction ahead, off any lane we know (where
+      // several nodes make one big junction, a queue out of the next one backs over our lane's end): short of it, or
+      // at the line (our road's own lanes run beside ours; after 8 s held up, edged past, as in a junction)
+      if (car.wait < 8) for (const o of this.cars) {
+        if (o === car || o.state !== 'drive' || o.speed > 0.5 || o.lane?.edge === L.edge || Math.abs(o.pos.x - car.pos.x) > 40 || Math.abs(o.pos.z - car.pos.z) > 40) continue;
+        let d = this._inWay(car, o, L.path, car.s);
+        if (d === 1e9 && car.nextConn && remain < 25) { d = this._inWay(car, o, car.nextConn.path, 0); if (d < 1e9) d = Math.min(remain + d, remain - half - 0.5); }
+        if (d < 1e9) this._stop(d);
       }
       // a bus pulls up with its middle at the shelter
       if (car.stops) {
@@ -513,10 +549,39 @@ export class Traffic {
       if (car.nextConn) this._ahead(car, nl, car.nextConn, car.nextConn2, remain + nl.s1 - nl.s0, horizon);
       // a car that came into the junction before us and stands across our way: give way to it (one heading into the
       // same lane takes its turn at the merge instead)
-      this._stop(this._across(car, occ, car.conn.path, car.cs, car.connT, null, nl));
+      this._stop(this._across(car, car.connNode, car.conn.path, car.cs, car.connT, null, nl));
+      // and the other nodes' cars across it: where several nodes make one big junction, each node's cars only knew
+      // each other, and one crossing out of the next node, or a queue out of it backing into this one, went unseen.
+      // One in its own node since before we came into ours (first come, first through, as within one), or standing on
+      // its lane across our way, is waited for (after 8 s held up, edged past, as above)
+      if (car.wait < 8) for (const o of this.cars) {
+        if (o === car || o.state !== 'drive' || o.connNode === car.connNode || Math.abs(o.pos.x - car.pos.x) > 30 || Math.abs(o.pos.z - car.pos.z) > 30) continue;
+        if (o.mode === 'conn' ? o.connT >= car.connT : o.speed > 0.5) continue;
+        this._stop(this._inWay(car, o, car.conn.path, car.cs));
+      }
+    }
+    const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
+    // and a car right in front going our way, whatever road it is on: where OSM draws two roads over each other (a slip
+    // road along its expressway, the two ways of one road) the lane graph doesn't link their lanes, and cars on one
+    // drove through those on the other (the far stand-ins too: on Low they start 110 m off, well in view down an
+    // expressway; two that each have the other in front, converging, go in turn; after 8 s held up one stuck there is
+    // edged past, as for a car stuck in a junction)
+    if (car.wait < 8) {
+      const reach = car.spec.width / 2 + 0.25;
+      let routed = false;
+      for (const o of this.cars) {
+        if (o === car || o.state !== 'drive') continue;
+        const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, ahead = dx * fx + dz * fz;
+        if (ahead <= 0 || ahead > horizon || Math.abs(dz * fx - dx * fz) > 12 || Math.cos(o.yaw - car.yaw) < 0.7) continue;
+        if (o.id > car.id && dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw) > 0) continue; // (we are in front of it too)
+        // on our way: within a car's width of where our route is that far on (round a bend too: the next lane's car
+        // in it stays beside us)
+        if (!routed) { this._route(car); routed = true; }
+        this._routeAt(ahead, _t);
+        if (Math.hypot(o.pos.x - _t.x, o.pos.z - _t.z) < reach + o.spec.width / 2) this._lead(o, ahead - half - o.len / 2);
+      }
     }
     // dynamic obstacles (player, pedestrians) in a forward cone
-    const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
     for (const ob of this.obstacles) {
       const dx = ob.x - car.pos.x, dz = ob.z - car.pos.z;
       const ahead = dx * fx + dz * fz; if (ahead < 0 || ahead > 35) continue;
@@ -527,26 +592,39 @@ export class Traffic {
     return r;
   }
 
-  /** distance along `path` from arc length `from` to the first car among `occ` (that entered the junction before time
+  /** distance along `path` from arc length `from` to the first car in junction `node` (that entered it before time
    * `since`, not out of lane `except` nor into lane `into`) whose body is in our way within the next 25 m; 1e9 if none.
-   * First come, first through: a car never waits for one that came in after it, so nobody waits in a circle. */
-  _across(car, occ, path, from, since, except, into) {
+   * First come, first through: a car never waits for one that came in after it, so nobody waits in a circle. A car gone
+   * out of the junction with its back still in it (node.tails: one stopped in its queue there, its middle just past
+   * the line) is in the way too, whenever it came in: it waits for nobody in the junction (cross traffic drove through
+   * its back) */
+  _across(car, node, path, from, since, except, into) {
     let gap = 1e9;
-    for (const o of occ) {
-      if (o === car || o.connT >= since || o.fromLane === except || o.conn.lane === into) continue;
-      const ox = o.pos.x, oz = o.pos.z, fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw), hl = o.len / 2, hw = o.spec.width / 2;
-      for (let i = 0; i < path.n - 1; i++) {
-        const s0 = path.arc(i), s1 = path.arc(i + 1);
-        if (s1 < from) continue; if (s0 > from + 25) break;
-        const ax = path.x(i), az = path.z(i), dx = path.x(i + 1) - ax, dz = path.z(i + 1) - az, L = Math.sqrt(dx * dx + dz * dz) || 1;
-        const t = clamp(((ox - ax) * dx + (oz - az) * dz) / (L * L), 0, 1), px = ax + dx * t - ox, pz = az + dz * t - oz;
-        // its body's reach across our path and along it (a car crossing at right angles reaches its half length across)
-        const c = Math.abs(fx * dz - fz * dx) / L, k = Math.abs(fx * dx + fz * dz) / L, w = car.spec.width / 2 + c * hl + k * hw + 0.3;
-        if (px * px + pz * pz < w * w) { const d = s0 + (s1 - s0) * t - from - car.len / 2 - (k * hl + c * hw); if (d > -car.len / 2 && d < gap) gap = d; break; }
-      }
-    }
+    for (const o of node.occ) if (o !== car && o.connT < since && o.fromLane !== except && o.conn.lane !== into) gap = Math.min(gap, this._inWay(car, o, path, from));
+    // (one gone into the lane we go into is in front of us on it, not across; after 8 s held up, one stuck there is
+    // edged past, as at a light that never changes: nothing locks up for good)
+    const dest = into ?? car.nextConn?.lane;
+    if (car.wait < 8) for (const o of node.tails) if (o !== car && o.lane !== dest) gap = Math.min(gap, this._inWay(car, o, path, from));
     return gap;
   }
+
+  /** how far along `path` from `from` car o's body stands in car's way (within the next 25 m), else 1e9 */
+  _inWay(car, o, path, from) {
+    const ox = o.pos.x, oz = o.pos.z, fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw), hl = o.len / 2, hw = o.spec.width / 2;
+    for (let i = 0; i < path.n - 1; i++) {
+      const s0 = path.arc(i), s1 = path.arc(i + 1);
+      if (s1 < from) continue; if (s0 > from + 25) break;
+      const ax = path.x(i), az = path.z(i), dx = path.x(i + 1) - ax, dz = path.z(i + 1) - az, L = Math.sqrt(dx * dx + dz * dz) || 1;
+      const t = clamp(((ox - ax) * dx + (oz - az) * dz) / (L * L), 0, 1), px = ax + dx * t - ox, pz = az + dz * t - oz;
+      // its body's reach across our path and along it (a car crossing at right angles reaches its half length across)
+      const c = Math.abs(fx * dz - fz * dx) / L, k = Math.abs(fx * dx + fz * dz) / L, w = car.spec.width / 2 + c * hl + k * hw + 0.3;
+      if (px * px + pz * pz < w * w) { const d = s0 + (s1 - s0) * t - from - car.len / 2 - (k * hl + c * hw); return d > -car.len / 2 ? d : 1e9; }
+    }
+    return 1e9;
+  }
+
+  /** a car is all out of the junction it last went through (or gone) */
+  _untail(c) { if (c.tailNode) { c.tailNode.tails.delete(c); c.tailNode = null; } }
 
   /** cars on the road now: the quota scaled by the hour */
   quota() {
@@ -558,7 +636,7 @@ export class Traffic {
     if (!this.enabled) return;
     this.clock += dt;
     const net = this.net;
-    if (!this._occInit) { for (const n of net.nodes) if (!n.occ) n.occ = new Set(); this._occInit = true; }
+    if (!this._occInit) { for (const n of net.nodes) { n.occ ??= new Set(); n.tails ??= new Set(); } this._occInit = true; }
     if (!this.stops) this._busStops();
     net.updateSignals(dt);
     const pp = this.game.player?.position || this.game.camera.position, cam = this.game.camera.position;
@@ -933,11 +1011,13 @@ export class Traffic {
     const ds = c.speed * dt;
     if (c.mode === 'lane') {
       c.s += ds;
+      if (c.tailNode && c.s - c.lane.s0 > c.len / 2 + 0.3) this._untail(c);
       if (c.s >= c.lane.s1) {
         const over = c.s - c.lane.s1;
         const conn = c.nextConn || this.pickNext(c.lane, c);
         const i = c.lane.cars.indexOf(c); if (i >= 0) c.lane.cars.splice(i, 1);
         if (!conn) { this.despawn(c); return; }
+        this._untail(c);
         c.mode = 'conn'; c.conn = conn; c.cs = over; c.fromLane = c.lane; c.connNodeId = c.lane.to; c.connT = this.clock; c.zipT = null;
         c.connNode = this.net.nodes[c.lane.to]; c.connNode.occ.add(c);
         c.nextConn = c.nextConn2 || this.pickNext(conn.lane, c);
@@ -948,7 +1028,7 @@ export class Traffic {
       c.cs += ds;
       if (c.cs >= c.conn.path.length) {
         const nl = c.conn.lane;
-        c.connNode.occ.delete(c); c.connNode = null;
+        c.connNode.occ.delete(c); c.tailNode = c.connNode; c.connNode.tails.add(c); c.connNode = null; // (its back still in the junction)
         c.mode = 'lane'; c.lane = nl; c.s = nl.s0 + (c.cs - c.conn.path.length); c.conn = null;
         nl.cars.push(c);
         c.vmax = nl.speed * c.vf * (this.kiasu ? 1.6 : 1);
