@@ -1096,6 +1096,7 @@ function petalTexture() {
 // impostors a bit closer in, across a short band.
 const NEAR_SCALE = 0.6, FADE_BAND = 18;
 const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere(), _q = new THREE.Quaternion();
+const _tm = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _ts = new THREE.Vector3(), _tp = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
 const NO_IMP_CULL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('noimpcull'); // A/B: every tree, every frame
 export class Vegetation {
@@ -1213,8 +1214,47 @@ export class Vegetation {
     scene.add(this.impostors);
     this._lastQ = new THREE.Quaternion(); this._lastFov = 0; this._age = 0;
     this._counts = new Int32Array(KINDS.length); this._guard = KINDS.map(() => []);
+    this._caps = Int32Array.from(this.meshes, im => im.instanceMatrix.count);
+    this._free = [];
   }
   _key(x, z) { return Math.floor(x / this.cell) * 100003 + Math.floor(z / this.cell); }
+
+  /** trees planted after the load (the outer world's tiles, world/island.js), in the city's format (x, z, type, scale,
+   *  rot each; upright): their indices, for removeTrees. Freed indices are reused; the arrays grow only past the most
+   *  trees ever held at once */
+  addTrees(trees) {
+    const n = trees.length / 5, ids = new Int32Array(n);
+    this._grow(n - this._free.length);
+    const { iA, iB } = this._iAll;
+    for (let k = 0; k < n; k++) {
+      const i = this._free.length ? this._free.pop() : this.count++;
+      const x = trees[k * 5], z = trees[k * 5 + 1], sp = speciesOf(trees[k * 5 + 2], x, z), sc = trees[k * 5 + 3], rot = trees[k * 5 + 4];
+      const sy = sp === K.coconut || sp === K.royal ? 0.9 + hash2(z, x) * 0.25 : 0.88 + (rot % 1) * 0.24;
+      this.types[i] = sp; this.pos[i * 2] = x; this.pos[i * 2 + 1] = z; this.scale[i] = sc;
+      _tq.setFromAxisAngle(_up, rot); _ts.set(sc, sc * sy, sc); _tp.set(x, 0, z);
+      _tm.compose(_tp, _tq, _ts).toArray(this.matrices, i * 16);
+      iA[i * 4] = x; iA[i * 4 + 1] = z; iA[i * 4 + 2] = rot; iA[i * 4 + 3] = sc; iB[i * 4] = sp; iB[i * 4 + 1] = sy; iB[i * 4 + 2] = 0; iB[i * 4 + 3] = 0;
+      const key = this._key(x, z); let l = this.grid.get(key); if (!l) this.grid.set(key, l = []); l.push(i);
+      ids[k] = i;
+    }
+    this._impFar = -1; this.lastPos.set(1e9, 0, 0);
+    return ids;
+  }
+  removeTrees(ids) {
+    for (const i of ids) {
+      const key = this._key(this.pos[i * 2], this.pos[i * 2 + 1]), l = this.grid.get(key), at = l ? l.indexOf(i) : -1;
+      if (at >= 0) { l[at] = l[l.length - 1]; l.pop(); if (!l.length) this.grid.delete(key); }
+      this._iAll.iA[i * 4 + 3] = 0; this._free.push(i);
+    }
+    this._impFar = -1; this.lastPos.set(1e9, 0, 0);
+  }
+  /** room for `more` trees past this.count */
+  _grow(more) {
+    const need = this.count + more; if (need <= this.types.length) return;
+    const cap = need + 4096, g = (a, per) => { const b = new a.constructor(cap * per); b.set(a); return b; };
+    this.types = g(this.types, 1); this.pos = g(this.pos, 2); this.scale = g(this.scale, 1); this.matrices = g(this.matrices, 16);
+    this._iAll = { iA: g(this._iAll.iA, 4), iB: g(this._iAll.iB, 4) };
+  }
 
   get nearDist() { return this._nearQ; }
   set nearDist(v) { this._nearQ = v; const b = v * NEAR_SCALE; this.uFade.value.set(b - FADE_BAND, b); this.lastPos?.set(1e9, 0, 0); }
@@ -1239,12 +1279,13 @@ export class Vegetation {
     const R = NO_IMP_CULL ? 1e7 : this.uFar.value + 60, R2 = R * R, c = NO_IMP_CULL ? 1e6 : this.cell, { iA, iB } = this._iAll, g = this.impostors.geometry;
     const oA = g.attributes.iA, oB = g.attributes.iB, A = oA.array, B = oB.array, P = this.pos;
     let n = 0;
-    if (NO_IMP_CULL) { A.set(iA); B.set(iB); n = this.count; }
+    const cap = A.length / 4;
+    if (NO_IMP_CULL) { n = Math.min(this.count, cap); A.set(iA.subarray(0, n * 4)); B.set(iB.subarray(0, n * 4)); }
     else for (let gx = Math.floor((x - R) / c); gx <= Math.floor((x + R) / c); gx++)
       for (let gz = Math.floor((z - R) / c); gz <= Math.floor((z + R) / c); gz++) {
         const l = this.grid.get(gx * 100003 + gz); if (!l) continue;
         for (let k = 0; k < l.length; k++) {
-          const i = l[k], dx = P[i * 2] - x, dz = P[i * 2 + 1] - z; if (dx * dx + dz * dz > R2) continue;
+          const i = l[k], dx = P[i * 2] - x, dz = P[i * 2 + 1] - z; if (dx * dx + dz * dz > R2 || n === cap) continue;
           for (let q = 0; q < 4; q++) { A[n * 4 + q] = iA[i * 4 + q]; B[n * 4 + q] = iB[i * 4 + q]; }
           n++;
         }
@@ -1274,7 +1315,7 @@ export class Vegetation {
     const B = this.uFade.value.y, B2 = (B + 10) * (B + 10), R = B + 20, R2 = R * R, M = this.matrices, dy2 = (cp.y - 6) * (cp.y - 6);
     const c0x = Math.floor((cp.x - R) / this.cell), c1x = Math.floor((cp.x + R) / this.cell);
     const c0z = Math.floor((cp.z - R) / this.cell), c1z = Math.floor((cp.z + R) / this.cell);
-    const copy = (t, i) => { const o = counts[t]++ * 16, src = i * 16, dst = this.meshes[t].instanceMatrix.array; for (let k = 0; k < 16; k++) dst[o + k] = M[src + k]; };
+    const caps = this._caps, copy = (t, i) => { if (counts[t] === caps[t]) return; const o = counts[t]++ * 16, src = i * 16, dst = this.meshes[t].instanceMatrix.array; for (let k = 0; k < 16; k++) dst[o + k] = M[src + k]; };
     if (dy2 <= R2) for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
       const list = this.grid.get(cx * 100003 + cz); if (!list) continue;
       for (const i of list) {

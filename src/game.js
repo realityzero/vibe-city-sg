@@ -329,7 +329,7 @@ export class Game {
     await this.mark('city data + mask');
     // the rest of the island round the core, streamed by tile (its index and far land load while the landmarks build)
     // (phones: a smaller ring, tested with tests/mobile/iphone.mjs --at)
-    const island = params.has('noisland') ? null : new Island(this, this.R.q === QUALITY.low ? { radius: 900, keep: 300 } : { radius: 2200, keep: 600 });
+    const island = params.has('noisland') ? null : new Island(this, this.R.q === QUALITY.low ? { radius: 900, keep: 300, thin: 0.5 } : { radius: 2200, keep: 600 });
     const islandP = island?.init().then(() => island, e => { console.warn('outer world failed', e); island.group.removeFromParent(); return null; });
     // landmarks first: they tell the city builder which OSM buildings to skip
     prog(0.08, 'Sculpting Marina Bay Sands');

@@ -277,11 +277,13 @@ function buildGround(t, ox, oz, strokes, core, transfer) {
   return { mask: px, foot, size: N, land: quadGeo(quads.land, transfer), shore: quadGeo(quads.shore, transfer) };
 }
 
-/** street lamps as the core's are placed (world/props.js: along carriageways every 34 m, sides alternating) and the
- *  tile's street-light map (props.js LightMap at the mask's 4 m). Placed by each road's arc length, so a road keeps its
- *  rhythm across tiles */
-function buildStreet(t, ox, oz, strokes, mask, foot, transfer) {
-  const N = t.size, O = 2, NO = T / O, occ = new Uint8Array(NO * NO); // 2 m: 2 near a junction
+/** street lamps and trees as the core's builders place them (world/props.js: lamps along carriageways every 34 m,
+ *  sides alternating; cityBuilder.worker.js: street trees every 15-18 m both sides, palms by the water, then the trees
+ *  of parks and woods, sparser here), and the tile's street-light map (props.js LightMap at the mask's 4 m). Placed by
+ *  each road's arc length and hashes of position, so a road keeps its rhythm across tiles. thin: the share of park and
+ *  woods trees kept (phones: fewer) */
+function buildStreet(t, ox, oz, strokes, mask, foot, thin, transfer) {
+  const N = t.size, O = 2, NO = T / O, occ = new Uint8Array(NO * NO); // 2 m: 1 carriageway, 2 junction, 3 lamp or tree
   const fill = (P, r, v) => {
     for (let s = 0; s < P.length; s++) {
       const [ax, az] = P[s], [bx, bz] = P[Math.min(s + 1, P.length - 1)], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
@@ -295,10 +297,13 @@ function buildStreet(t, ox, oz, strokes, mask, foot, transfer) {
   };
   const occAt = (x, z) => { const i = Math.floor((x - ox) / O), j = Math.floor((z - oz) / O); return i < 0 || j < 0 || i >= NO || j >= NO ? 255 : occ[j * NO + i]; };
   const texel = (x, z) => { const i = Math.floor((x - ox) / RES), j = Math.floor((z - oz) / RES); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
-  /** -1 off the tile, water or a building */
-  const ground = (x, z) => { const k = texel(x, z); return k < 0 || foot[k] || mask[k * 4] <= 200 ? -1 : 0; };
+  const water = (x, z) => { const k = texel(x, z); return k >= 0 && mask[k * 4] < 160; };
+  /** -1 off the tile, water or a building; else the green class (0 none, 1 pitch, 2 woods, 3 park) */
+  const ground = (x, z) => { const k = texel(x, z); return k < 0 || foot[k] || mask[k * 4] <= 200 ? -1 : mask[k * 4 + 1] >> 6; };
+  const hash = (x, z, s) => { const h = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return h - Math.floor(h); };
+  for (const s of strokes) fill(s.P, s.r + 0.5, 1); // (a street tree 2.2 m past the kerb is never in a carriageway's texel)
   for (const s of strokes) for (let i = 0; i < s.P.length; i++) if (s.J[i] > 0) fill([s.P[i]], s.J[i] + 6, 2);
-  const lamps = [], light = new Float32Array(N * N);
+  const lamps = [], trees = [], light = new Float32Array(N * N);
   const lightAdd = (x, z, ht, k) => {
     const R = ht * 2.6, ci = (x - ox) / RES, cj = (z - oz) / RES, rp = Math.ceil(R / RES), ih = 1 / (ht * ht);
     for (let j = Math.max(0, Math.floor(cj - rp)); j <= Math.min(N - 1, Math.ceil(cj + rp)); j++) for (let i = Math.max(0, Math.floor(ci - rp)); i <= Math.min(N - 1, Math.ceil(ci + rp)); i++) {
@@ -322,13 +327,38 @@ function buildStreet(t, ox, oz, strokes, mask, foot, transfer) {
       if (ground(lx, lz) < 0 || occAt(lx, lz) === 2) return;
       lamps.push(lx, lz, Math.atan2(rx * side, rz * side));
       lightAdd(lx - rx * side * 2.1, lz - rz * side * 2.1, 9, 1);
+      fill([[lx, lz]], 3, 3);
     });
   }
   for (const s of strokes) for (let i = 0; i < s.P.length; i++) if (s.J[i] >= 5) lightAdd(s.P[i][0], s.P[i][1], 12, 0.3);
+  // types: 0 rain tree, 1 angsana / tembusu, 2 palm, 3 shrub, 4 slim flowering (cityBuilder.worker.js)
+  const plant = (x, z, type, scale, gap) => {
+    if (ground(x, z) < 0 || occAt(x, z)) return;
+    trees.push(x, z, type, scale, hash(x, z, 4) * Math.PI * 2);
+    fill([[x, z]], gap, 3);
+  };
+  for (const s of strokes) {
+    if (s.c > 5 || s.bridge) continue;
+    const step = s.c <= 2 ? 15 : 18;
+    along(s, 7, step, (x, z, rx, rz) => {
+      for (const side of [-1, 1]) {
+        const off = s.r + 2.2 + hash(x, z, side) * 0.6, tx = x + rx * off * side, tz = z + rz * off * side, h = hash(tx, tz, 1);
+        const type = water(tx + rx * side * 25, tz + rz * side * 25) && h < 0.7 ? 2 : s.c <= 3 ? (h < 0.7 ? 0 : 1) : (h < 0.5 ? 1 : h < 0.75 ? 0 : 4);
+        plant(tx, tz, type, 0.75 + hash(tz, tx, 2) * 0.45, 4);
+      }
+    });
+  }
+  // parks and woods: a jittered 14 m grid (the core's is 7 m: the outer world is seen from further and in larger
+  // stretches; its ground's woods texture fills in under them)
+  for (let z = oz + 7; z < oz + T; z += 14) for (let x = ox + 7; x < ox + T; x += 14) {
+    const jx = x + (hash(x, z, 5) - 0.5) * 10, jz = z + (hash(z, x, 6) - 0.5) * 10, g = ground(jx, jz), h = hash(jx, jz, 7);
+    if (g === 3 && h < 0.35 * thin) plant(jx, jz, h < 0.15 ? 0 : h < 0.27 ? 1 : 3, 0.7 + hash(jz, jx, 8) * 0.6, 3);
+    else if (g === 2 && h < 0.7 * thin) plant(jx, jz, h < 0.35 ? 1 : h < 0.55 ? 0 : 3, 0.7 + hash(jz, jx, 8) * 0.6, 2);
+  }
   const px = new Uint8Array(N * N);
   for (let k = 0; k < N * N; k++) px[k] = Math.round(Math.sqrt(Math.min(1, light[k] / 4)) * 255);
-  const out = { lamps: new Float32Array(lamps), light: px };
-  transfer.push(out.lamps.buffer, px.buffer);
+  const out = { trees: new Float32Array(trees), lamps: new Float32Array(lamps), light: px };
+  transfer.push(out.trees.buffer, out.lamps.buffer, px.buffer);
   return out;
 }
 /** [ax, az, bx, bz] less the rectangle r: up to four rectangles */
@@ -404,14 +434,14 @@ function buildHeights(t, ox, oz, mask, strokes, core, transfer) {
   return { heights: h, n: N };
 }
 
-async function buildTile({ url, i, j, core }) {
+async function buildTile({ url, i, j, core, thin }) {
   const t = parseTile(await fetchBytes(url));
   const ox = i * T, oz = j * T, transfer = [], phys = new PhysQuarters(ox, oz), strokes = [];
   const bld = buildBuildings(t, ox, oz, transfer, phys);
   const roads = buildRoads(t, ox, oz, transfer, strokes);
   const ground = t.cls ? buildGround(t, ox, oz, strokes, core, transfer) : null;
   const heights = ground ? buildHeights(t, ox, oz, ground.mask, strokes, core, transfer) : null;
-  const street = ground ? buildStreet(t, ox, oz, strokes, ground.mask, ground.foot, transfer) : null;
+  const street = ground ? buildStreet(t, ox, oz, strokes, ground.mask, ground.foot, thin, transfer) : null;
   if (ground) delete ground.foot;
   return { msg: { walls: bld.walls, roofs: bld.roofs, records: bld.records, roads, ground, heights, street, solid: phys.out(transfer), counts: { buildings: t.nB, roads: t.nP } }, transfer };
 }

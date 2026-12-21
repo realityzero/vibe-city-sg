@@ -17,9 +17,10 @@ const BASE = '/data/island/';
 const STATE = { loading: 1, built: 2, shown: 3, solid: 4 };
 
 export class Island {
-  /** radius: tiles whose square comes within this many metres of the player are loaded; kept until radius + keep */
-  constructor(game, { radius = 2200, keep = 600 } = {}) {
-    this.game = game; this.radius = radius; this.keep = keep;
+  /** radius: tiles whose square comes within this many metres of the player are loaded; kept until radius + keep;
+   *  thin: the share of park and woods trees planted */
+  constructor(game, { radius = 2200, keep = 600, thin = 1 } = {}) {
+    this.game = game; this.radius = radius; this.keep = keep; this.thin = thin;
     this.group = new THREE.Group(); this.group.name = 'island';
     game.scene.add(this.group);
     this.tiles = new Map(); // key -> tile
@@ -150,7 +151,7 @@ export class Island {
     const w = this._want.shift();
     const t = { key: w.k, i: w.i, j: w.j, state: STATE.loading };
     this.tiles.set(w.k, t); this._loading = t;
-    this._ask({ type: 'tile', url: new URL(`${BASE}t${w.i}_${w.j}.bin`, location.href).href, i: w.i, j: w.j, core: this.core })
+    this._ask({ type: 'tile', url: new URL(`${BASE}t${w.i}_${w.j}.bin`, location.href).href, i: w.i, j: w.j, core: this.core, thin: this.thin })
       .then(m => { if (this.tiles.get(t.key) === t) { t.msg = m; t.state = STATE.built; } }, e => { console.warn('island tile', t.key, e); this.tiles.delete(t.key); })
       .finally(() => { if (this._loading === t) this._loading = null; });
   }
@@ -180,8 +181,10 @@ export class Island {
       add(g.land, t.groundMats[0], { shadow: false, order: 0.4 });
       add(g.shore, t.groundMats[1], { shadow: false, order: 0.4 });
     }
-    // its lamp posts (world/props.js draws them with the core's)
-    if (S?.lamps.length) { this.game.props?.addLamps(t.key, S.lamps); t.lamps = true; }
+    // its lamp posts (world/props.js draws them with the core's) and trees (world/vegetation.js, solid as the core's)
+    const G = this.game;
+    if (S?.lamps.length) { G.props?.addLamps(t.key, S.lamps); t.lamps = true; }
+    if (S?.trees.length && G.veg) { t.trees = G.veg.addTrees(S.trees); G.treeColliders?.addTrees(t.trees); }
     if (S) m.street = null;
     t.meshes = meshes; t.state = STATE.shown;
     const fi = this.farInst.get(t.key); if (fi !== undefined) this.far.setVisibleAt(fi, false);
@@ -210,7 +213,9 @@ export class Island {
     for (const mesh of t.meshes || []) { this.group.remove(mesh); mesh.geometry.dispose(); }
     t.recTex?.dispose(); t.wallMat?.dispose(); t.groundTex?.dispose(); for (const m of t.groundMats || []) m.dispose();
     t.lightTex?.dispose(); t.roadMat?.dispose();
-    if (t.lamps) this.game.props?.removeLamps(k);
+    const G = this.game;
+    if (t.lamps) G.props?.removeLamps(k);
+    if (t.trees) { G.treeColliders?.removeTrees(t.trees); G.veg.removeTrees(t.trees); }
     for (const c of t.colliders || []) this.game.physics.world.removeCollider(c, false);
     const fi = this.farInst.get(k); if (fi !== undefined && t.state >= STATE.shown) this.far.setVisibleAt(fi, true);
     this.stats.freed++;
