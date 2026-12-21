@@ -25,8 +25,10 @@ export function getTypeAssets(type, lod = 'high', opts = {}) {
   if (CRAFT[type]) A = CRAFT[type](lod);
   else if (SPECIAL[type]) A = SPECIAL[type](lod, opts);
   else {
+    // (an open top shows who drives it: traffic's has its driver sat in it, like a bike's rider; a physics car's is the
+    // player, or asked for: Ah Beng's)
     const design = DESIGNS[type]();
-    const car = assembleCar(design, lod, { atlas: atlases.get(type) });
+    const car = assembleCar(design, lod, { atlas: atlases.get(type), rider: opts.rider ?? (!!design.openTop && lod !== 'high') });
     atlases.set(type, car.atlas);
     const b = design.body;
     A = {

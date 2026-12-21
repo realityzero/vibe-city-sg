@@ -1,6 +1,6 @@
 // Assembles a lofted car from a design: body, greenhouse, lights, decals and details.
 import * as THREE from 'three';
-import { PartBuilder, roundedBox, box, cyl, M4, sphere } from './geom.js';
+import { PartBuilder, roundedBox, box, cyl, tube, M4, sphere } from './geom.js';
 import { Atlas } from './atlas.js';
 import { buildBody, patch, greenSideX } from './body.js';
 
@@ -63,6 +63,7 @@ export function assembleCar(design, lod = 'high', opts = {}) {
   // ---- interior (only visible through transparent glass / open tops) ----
   let glassGeo = null;
   if (hi && (design.body.transparentGlass || design.openTop)) addInterior(det);
+  if (opts.rider && design.openTop) addDriver(det);
   if (hi && surfaces.green?.glassParts.length) {
     const gpb = new PartBuilder(atlas);
     for (const g of surfaces.green.glassParts) gpb.add(g, 'glass', { rough: 0.02, metal: 0.12, color: 0x1a2229 });
@@ -135,5 +136,21 @@ function addInterior({ pb, P, G, design }) {
     const zb = design.rearBench;
     pb.add(roundedBox(hw * 1.8, 0.14, 0.5, 0.04, 2), 'interior', { matrix: M4.t(0, floor + 0.22, zb) });
     pb.add(roundedBox(hw * 1.8, 0.52, 0.14, 0.04, 2), 'interior', { matrix: M4.trs(0, floor + 0.52, zb + 0.27, -0.2, 0, 0) });
+  }
+}
+
+/** whoever drives an open top that isn't the player's (traffic, Ah Beng), on the right-hand seat where addInterior
+ *  puts it: leaning back, hands on the wheel, a white singlet, black shades and slicked black hair */
+function addDriver({ pb, P, design, hi }) {
+  const g = design.body.green, s = hi ? 12 : 6, x = 0.37, yBelt = P.ys(0.5);
+  const hip = yBelt - (design.body.tubDepth ?? 0.4) + 0.3 * (design.seatH ?? 1), zs = (design.seatZ ?? [0])[0] + 0.12;
+  const wheel = [x, yBelt + 0.06, P.zOf((g.t0 ?? 0.35) + 0.02) + 0.57];
+  pb.add(hi ? roundedBox(0.36, 0.48, 0.21, 0.07, 2) : box(0.36, 0.48, 0.21), 'cloth', { color: 0xf0efe8, matrix: M4.trs(x, hip + 0.25, zs + 0.02, 0.14, 0, 0) });
+  pb.add(sphere(0.105, s, s * 0.7), 'skin', { matrix: M4.t(x, hip + 0.63, zs + 0.06) });
+  pb.add(new THREE.SphereGeometry(0.112, s, s * 0.5, 0, Math.PI * 2, 0, Math.PI * 0.55).deleteAttribute('uv'), 'cloth', { color: 0x141210, matrix: M4.trs(x, hip + 0.64, zs + 0.07, 0.25, 0, 0) });
+  pb.add(box(0.2, 0.045, 0.04), 'glassDark', { matrix: M4.t(x, hip + 0.65, zs - 0.04) });
+  for (const k of [1, -1]) {
+    pb.add(tube([[x + k * 0.19, hip + 0.45, zs + 0.06], [x + k * 0.2, hip + 0.22, zs - 0.08], [wheel[0] + k * 0.15, wheel[1] + 0.03, wheel[2] + 0.04]], 0.042, hi ? 6 : 4, 4), 'skin');
+    pb.add(box(0.15, 0.14, 0.46), 'cloth', { color: 0x2a2d33, matrix: M4.trs(x + k * 0.09, hip + 0.04, zs - 0.2, -0.1, 0, 0) });
   }
 }

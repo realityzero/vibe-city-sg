@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { CROWD_ANIM as A, CROWD_ACC, HAIR } from '../entities/humanoid/index.js';
 import { districtAt } from '../ui/districts.js';
+import { clearLine } from '../core/visibility.js';
 
 const MAX = 5;               // phones on the meter
 const SEND_AT = 3;           // phones that bring an officer
@@ -31,7 +32,7 @@ const INDOORS = 30;          // m: he follows him in under a hawker centre's roo
 const RESEND = 50;           // s after one gave up before the next comes
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
-const _p = new THREE.Vector3(), NONE = [], BLIP = [{ x: 0, z: 0, type: 'police' }];
+const _p = new THREE.Vector3(), _eye = new THREE.Vector3(), _at = new THREE.Vector3(), NONE = [], BLIP = [{ x: 0, z: 0, type: 'police' }];
 
 // The offences: `on` the game event that is the act and `test` which of those count; `heat` the phones it puts on the
 // meter; `fine` the officer's composition fine for it (S$0: ticketed on the spot already); `by` who sends the officer;
@@ -64,7 +65,7 @@ export const OFFENCES = {
 };
 // who reads the posts and comes for him: `ride` an e-scooter (the street-life director's) or on foot, at `speed` m/s
 // (his sprint is 7.4); his uniform; what he says setting off, once he's running, writing it up, and giving up (bark
-// kind 'officer': a bubble, voiced once there are takes, never a traffic cop's "Step out of the car!" under it)
+// kind 'officer', in the police's voice or a woman's: never a traffic cop's "Step out of the car!" under it)
 const AGENCY = {
   nea: {
     name: 'NEA', speed: 4.6, ride: false, top: 0x1f8a5e, bottom: 0x1d2126, acc: 0xeeeeea, worn: CROWD_ACC.cap | CROWD_ACC.lanyard,
@@ -108,7 +109,7 @@ export class KenaStomp {
     const g = this.game, row = OFFENCES[id], now = performance.now() / 1000;
     if (!g.fines.free() || now - (this.last.get(id) ?? -1e9) < REPOST) return;
     // (a queue's own: the one he cut in front of shouts, and someone off to the side with a clear view posts it)
-    const poster = this.witness(pos.x, pos.z, crowd) ?? crowd?.[crowd.length - 1], shouter = crowd?.[0] ?? poster;
+    const poster = this.witness(pos, crowd) ?? crowd?.[crowd.length - 1], shouter = crowd?.[0] ?? poster;
     if (!poster) return; // (nobody saw: nobody posts)
     this.last.set(id, now);
     this.heat = Math.min(MAX, this.heat + row.heat); this.drainT = 0;
@@ -117,16 +118,21 @@ export class KenaStomp {
     g.events.emit('kenaStomp', { id, heat: this.heat });
   }
 
-  /** who saw it from a phone's distance off (x, z), the aunties and uncles first; not someone running or down, nor a
-   *  diner, nor one of `not` (a queue: they stand in each other's shot) */
-  witness(x, z, not) {
-    let best = null, bd = 1e9;
-    for (const p of this.game.peds.peds) {
+  /** who saw it from a phone's distance off `pos`, the aunties and uncles first, one with nothing solid (a wall, a
+   *  stall, a pillar) between their eyes and it if there is one (else the likeliest all the same: someone always sees,
+   *  and the still finds its own clear phone); not someone running or down, nor a diner, nor one of `not` (a queue:
+   *  they stand in each other's shot) */
+  witness(pos, not) {
+    const g = this.game, near = [];
+    for (const p of g.peds.peds) {
       if (p.script || p.sitting || p.state === 'knocked' || p.state === 'flee' || p.state === 'dive' || not?.includes(p)) continue;
-      const d = Math.hypot(p.pos.x - x, p.pos.z - z), s = Math.abs(d - SHOT) - (KAYPOH.has(p.variant) ? 6 : 0);
-      if (d > 3 && d < SEEN_R && s < bd) { bd = s; best = p; }
+      const d = Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z);
+      if (d > 3 && d < SEEN_R) near.push([Math.abs(d - SHOT) - (KAYPOH.has(p.variant) ? 6 : 0), p]);
     }
-    return best;
+    near.sort((a, b) => a[0] - b[0]);
+    _at.set(pos.x, pos.y + 1, pos.z);
+    for (const [, p] of near.slice(0, 24)) if (clearLine(g, _eye.set(p.pos.x, p.pos.y + 1.5, p.pos.z), _at)) return p;
+    return near[0]?.[1] ?? null;
   }
 
   update(dt) {
@@ -156,7 +162,7 @@ export class KenaStomp {
       if (!g.peds.peds.includes(p)) continue;
       this.film(p, 10);
       for (const q of B.crowd ? B.crowd.slice(0, 3) : this.near(p)) this.film(q, 8);
-      g.bark('hit', s.pos, 0.4, { text: pick(B.row.say), voice: s.variant === 'auntie' || s.look?.fem ? 'auntie' : undefined });
+      g.bark('kaypoh', s.pos, 0.4, { text: pick(B.row.say), voice: s.variant === 'auntie' || s.look?.fem ? 'auntie' : 'uncle' });
       if (!this.told) { this.told = true; g.ui.help('<b>Kena Stomp!</b> Someone filmed that and posted it. Three phones on the <b>Kaypoh</b> meter and the authorities come for you.', 7000); }
     }
     const B = this.beats[0], p = B.poster;
@@ -201,11 +207,11 @@ export class KenaStomp {
       sn.w.path.sample(sn.s, _p);
       const x = _p.x, z = _p.z;
       if (!peds.freeSpot(x, z) || !peds.unseen(x, z, Math.hypot(x - P.x, z - P.z)) || !this.clearWay(x, z, inside)) continue;
-      const p = peds.addScripted(Math.random() < 0.3 ? 'female' : 'male', x, z, yawTo(P.x - x, P.z - z), agency.ride ? A.idle : A.run);
+      const fem = Math.random() < 0.3, p = peds.addScripted(fem ? 'female' : 'male', x, z, yawTo(P.x - x, P.z - z), agency.ride ? A.idle : A.run);
       if (!p) return;
       dress(p, agency);
-      this.officer = { p, agency, state: 'come', t: 0, best: 1e9, stuckT: 0, ob: { x, z, r: 0.5 }, yelled: false, ran: false, wrote: false, open: false, scanT: 0 };
-      g.bark('officer', p.pos, 0, { text: pick(agency.call) });
+      this.officer = { p, agency, voice: fem ? 'female' : 'police', state: 'come', t: 0, best: 1e9, stuckT: 0, ob: { x, z, r: 0.5 }, yelled: false, ran: false, wrote: false, open: false, scanT: 0 };
+      g.bark('officer', p.pos, 0, { text: pick(agency.call), voice: this.officer.voice });
       if (!this.toldOfficer) {
         this.toldOfficer = true;
         g.ui.hint(`An <b>${agency.name}</b> officer saw the video and is coming with a summons. Hold <b>Shift</b> to sprint away, or take it.`, `An <b>${agency.name}</b> officer saw the video and is coming with a summons. Hold <b>RUN</b> to get away, or take it.`, 7000, { urgent: true });
@@ -232,9 +238,9 @@ export class KenaStomp {
     const dx = P.position.x - p.pos.x, dz = P.position.z - p.pos.z, d = Math.hypot(dx, dz) || 1;
     if (O.state === 'come') {
       if (P.vehicle || P.state === 'dead' || !g.fines.free()) return this.giveUp(false);
-      if (d < REACH) { O.state = 'write'; O.t = 0; p.yaw = yawTo(dx, dz); p.anim = A.talk; p.cadence = 0; g.bark('officer', p.pos, 0, { text: pick(ag.caught) }); return; }
+      if (d < REACH) { O.state = 'write'; O.t = 0; p.yaw = yawTo(dx, dz); p.anim = A.talk; p.cadence = 0; g.bark('officer', p.pos, 0, { text: pick(ag.caught), voice: O.voice }); return; }
       if (d < O.best - 0.4) { O.best = d; O.stuckT = 0; } else if ((O.stuckT += dt) > STUCK || d > LOSE) return this.giveUp(true);
-      if (!O.ran && O.stuckT > 1.2) { O.ran = true; g.bark('officer', p.pos, 0, { text: pick(ag.run) }); }
+      if (!O.ran && O.stuckT > 1.2) { O.ran = true; g.bark('officer', p.pos, 0, { text: pick(ag.run), voice: O.voice }); }
       const step = Math.min(d - REACH * 0.7, ag.speed * dt), sx = dx / d * step, sz = dz / d * step;
       if ((O.scanT -= dt) <= 0) { O.scanT = 0.25; O.open = d < INDOORS && g.safe.insideBuilding(P.position.x, P.position.z, 0.25); }
       if (!O.open) peds.tryMove(p, sx, sz);
@@ -258,21 +264,23 @@ export class KenaStomp {
     if (ag.ride) { p.pos.y = 0.15; g.peds.life.scooters.put(p.pos.x, 0, p.pos.z, p.yaw); }
   }
 
-  /** the posts' fines in one summons (a stern warning if they were all ticketed already); the meter clears */
+  /** the posts in one summons: each offence that carries a fine is charged it (the title names the one, or counts
+   *  them), the rest are warned, fined ones listed first; a stern warning if none carries a fine. The meter clears */
   summons(ag) {
     const g = this.game, count = {};
     for (const id of this.record) count[id] = (count[id] || 0) + 1;
-    const ids = Object.keys(count), amount = ids.reduce((s, id) => s + OFFENCES[id].fine * count[id], 0);
-    const latest = OFFENCES[this.record[this.record.length - 1]];
-    const list = ids.map(id => `${OFFENCES[id].what}${count[id] > 1 ? ` ×${count[id]}` : ''}`).join(' · ');
+    const rows = Object.keys(count).map(id => ({ ...OFFENCES[id], n: count[id] })).sort((a, b) => b.fine - a.fine), fined = rows.filter(r => r.fine);
+    const name = r => `${r.what}${r.n > 1 ? ` ×${r.n}` : ''}`, amount = fined.reduce((s, r) => s + r.fine * r.n, 0);
+    const title = !fined.length ? 'Kena Stomp' : fined.length === 1 ? name(fined[0]) : `${fined.length} offences`;
+    const list = rows.map(r => !amount ? name(r) : r.fine ? `${name(r)} <b>S$${r.fine * r.n}</b>` : `${name(r)}: warned`).join(' · ');
     const detail = `${list} · as seen on <b>Stomp</b>${amount ? '' : '. Don\'t let me see you again ah.'}`;
-    g.fines.charge(amount ? latest.what : 'Kena Stomp', amount, detail, { by: ag.name, warning: !amount, stamp: amount ? 'Stomped' : null });
+    g.fines.charge(title, amount, detail, { by: ag.name, warning: !amount, stamp: amount ? 'Stomped' : null });
     this.heat = 0; this.record.length = 0; this.drainT = 0;
   }
 
   giveUp(outrun) {
     const O = this.officer;
-    if (outrun) this.game.bark('officer', O.p.pos, 0, { text: pick(O.agency.lost) });
+    if (outrun) this.game.bark('officer', O.p.pos, 0, { text: pick(O.agency.lost), voice: O.voice });
     this.sendT = RESEND;
     this.leave();
   }

@@ -223,15 +223,15 @@ for (const f of fs.readdirSync(path.join(ROOT, 'src/missions')).filter(f => f.en
 
 // ---- 9. street lines: game.bark(kind, pos, cd, { text, voice }) with a line of its own (spice, chases, side jobs) ----
 // The bubble shows the line; it's spoken in the caller's voice role, else the first two of the bark kind's roles.
-// text: a literal, a ternary of literals, pick([...]), pick(NAME) / NAME[i] (the nearest const NAME above the call, else
-// the module's),
+// text: a literal, a ternary of literals, pick([...]), pick(NAME) / NAME[i] / NAME (the nearest const NAME above the
+// call, else the module's), pick(a.b.prop) (every `prop: [...]` array in the file: a table of rows' lines),
 // obj.prop (every `prop: '…'` in the file, voiced by the same object's `voice` prop), or a '%s' template filled
 // with the supercar names (a crowd admiring the player's car). Music cues (♪) are sound, not speech.
 {
   const { BARK_VOICE } = await imp('src/audio/barks.js');
   const { VEHICLE_SPECS } = await imp('src/entities/vehicles/specs.js');
   const supercars = Object.values(VEHICLE_SPECS).filter(s => !s.kind && s.maxSpeed >= 66).map(s => s.name);
-  const constBefore = (src, name, at) => { let m, last = null; const re = new RegExp(`const ${name}\\s*=\\s*`, 'g'); while ((m = re.exec(src))) if (!last || m.index < at) last = m; if (!last) return null; const i = last.index + last[0].length; try { return Function(`return (${src.slice(i, matchEnd(src, i))})`)(); } catch { return null; } };
+  const constBefore = (src, name, at) => { let m, last = null; const re = new RegExp(`const ${name}\\s*=\\s*`, 'g'); while ((m = re.exec(src))) if (!last || m.index < at) last = m; if (!last) return null; const i = last.index + last[0].length, end = `'"\``.includes(src[i]) ? strAt(src, i).end : matchEnd(src, i); try { return Function(`return (${src.slice(i, end)})`)(); } catch { return null; } };
   const files = d => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(`${d}/${e.name}`) : e.name.endsWith('.js') ? [`${d}/${e.name}`] : []);
   for (const file of ['src/world', 'src/missions', 'src/entities'].flatMap(files)) {
     const s = rd(file);
@@ -243,8 +243,9 @@ for (const f of fs.readdirSync(path.join(ROOT, 'src/missions')).filter(f => f.en
       const expr = s.slice(ti, te).trim(), voice = /\bvoice:\s*'(\w+)'/.exec(args)?.[1];
       const where = `${file}:${lineOf(s, c.at)}`;
       let texts = [], voiceOf = () => voice;
-      const named = /^(?:pick\()?([A-Z][A-Z_]+)\b/.exec(expr), prop = /^\w+\.(\w+)$/.exec(expr);
-      if (named) texts = constBefore(s, named[1], c.at) || [];
+      const named = /^(?:pick\()?([A-Z][A-Z_]+)\b/.exec(expr), prop = /^\w+\.(\w+)$/.exec(expr), rows = /^pick\((?:\w+\??\.)+(\w+)\)$/.exec(expr);
+      if (named) texts = [].concat(constBefore(s, named[1], c.at) || []);
+      else if (rows) for (const m of s.matchAll(new RegExp(`\\b${rows[1]}:\\s*\\[`, 'g'))) { const i = m.index + m[0].length - 1; texts.push(...strings(s, i, matchEnd(s, i)).map(x => x.value)); }
       else if (prop) {
         const vm = /\bvoice:\s*(\w+)\.(\w+)/.exec(args);
         for (const m of s.matchAll(new RegExp(`\\{[^{}]*\\b${prop[1]}:\\s*'([^']+)'[^{}]*\\}`, 'g'))) { texts.push(m[1]); }

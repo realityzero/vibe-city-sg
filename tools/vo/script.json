@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-18T23:40:27.698Z",
+ "generated": "2026-12-21T17:27:10.683Z",
  "lines": [
   {
    "key": "db4b4678",
@@ -7176,7 +7176,7 @@
    "kind": "phone",
    "voicedNow": false,
    "text": "Tommy! Kyle's posting a LinkedIn essay about \"the lessons of losing\". You got the meeting! Mr. Tan. Tonight. The top of Marina Bay Sands.",
-   "src": "src/missions/story.js:662"
+   "src": "src/missions/story.js:668"
   },
   {
    "key": "357514c4",
@@ -7185,7 +7185,7 @@
    "kind": "phone",
    "voicedNow": false,
    "text": "TOMMY! Sonny's on the other line! He wants his money! What do I tell him?!",
-   "src": "src/missions/story.js:726"
+   "src": "src/missions/story.js:730"
   },
   {
    "key": "8b8cd790",
@@ -7194,7 +7194,7 @@
    "kind": "phone",
    "voicedNow": false,
    "text": "...Tommy, that's the most beautiful thing I've ever heard.",
-   "src": "src/missions/story.js:728"
+   "src": "src/missions/story.js:732"
   },
   {
    "key": "aea3b495",
@@ -7203,7 +7203,7 @@
    "kind": "phone",
    "voicedNow": false,
    "text": "TOMMY! Some scout from Why Combinator just walked off with my laptop! All our growth scripts are on it!",
-   "src": "src/missions/story.js:431"
+   "src": "src/missions/story.js:437"
   },
   {
    "key": "1a4f30c6",
@@ -7212,7 +7212,7 @@
    "kind": "phone",
    "voicedNow": false,
    "text": "The sticky note is ON the laptop, Tommy! He's in a black Mercedez, heading your way! Get it back!",
-   "src": "src/missions/story.js:433"
+   "src": "src/missions/story.js:439"
   },
   {
    "key": "ab9183b4",
@@ -7239,7 +7239,7 @@
    "kind": "phone",
    "voicedNow": false,
    "text": "Your passwords are on a sticky note, aren't they.",
-   "src": "src/missions/story.js:432"
+   "src": "src/missions/story.js:438"
   },
   {
    "key": "f4bfaf07",
@@ -7248,7 +7248,7 @@
    "kind": "phone",
    "voicedNow": false,
    "text": "Tell Sonny he can have his money. In equity. Vested over four years. With a one-year cliff.",
-   "src": "src/missions/story.js:727"
+   "src": "src/missions/story.js:731"
   },
   {
    "key": "288b9a82",
@@ -7833,7 +7833,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Meter already running ah. Race also must pay.",
-   "src": "src/missions/story.js:616"
+   "src": "src/missions/story.js:622"
   },
   {
    "key": "19ca41c9",
@@ -7842,7 +7842,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Bro I'm only here for the content. Say hi to the livestream.",
-   "src": "src/missions/story.js:615"
+   "src": "src/missions/story.js:621"
   },
   {
    "key": "9849a8d6",
@@ -7851,7 +7851,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Welcome to WeHustle! Hot desk is S$900 a month, kombucha is free, sleeping here is not allowed but everyone does.",
-   "src": "src/missions/story.js:339"
+   "src": "src/missions/story.js:345"
   },
   {
    "key": "a8f0ed6b",
@@ -7860,7 +7860,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Desk 42. The AI is called Claudia. Be nice to her. Last founder yelled at her and she refactored his whole company into a spreadsheet.",
-   "src": "src/missions/story.js:341"
+   "src": "src/missions/story.js:347"
   },
   {
    "key": "80863bce",
@@ -7869,7 +7869,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Congrats! Please return the lanyard when you pivot.",
-   "src": "src/missions/story.js:351"
+   "src": "src/missions/story.js:357"
   },
   {
    "key": "ce0954df",
@@ -7878,7 +7878,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Tommy! Over here! Try the satay — no wait, I'm allergic to peanuts, sit downwind.",
-   "src": "src/missions/story.js:244"
+   "src": "src/missions/story.js:243"
   },
   {
    "key": "a7b81d5a",
@@ -7887,7 +7887,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Okay. Okay. 1986: you sell product, you launder it through a print shop, an ice cream factory, a car showroom...",
-   "src": "src/missions/story.js:249"
+   "src": "src/missions/story.js:248"
   },
   {
    "key": "9df9e283",
@@ -7896,7 +7896,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "2026: you build an \"AI-native platform\", investors give YOU the money, and it's all legal. They call it a seed round!",
-   "src": "src/missions/story.js:251"
+   "src": "src/missions/story.js:250"
   },
   {
    "key": "70ad7a31",
@@ -7905,7 +7905,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Nobody codes anymore! That's the beauty! You just... vibe. You tell the AI what you want and it writes the code.",
-   "src": "src/missions/story.js:256"
+   "src": "src/missions/story.js:255"
   },
   {
    "key": "c0e4b4bf",
@@ -7914,7 +7914,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Half the founders in this city can't spell JavaScript. One of them is worth four hundred million.",
-   "src": "src/missions/story.js:257"
+   "src": "src/missions/story.js:256"
   },
   {
    "key": "ad72910c",
@@ -7923,7 +7923,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "The catch is the AI does exactly what you tell it. Including the stupid stuff. So — don't say stupid stuff.",
-   "src": "src/missions/story.js:262"
+   "src": "src/missions/story.js:261"
   },
   {
    "key": "28553138",
@@ -7932,7 +7932,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Here. Five grand from my CPF. Don't tell my wife. Get a desk at WeHustle on Duxton Road.",
-   "src": "src/missions/story.js:263"
+   "src": "src/missions/story.js:262"
   },
   {
    "key": "2a7cd5aa",
@@ -7941,7 +7941,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "That's what everybody says before their Series B.",
-   "src": "src/missions/story.js:265"
+   "src": "src/missions/story.js:264"
   },
   {
    "key": "19698760",
@@ -7950,7 +7950,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "DEMO DAY! SEVEN O'CLOCK! Marina Bay Sands Expo! If you're late they give your slot to a guy selling NFTs of hawker stalls!",
-   "src": "src/missions/story.js:486"
+   "src": "src/missions/story.js:492"
   },
   {
    "key": "eececd14",
@@ -7959,7 +7959,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Do NOT scratch the Infernus, Tommy! And watch the ERP gantries, they charge per vibe!",
-   "src": "src/missions/story.js:489"
+   "src": "src/missions/story.js:495"
   },
   {
    "key": "893a7c1e",
@@ -7968,7 +7968,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Okay. Okay. Three investors. Priya Raman, Merlion Ventures — she reads the footnotes. Of the footnotes.",
-   "src": "src/missions/story.js:526"
+   "src": "src/missions/story.js:532"
   },
   {
    "key": "aa96969f",
@@ -7977,7 +7977,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Chad Brogan, Sandhill Partners. He reads nothing. Just say \"AGI\" and point at the ceiling.",
-   "src": "src/missions/story.js:527"
+   "src": "src/missions/story.js:533"
   },
   {
    "key": "e1fc8d20",
@@ -7986,7 +7986,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "And Auntie Mei. Eleven chicken rice stalls and a Tesla. Do NOT mention the durian thing.",
-   "src": "src/missions/story.js:528"
+   "src": "src/missions/story.js:534"
   },
   {
    "key": "0c6c68fd",
@@ -7995,7 +7995,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "EXACTLY.",
-   "src": "src/missions/story.js:530"
+   "src": "src/missions/story.js:536"
   },
   {
    "key": "9dd4fa2f",
@@ -8004,7 +8004,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Cute pitch. Kyle Zhang, ChopeAI. Same idea as yours — but with a Stanford degree and a podcast.",
-   "src": "src/missions/story.js:544"
+   "src": "src/missions/story.js:550"
   },
   {
    "key": "ea1009b4",
@@ -8013,7 +8013,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Temasick Holdings only takes one meeting with a founder this year. Mr. Tan likes... decisive people.",
-   "src": "src/missions/story.js:546"
+   "src": "src/missions/story.js:552"
   },
   {
    "key": "db06774e",
@@ -8022,7 +8022,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "So let's decide. Tonight. The Marina Bay street circuit. Winner gets Mr. Tan.",
-   "src": "src/missions/story.js:547"
+   "src": "src/missions/story.js:553"
   },
   {
    "key": "197caa5a",
@@ -8031,7 +8031,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Two laps. Raffles Boulevard, Nicoll, Stamford, the Padang, over the bridge, back past the Esplanade. Try to keep up, grandpa.",
-   "src": "src/missions/story.js:614"
+   "src": "src/missions/story.js:620"
   },
   {
    "key": "26c5f598",
@@ -8040,7 +8040,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Tommy Vercetti. The comeback kid.",
-   "src": "src/missions/story.js:376"
+   "src": "src/missions/story.js:382"
   },
   {
    "key": "9ff7eefd",
@@ -8049,7 +8049,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Water under the Helix Bridge, man. I'm a growth hacker now. I have a ring light.",
-   "src": "src/missions/story.js:378"
+   "src": "src/missions/story.js:384"
   },
   {
    "key": "b48e8fdb",
@@ -8058,7 +8058,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Listen. Investors don't care about product. They care about users. And where is every single person in this city at lunch?",
-   "src": "src/missions/story.js:382"
+   "src": "src/missions/story.js:388"
   },
   {
    "key": "06fad286",
@@ -8067,7 +8067,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Hawker centres! We slap a QR code on every table. \"Scan to chope.\" Tissue packets are legacy infrastructure, Tommy.",
-   "src": "src/missions/story.js:384"
+   "src": "src/missions/story.js:390"
   },
   {
    "key": "7d53fc63",
@@ -8076,7 +8076,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Take my Stinger. Four hawker centres. Lunch rush ends in five minutes. Go go go!",
-   "src": "src/missions/story.js:388"
+   "src": "src/missions/story.js:394"
   },
   {
    "key": "f68a9127",
@@ -8085,7 +8085,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Ken's on the phone. He's been screaming for ten minutes. I put him on speaker.",
-   "src": "src/missions/story.js:485"
+   "src": "src/missions/story.js:491"
   },
   {
    "key": "2818f329",
@@ -8094,7 +8094,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Six fifty. I leased you a car. It's on Ken's personal guarantee.",
-   "src": "src/missions/story.js:488"
+   "src": "src/missions/story.js:494"
   },
   {
    "key": "474097ae",
@@ -8103,7 +8103,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Mr. Vercetti. In Singapore, we plan forty years ahead. Where do you see your company in forty years?",
-   "src": "src/missions/story.js:703"
+   "src": "src/missions/story.js:707"
   },
   {
    "key": "dd17c236",
@@ -8112,7 +8112,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "...Hm. Most founders say \"making the world a better place\". Let's talk numbers.",
-   "src": "src/missions/story.js:708"
+   "src": "src/missions/story.js:712"
   },
   {
    "key": "49f13c31",
@@ -8121,7 +8121,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "OKAY! OKAY! Take it! I'm going back to consulting!",
-   "src": "src/missions/story.js:452"
+   "src": "src/missions/story.js:458"
   },
   {
    "key": "f9c3b649",
@@ -8130,7 +8130,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Thirty-one degrees at sunset. Even the air here has a KPI.",
-   "src": "src/missions/story.js:218"
+   "src": "src/missions/story.js:217"
   },
   {
    "key": "5342118f",
@@ -8139,7 +8139,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Talk, Ken.",
-   "src": "src/missions/story.js:245"
+   "src": "src/missions/story.js:244"
   },
   {
    "key": "3d32b8f7",
@@ -8148,7 +8148,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "I remember, Ken. I was there.",
-   "src": "src/missions/story.js:250"
+   "src": "src/missions/story.js:249"
   },
   {
    "key": "f7a9533c",
@@ -8157,7 +8157,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "I don't know how to code.",
-   "src": "src/missions/story.js:255"
+   "src": "src/missions/story.js:254"
   },
   {
    "key": "282cb258",
@@ -8166,7 +8166,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "And the catch?",
-   "src": "src/missions/story.js:258"
+   "src": "src/missions/story.js:257"
   },
   {
    "key": "90a5aa40",
@@ -8175,7 +8175,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Sonny gets paid, Ken. Then I'm done.",
-   "src": "src/missions/story.js:264"
+   "src": "src/missions/story.js:263"
   },
   {
    "key": "fdeb00dc",
@@ -8184,7 +8184,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "A capsule hotel. Forty years after Vice City and I'm sleeping in a drawer.",
-   "src": "src/missions/story.js:308"
+   "src": "src/missions/story.js:314"
   },
   {
    "key": "3ea717de",
@@ -8193,7 +8193,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "I need a desk. And one of those AIs.",
-   "src": "src/missions/story.js:340"
+   "src": "src/missions/story.js:346"
   },
   {
    "key": "5da473eb",
@@ -8202,7 +8202,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Lance. Last time I saw you, things ended... badly.",
-   "src": "src/missions/story.js:377"
+   "src": "src/missions/story.js:383"
   },
   {
    "key": "e98eb7f0",
@@ -8211,7 +8211,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Prison?",
-   "src": "src/missions/story.js:383"
+   "src": "src/missions/story.js:389"
   },
   {
    "key": "79d931c4",
@@ -8220,7 +8220,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Lance. Change your passwords. All of them. Today.",
-   "src": "src/missions/story.js:460"
+   "src": "src/missions/story.js:466"
   },
   {
    "key": "244efcaf",
@@ -8229,7 +8229,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "What time is it?",
-   "src": "src/missions/story.js:487"
+   "src": "src/missions/story.js:493"
   },
   {
    "key": "0dec5b6e",
@@ -8238,7 +8238,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "What durian thing?",
-   "src": "src/missions/story.js:529"
+   "src": "src/missions/story.js:535"
   },
   {
    "key": "83af6b72",
@@ -8247,7 +8247,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Congratulations.",
-   "src": "src/missions/story.js:545"
+   "src": "src/missions/story.js:551"
   },
   {
    "key": "edb549eb",
@@ -8256,7 +8256,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "You want to race me. Kid, I was running red lights before you had a LinkedIn.",
-   "src": "src/missions/story.js:548"
+   "src": "src/missions/story.js:554"
   },
   {
    "key": "c04ce85c",
@@ -8265,7 +8265,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "In forty years? Owning this hotel.",
-   "src": "src/missions/story.js:704"
+   "src": "src/missions/story.js:708"
   },
   {
    "key": "e6b02187",
@@ -8274,7 +8274,7 @@
    "kind": "story",
    "voicedNow": true,
    "text": "Pleasure doing business.",
-   "src": "src/missions/story.js:723"
+   "src": "src/missions/story.js:727"
   },
   {
    "key": "9b601f00",
@@ -8282,7 +8282,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Eh bro, wanna try or not?",
-   "src": "src/missions/dragrace.js:123"
+   "src": "src/missions/dragrace.js:127"
   },
   {
    "key": "7ab19caf",
@@ -8290,7 +8290,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Your car can go one or not?",
-   "src": "src/missions/dragrace.js:123"
+   "src": "src/missions/dragrace.js:127"
   },
   {
    "key": "baae518f",
@@ -8298,7 +8298,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Oi, one round lah!",
-   "src": "src/missions/dragrace.js:123"
+   "src": "src/missions/dragrace.js:127"
   },
   {
    "key": "3659f9a8",
@@ -8306,7 +8306,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Chicken lah!",
-   "src": "src/missions/dragrace.js:138"
+   "src": "src/missions/dragrace.js:144"
   },
   {
    "key": "2b3561d3",
@@ -8314,7 +8314,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Eh, jump start! Cheat lah!",
-   "src": "src/missions/dragrace.js:153"
+   "src": "src/missions/dragrace.js:173"
   },
   {
    "key": "41664fcb",
@@ -8322,7 +8322,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Wah, your car steady!",
-   "src": "src/missions/dragrace.js:189"
+   "src": "src/missions/dragrace.js:209"
   },
   {
    "key": "42ef5f8a",
@@ -8330,7 +8330,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Swee lah, you win.",
-   "src": "src/missions/dragrace.js:189"
+   "src": "src/missions/dragrace.js:209"
   },
   {
    "key": "09c8facd",
@@ -8338,7 +8338,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Walao, next time I tune my car!",
-   "src": "src/missions/dragrace.js:189"
+   "src": "src/missions/dragrace.js:209"
   },
   {
    "key": "af1acead",
@@ -8346,7 +8346,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Thank you aunties, uncles! Next song for our special guests in the front row!",
-   "src": "src/world/spice.js:238"
+   "src": "src/world/spice.js:260"
   },
   {
    "key": "7284969a",
@@ -8354,7 +8354,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Burn more lah, Ah Gong must have enough to spend.",
-   "src": "src/world/spice.js:239"
+   "src": "src/world/spice.js:261"
   },
   {
    "key": "25b7db02",
@@ -8362,7 +8362,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "This one paper iPhone, latest model.",
-   "src": "src/world/spice.js:239"
+   "src": "src/world/spice.js:261"
   },
   {
    "key": "342fdc88",
@@ -8370,7 +8370,103 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Don't sit in the front row, that one not for us.",
-   "src": "src/world/spice.js:239"
+   "src": "src/world/spice.js:261"
+  },
+  {
+   "key": "299ce2ea",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! The traffic light is right there!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "d631898b",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, cross like that! Wait kena langgar!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "b659453c",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Green man also cannot wait ah?",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "da534f99",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Durian cannot bring on board one!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "eb954c11",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, the smell! Everybody can smell!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "fbe2489d",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Got sign you know! No durians!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "17c65af4",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Got queue one! Go back!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "7d0214d2",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah, cut queue ah? I wait since eleven!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "fa246b4b",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Excuse me! I queue forty minutes already!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "dbf9cbc6",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Pick up your rubbish!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "bbe850d7",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyoh, throw durian on the floor somemore!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "e07de861",
+   "role": "auntie",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Got bin right there leh!",
+   "src": "src/missions/stomp.js:164"
   },
   {
    "key": "787def68",
@@ -8403,6 +8499,102 @@
    "voicedNow": true,
    "text": "Aiyoh, run so fast for what?",
    "src": "src/missions/story.js:182"
+  },
+  {
+   "key": "d1102b84",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah lau, durian?!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "8c7e1a0f",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyoh, my head!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "b4e9423a",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Who throw durian one?!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "1f10bca7",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Siao ah you!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "368780f3",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Oi! My paint!",
+   "src": "src/world/durians.js:233"
+  },
+  {
+   "key": "e4d65edf",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Durian on my bonnet?!",
+   "src": "src/world/durians.js:233"
+  },
+  {
+   "key": "e0e88046",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, my car will smell for a week!",
+   "src": "src/world/durians.js:233"
+  },
+  {
+   "key": "74f12be5",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, the smell!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "40cc838e",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyoh, my nose!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "fa91dfa5",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Durian in public? Siao liao!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "b422a2a4",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eee, so smelly!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "4d53461a",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Run, run, durian!",
+   "src": "src/world/durians.js:268"
   },
   {
    "key": "c00fc455",
@@ -8531,6 +8723,230 @@
    "voicedNow": true,
    "text": "Walao, so close! Posting now!",
    "src": "src/missions/goviral.js:83"
+  },
+  {
+   "key": "11ac4a40",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Excuse me! NEA! Stop there please!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "f1a2ed73",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! NEA! I saw your video!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "ae547134",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! LTA! Please stop there!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "202b7e7d",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! LTA enforcement! Saw your video!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "85339df9",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, your IC please. You are on Stomp, you know or not?",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "fc1f1430",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "This one I must write, sir. Very viral.",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "b23a4ba8",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, IC please. Your video got many views, you know?",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "6bcf3177",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, the video very clear. I must write.",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "b5df9c0e",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, don't run! Running also must pay!",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "5eaac87f",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah, still run ah?",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "28afeb89",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! Don't run! I got scooter!",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "fe23b897",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah, faster than my scooter ah?",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "8426051f",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyah, run so fast for what!",
+   "src": "src/missions/stomp.js:282"
+  },
+  {
+   "key": "7547efb5",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Never mind. Next time I catch you ah!",
+   "src": "src/missions/stomp.js:282"
+  },
+  {
+   "key": "63ab3f4a",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyah, battery low already!",
+   "src": "src/missions/stomp.js:282"
+  },
+  {
+   "key": "44e44e4c",
+   "role": "female",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Never mind, I got your face on Stomp!",
+   "src": "src/missions/stomp.js:282"
+  },
+  {
+   "key": "5cf74ffb",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah lau, durian?!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "d0f26de6",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyoh, my head!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "cd644f6d",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Who throw durian one?!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "63bb6d42",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Siao ah you!",
+   "src": "src/world/durians.js:204"
+  },
+  {
+   "key": "e271ffea",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Oi! My paint!",
+   "src": "src/world/durians.js:233"
+  },
+  {
+   "key": "934797da",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Durian on my bonnet?!",
+   "src": "src/world/durians.js:233"
+  },
+  {
+   "key": "a2b8f711",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, my car will smell for a week!",
+   "src": "src/world/durians.js:233"
+  },
+  {
+   "key": "65032ffc",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, the smell!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "6d3fb81f",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyoh, my nose!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "7298b69e",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Durian in public? Siao liao!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "8c99cb7d",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eee, so smelly!",
+   "src": "src/world/durians.js:268"
+  },
+  {
+   "key": "8e02f8a5",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Run, run, durian!",
+   "src": "src/world/durians.js:268"
   },
   {
    "key": "44c438c2",
@@ -8698,7 +9114,7 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Eh, this one zebra crossing leh!",
-   "src": "src/missions/finecity.js:205"
+   "src": "src/missions/finecity.js:206"
   },
   {
    "key": "f6f69d70",
@@ -8707,6 +9123,14 @@
    "voicedNow": true,
    "text": "Tokyo drift? Tanjong drift lah!",
    "src": "src/missions/goviral.js:83"
+  },
+  {
+   "key": "c17cac35",
+   "role": "male",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Scooter cannot ride on the footpath! Oh, LTA ah.",
+   "src": "src/missions/stomp.js:252"
   },
   {
    "key": "26590d3c",
@@ -8755,6 +9179,134 @@
    "voicedNow": true,
    "text": "Wah, 200 days to ORD only.",
    "src": "src/world/streetlife.js:437"
+  },
+  {
+   "key": "be1c67f6",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Excuse me! NEA! Stop there please!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "3bed3e05",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! NEA! I saw your video!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "bb684286",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! LTA! Please stop there!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "869a4b8b",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! LTA enforcement! Saw your video!",
+   "src": "src/missions/stomp.js:213"
+  },
+  {
+   "key": "764b2327",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, your IC please. You are on Stomp, you know or not?",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "d6d7e0ee",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "This one I must write, sir. Very viral.",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "b0c86f42",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, IC please. Your video got many views, you know?",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "7ee8686d",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, the video very clear. I must write.",
+   "src": "src/missions/stomp.js:240"
+  },
+  {
+   "key": "b96510c4",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir, don't run! Running also must pay!",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "5eaba30d",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah, still run ah?",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "6537a0b3",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Sir! Don't run! I got scooter!",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "350ba161",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah, faster than my scooter ah?",
+   "src": "src/missions/stomp.js:242"
+  },
+  {
+   "key": "3fd27405",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyah, run so fast for what!",
+   "src": "src/missions/stomp.js:282"
+  },
+  {
+   "key": "61c9e8af",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Never mind. Next time I catch you ah!",
+   "src": "src/missions/stomp.js:282"
+  },
+  {
+   "key": "95bbfd70",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyah, battery low already!",
+   "src": "src/missions/stomp.js:282"
+  },
+  {
+   "key": "f870387e",
+   "role": "police",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Never mind, I got your face on Stomp!",
+   "src": "src/missions/stomp.js:282"
   },
   {
    "key": "a52992cf",
@@ -8834,7 +9386,111 @@
    "kind": "street",
    "voicedNow": true,
    "text": "Eh, this one zebra crossing leh!",
-   "src": "src/missions/finecity.js:205"
+   "src": "src/missions/finecity.js:206"
+  },
+  {
+   "key": "897e2349",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! The traffic light is right there!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "302cb74c",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, cross like that! Wait kena langgar!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "926faf0b",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Green man also cannot wait ah?",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "1ffb7e0a",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Durian cannot bring on board one!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "b1b0c052",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Walao, the smell! Everybody can smell!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "794008b0",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Got sign you know! No durians!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "d4c16025",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Got queue one! Go back!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "d3324a5b",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Wah, cut queue ah? I wait since eleven!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "192dbad8",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Excuse me! I queue forty minutes already!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "db6c2285",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Pick up your rubbish!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "dd2bd562",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Aiyoh, throw durian on the floor somemore!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "6fcf4e6a",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Got bin right there leh!",
+   "src": "src/missions/stomp.js:164"
+  },
+  {
+   "key": "221b2015",
+   "role": "uncle",
+   "kind": "street",
+   "voicedNow": true,
+   "text": "Eh! Scooter cannot ride on the footpath! Oh, LTA ah.",
+   "src": "src/missions/stomp.js:252"
   },
   {
    "key": "6ec69525",
@@ -8886,7 +9542,7 @@
    "of": "story",
    "template": "${r.ideaName}. Shipped. I'm a tech founder now.",
    "how": "mission template",
-   "src": "src/missions/story.js:350"
+   "src": "src/missions/story.js:356"
   },
   {
    "kind": "dynamic",

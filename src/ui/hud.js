@@ -5,7 +5,7 @@ import { el, fmtInt, fmtCompact, fmtCount, restartClass } from './util.js';
 import { FlightInstruments } from './flight.js';
 
 export class Hud {
-  constructor(parent) {
+  constructor(parent, attention) {
     this.root = el('div', 'vc-hud');
     this.weapon = el('div', 'vc-weapon');
     const col = el('div', 'vc-hud-col');
@@ -36,6 +36,11 @@ export class Hud {
     parent.append(this.zone, this.radio, this.speedo);
     this.flight = new FlightInstruments(parent, parent.closest('.vc-root') || parent.parentElement);
     this._timers = {};
+    this.attention = attention;
+    attention.add('zone', {
+      show: name => this._flash(this.zone, name, 3600, 'zone', () => attention.done('zone')),
+      yield: () => this._unflash(this.zone, 'zone'),
+    });
     this.prev = {};
     this.visible = true;
     this.update({ time: 12, money: 0, health: 150, armor: 0, wanted: 0, weaponIcon: 'fist' });
@@ -44,7 +49,7 @@ export class Hud {
   setVisible(v) {
     this.visible = v;
     for (const e of [this.root, this.speedo, this.flight.compass, this.flight.alt]) e.classList.toggle('off', !v);
-    if (!v) for (const e of [this.zone, this.radio]) e.classList.remove('vc-show');
+    if (!v) { this._unflash(this.radio, 'radio'); this._unflash(this.zone, 'zone'); this.attention.done('zone'); }
   }
 
   /** Also accepts { altitude, vspeed, heading } while flying (altitude: null hides the instruments). */
@@ -152,13 +157,15 @@ export class Hud {
     if (this.flight.on && s.altitude != null) this.flight.update(s);
   }
 
-  _flash(elm, html, ms, key) {
+  _flash(elm, html, ms, key, then) {
     elm.innerHTML = html;
     elm.classList.add('vc-show');
     clearTimeout(this._timers[key]);
-    this._timers[key] = setTimeout(() => elm.classList.remove('vc-show'), ms);
+    this._timers[key] = setTimeout(() => { elm.classList.remove('vc-show'); then?.(); }, ms);
   }
-  flashZone(name) { if (this.visible && name) this._flash(this.zone, name, 3600, 'zone'); }
+  _unflash(elm, key) { clearTimeout(this._timers[key]); elm.classList.remove('vc-show'); }
+  /** the district's name, when nothing else wants the column under the cash (ui/attention.js) */
+  flashZone(name) { if (this.visible && name) this.attention.request('zone', name); }
   flashRadio(name, color = '#ff8fd0') {
     if (!this.visible) return;
     this.radio.style.color = color;

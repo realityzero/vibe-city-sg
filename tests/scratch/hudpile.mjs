@@ -1,6 +1,7 @@
-// The HUD under a pile-up (ui/attention.js): a near miss's CLOSE SHAVE, a red-light ticket, a bystander's clip card and
-// a controls tip all asked for in the same instant while driving at ~80 km/h, then the car stopped, on the phone and
-// desktop profiles. Samples what is on screen every 100 ms (screenshots at 0.3, 2.2 and 7.5 s) and fails if CLOSE SHAVE
+// The HUD under a pile-up (ui/attention.js): a near miss's CLOSE SHAVE, a red-light ticket, a bystander's clip card,
+// a district's name and a controls tip all asked for in the same instant while driving at ~80 km/h, then the car
+// stopped, on the phone and desktop profiles, and another district's name the moment the ticket lands. Samples what
+// is on screen every 100 ms (screenshots at 0.3, 2.2, 7.0 and 7.5 s) and fails if CLOSE SHAVE
 // and a landing ticket show together, a clip card and a ticket do, a tip shows at speed or beside another overlay, or
 // any two visible overlays overlap; on the phone, also that a long text is one line until a tap opens it.
 //   node tests/scratch/hudpile.mjs [--url http://127.0.0.1:4173/] [--sets phone,desktop] [--out /tmp/vc-hudpile]
@@ -42,21 +43,25 @@ for (const set of SETS) {
     ui.views(27000, '#closecall');
     g.events.emit('views', { views: 27000, kind: 'nearmiss', tag: '#closecall', pos: P.clone(), handle: '@kopi.kakis', by: { pos: P.clone().set(P.x + f.x / n * 25 - f.z / n * 9, P.y, P.z + f.z / n * 25 + f.x / n * 9), hs: 1 } });
     ui.hint('<b>W/S</b> drive & brake, <b>A/D</b> steer.', 'Hold <b>GAS</b> to drive, <b>BRAKE</b> to stop.', 6000);
+    ui.hud.flashZone('Chinatown');
     const box = e => { if (!e) return null; const s = getComputedStyle(e); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return null; const r = e.getBoundingClientRect(); return r.width && r.height ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null; };
     const q = s => document.querySelector(s);
+    let entered = false;
     const tick = () => {
       const t = performance.now() - t0, tk = q('.vc-ticket');
+      // (and into the next district just as the ticket lands: its name asked for under the ticket)
+      if (!entered && tk.classList.contains('go')) { entered = true; ui.hud.flashZone('Bugis'); }
       if (t > 6000) { const st = g.input.stick; st.active = false; st.y = 0; g.player.vehicle?.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
       out.push({ t: Math.round(t), kmh: Math.round(g.player.speed * 3.6), up: [...ui.attention.up.keys()],
         shave: q('.vc-shave.go') && box(q('.vc-shave')), ticket: tk.classList.contains('go') && box(tk.querySelector('.slip')), stub: tk.classList.contains('stub') && box(tk.querySelector('.stub')),
         clip: q('.vc-clip.on') && box(q('.vc-clip')), header: q('.vc-clip.on .vc-views') && box(q('.vc-clip .vc-views')), note: box(q('.vc-help.vc-show')),
-        goal: box(q('.vc-goal.on')), floater: box(q('.vc-floater.go')), hud: box(q('.vc-hud-col')) });
+        goal: box(q('.vc-goal.on')), floater: box(q('.vc-floater.go')), hud: box(q('.vc-hud-col')), zone: box(q('.vc-flash-zone.vc-show')) });
       if (t < 11000) setTimeout(tick, 100); else done(out);
     };
     tick();
   }));
   const T0 = Date.now();
-  for (const [at, n] of [[300, 'pile'], [2200, 'landing'], [7500, 'calm']]) { await page.waitForTimeout(Math.max(0, at - (Date.now() - T0))); await page.screenshot({ path: `${OUT}/${set}-${n}.png`, animations: 'allow' }); }
+  for (const [at, n] of [[300, 'pile'], [2200, 'landing'], [7000, 'ticket'], [7500, 'calm']]) { await page.waitForTimeout(Math.max(0, at - (Date.now() - T0))); await page.screenshot({ path: `${OUT}/${set}-${n}.png`, animations: 'allow' }); }
   const samples = await run;
   const v = [], overl = (a, b) => a && b && Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2;
   for (const s of samples) {
@@ -65,7 +70,7 @@ for (const set of SETS) {
     if (s.clip && (s.ticket || s.stub)) v.push(`${s.t} ms: a clip card and a ticket together`);
     if (s.note && s.kmh > 34) v.push(`${s.t} ms: a tip at ${s.kmh} km/h`);
     if (s.note && others.length) v.push(`${s.t} ms: a tip beside ${others.join(', ')}`);
-    const vis = ['shave', 'ticket', 'stub', 'clip', 'header', 'note', 'goal', 'floater', 'hud'].filter(k => s[k]);
+    const vis = ['shave', 'ticket', 'stub', 'clip', 'header', 'note', 'goal', 'floater', 'hud', 'zone'].filter(k => s[k]);
     for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) {
       const a = vis[i], b = vis[j];
       if ((a === 'clip' && b === 'header') || (a === 'floater' && b === 'hud')) continue; // (the header is the card's; the floater leaves the cash)
@@ -74,7 +79,7 @@ for (const set of SETS) {
   }
   // the timeline: who held the screen when
   let last = '';
-  for (const s of samples) { const k = `${s.up.join('+') || '-'} | ${['shave', 'ticket', 'stub', 'clip', 'note'].filter(x => s[x]).join(' ') || '-'}`; if (k !== last) { console.log(set, String(s.t).padStart(5), 'ms', String(s.kmh).padStart(3), 'km/h  slots:', k); last = k; } }
+  for (const s of samples) { const k = `${s.up.join('+') || '-'} | ${['shave', 'ticket', 'stub', 'clip', 'note', 'zone'].filter(x => s[x]).join(' ') || '-'}`; if (k !== last) { console.log(set, String(s.t).padStart(5), 'ms', String(s.kmh).padStart(3), 'km/h  slots:', k); last = k; } }
   // phone: a long text is one line until tapped, then opens in full
   if (phone) {
     await page.evaluate(() => { __game.ui.phone.text('Claudia', 'Eh, the AXS kiosk at Raffles Place can reinstate your licence, but only if you pay every single fine first. Don\'t say I never tell you.'); });

@@ -43,7 +43,7 @@ export class UI {
     // gameplay layers (bottom to top)
     const game = layer('vc-layer-game');
     this.radar = new Radar(game);
-    this.hud = new Hud(game);
+    this.hud = new Hud(game, this.attention);
     const hudSetVisible = this.hud.setVisible.bind(this.hud);
     this.hud.setVisible = v => { hudSetVisible(v); this.radar.setVisible(v); this.trackers.style.opacity = v ? 1 : 0; this.goal?.el.classList.toggle('hud-off', !v); };
     const hudUpdate = this.hud.update.bind(this.hud);

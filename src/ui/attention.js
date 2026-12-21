@@ -14,6 +14,9 @@ export const OVERLAYS = {
   clip: { slots: ['column'], rank: 3, wait: 3000 },
   ticket: { slots: ['moment', 'column'], rank: 2, wait: 8000 },
   stub: { slots: ['column'], rank: 1, wait: 10000 },
+  // the district's name flashed as he enters it, where the column's card or ticket comes down over it: the least of
+  // them (anything for the column takes it down; a name that can't show within 2.5 s is stale and dropped)
+  zone: { slots: ['column'], rank: 0, wait: 2500 },
   // the note card (mission notes and tips). On a touch screen a new objective holds it for its first 4 s: the small
   // screen reads one thing at once
   objective: { slots: ['note'], rank: 2 },
