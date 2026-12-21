@@ -486,8 +486,8 @@ export class Game {
     await this.mark('warm-up done');
     this.worldReady = true;
     prog(1, 'Ready');
-    // the whole island for the map and radar, after the load (its parse is a few MB of garbage)
-    if (this.island) IslandMap.load('/data/island/map.bin').then(m => { if (this.ui.radar.map) this.ui.radar.map.island = m; }, e => console.warn('island map', e));
+    // the whole island for the map and radar, once a view needs it (mapRender.js MapData._wantIsland)
+    if (this.island && this.ui.radar.map) this.ui.radar.map.loadIsland = () => IslandMap.load('/data/island/map.bin');
     console.log('world ready in', Math.round(performance.now() - t0), 'ms; texture sources released', JSON.stringify(releasedTextureStats()));
     if (params.get('pos')) { const v = params.get('pos').split(',').map(Number); await this.island?.settle(v[0], v[1]); this.player.teleport(new THREE.Vector3(v[0], 0, v[1]), v[2] || 0); }
   }

@@ -71,6 +71,9 @@ for (const r of ROUTES) {
     const g = __game, V = g.camera.position.constructor;
     const [x0, z0] = P[k0], [x1, z1] = P[k0 + 1], yaw = Math.atan2(-(x1 - x0), -(z1 - z0));
     await g.island.settle(x0, z0);
+    // empty roads: the core's traffic at the junctions of the run-up wedged the car before the edge (what is checked is
+    // the road and the ground across the edge, not driving in traffic)
+    g.traffic.target = 0; for (const c of [...g.traffic.cars]) g.traffic.despawn(c);
     g.player.teleport(new V(x0, 0, z0), yaw);
     const v = g.debugCar('infernus');
     // drive it ourselves: pure pursuit along the route at up to ~80 km/h
@@ -111,7 +114,7 @@ for (const r of ROUTES) {
   if (!ok) fails++;
   const driven = L.reduce((s, l, i) => i ? s + Math.hypot(l[1] - L[i - 1][1], l[3] - L[i - 1][3]) : 0, 0);
   console.log(`${ok ? 'PASS' : 'FAIL'} ${r.name}: ${L.length} samples, y ${minY.toFixed(2)}..${maxY.toFixed(2)}, ${farOut.toFixed(0)} m past the core's edge, route point ${reached}/${P.length - 1}, slow samples ${slow}`);
-  console.log(`  frames: ${driven.toFixed(0)} m driven, ${res.frames} frames, ${res.long.length} over 50 ms${res.long.length ? ' ' + JSON.stringify(res.long.slice(0, 12)) : ''}; longest island steps (ms) ${JSON.stringify(res.most)}`);
+  console.log(`  frames: ${driven.toFixed(0)} m driven, ${res.frames} frames, ${res.long.length} over 50 ms (${res.long.filter(l => l[2]).length} with island work in them)${res.long.length ? ' ' + JSON.stringify(res.long.slice(0, 12)) : ''}; longest island steps (ms) ${JSON.stringify(res.most)}`);
   const firstSlow = L.find(l => l[0] > 6000 && Math.abs(l[4]) < 3); if (firstSlow) console.log(`  first slow sample at ${firstSlow[0]} ms: x ${firstSlow[1]} z ${firstSlow[3]} route point ${firstSlow[5]}`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}_${r.name.replace(/\W+/g, '')}.png` });
 }

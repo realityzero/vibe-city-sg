@@ -32,18 +32,27 @@ export class Island {
   async init() {
     this.index = await (await fetch(BASE + 'index.json')).json();
     this.core = this.index.core;
-    this.worker = new Worker(new URL('./worker/islandTile.worker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = e => { const p = this._pending.get(e.data.id); if (!p) return; this._pending.delete(e.data.id); if (e.data.type === 'error') p.reject(new Error(e.data.message)); else p.resolve(e.data); };
     const C = this.game.city.mats;
     this.mats = { roofs: twinMaterial(C.roofs), roads: twinMaterial(C.roads) };
     const far = await this._ask({ type: 'far', url: new URL(BASE + 'far.bin', location.href).href, core: this.core });
     this._createFar(far.tiles);
+    this.worker.terminate(); this.worker = null; // (no tiles until the city is built: its heap stays off the load's peak)
     this._createWarm();
     const ks = Object.keys(this.index.tiles).map(k => k.split(',').map(Number));
     this.bounds = { xmin: Math.min(...ks.map(k => k[0])) * T, xmax: (Math.max(...ks.map(k => k[0])) + 1) * T, zmin: Math.min(...ks.map(k => k[1])) * T, zmax: (Math.max(...ks.map(k => k[1])) + 1) * T };
   }
 
-  _ask(msg) { const id = ++this._id; return new Promise((resolve, reject) => { this._pending.set(id, { resolve, reject }); this.worker.postMessage({ ...msg, id }); }); }
+  /** a job for the worker, started when there is work and let go once idle a while (a worker thread's heap counts
+   *  against a phone tab's memory: playing in the core, none is kept) */
+  _ask(msg) {
+    if (!this.worker) {
+      this.worker = new Worker(new URL('./worker/islandTile.worker.js', import.meta.url), { type: 'module' });
+      this.worker.onmessage = e => { const p = this._pending.get(e.data.id); if (!p) return; this._pending.delete(e.data.id); if (e.data.type === 'error') p.reject(new Error(e.data.message)); else p.resolve(e.data); };
+    }
+    this._lastAsk = performance.now();
+    const id = ++this._id; return new Promise((resolve, reject) => { this._pending.set(id, { resolve, reject }); this.worker.postMessage({ ...msg, id }); });
+  }
+  _idle() { if (this.worker && !this._pending.size && performance.now() - this._lastAsk > 10000) { this.worker.terminate(); this.worker = null; } }
 
   _createFar(tiles) {
     let v = 0, i = 0;
@@ -121,7 +130,7 @@ export class Island {
   _advance() {
     for (const t of this.tiles.values()) if (t.state === STATE.shown) { this._solidify(t); return; }
     for (const t of this.tiles.values()) if (t.state === STATE.built) { this._show(t); return; }
-    if (this._loading || !this._want?.length) return;
+    if (this._loading || !this._want?.length) { this._idle(); return; }
     const w = this._want.shift();
     const t = { key: w.k, i: w.i, j: w.j, state: STATE.loading };
     this.tiles.set(w.k, t); this._loading = t;
@@ -157,17 +166,20 @@ export class Island {
     this.stats.loaded++;
   }
 
+  /** one collider a call: the ground's height field, then the buildings a quarter of the tile at a time */
   _solidify(t) {
     const P = this.game.physics, m = t.msg;
-    t.colliders = [];
+    t.colliders ??= [];
     if (m.heights) {
       const { heights, n } = m.heights, R = P.R;
       const c = P.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: T, y: 1, z: T })
         .setTranslation(t.i * T + T / 2, 0, t.j * T + T / 2).setFriction(1.0).setCollisionGroups(FILTER.static));
-      c._shape = null; t.colliders.push(c);
+      c._shape = null; t.colliders.push(c); m.heights = null;
+      return;
     }
-    if (m.solid) t.colliders.push(P.addTrimesh(m.solid.vertices, m.solid.indices));
-    t.msg = null; t.state = STATE.solid;
+    const s = m.solid.pop();
+    if (s) t.colliders.push(P.addTrimesh(s.vertices, s.indices));
+    if (!m.solid.length) { t.msg = null; t.state = STATE.solid; }
   }
 
   _drop(k) {

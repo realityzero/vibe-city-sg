@@ -242,7 +242,14 @@ export class MapData {
   }
 
   /** what the map can be panned over: the whole island with its outer world (IslandMap), else the core */
-  get extent() { return this.island || this; }
+  get extent() { this._wantIsland(); return this.island || this; }
+  /** the island's map data (loadIsland: set with the outer world) loads the first time the full map opens or a view
+   *  reaches past the core: a phone playing in the core never holds it */
+  _wantIsland() {
+    const load = this.loadIsland; if (!load) return;
+    this.loadIsland = null;
+    load().then(m => { this.island = m; }, e => console.warn('island map', e));
+  }
 
   /**
    * Draws the map into ctx for a view centred at world (cx, cz) with `scale` px/m and rotation `rot`
@@ -256,6 +263,7 @@ export class MapData {
     ctx.translate(-cx, -cz);
     ctx.imageSmoothingEnabled = true;
     const rW = radiusPx / scale;                   // world radius covered (rotation-safe when radiusPx = half-diagonal)
+    if (this.loadIsland && (cx - rW < this.xmin || cx + rW > this.xmax || cz - rW < this.zmin || cz + rW > this.zmax)) this._wantIsland();
     // the island round the core, under it
     this.island?.draw(ctx, cx, cz, rW, scale, this);
     // base raster (draw only the visible sub-rectangle)

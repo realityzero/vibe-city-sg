@@ -307,6 +307,15 @@ class PhysMesh {
   quad(ax, y0, az, bx, y1, bz) { const n = this.n; this.v.p3(ax, y0, az); this.v.p3(bx, y0, bz); this.v.p3(bx, y1, bz); this.v.p3(ax, y1, az); this.i.p3(n, n + 2, n + 1); this.i.p3(n, n + 3, n + 2); this.n += 4; }
   out(transfer) { if (!this.n) return null; const vertices = this.v.out(), indices = this.i.out(); transfer.push(vertices.buffer, indices.buffer); return { vertices, indices }; }
 }
+/** the tile's collider triangles in quarters: the main thread adds one a frame (a dense tile's whole tree took up to
+ *  46 ms to build in one frame) */
+class PhysQuarters {
+  constructor(ox, oz) { this.cx = ox + T / 2; this.cz = oz + T / 2; this.q = [new PhysMesh(), new PhysMesh(), new PhysMesh(), new PhysMesh()]; }
+  at(x, z) { return this.q[(x < this.cx ? 0 : 1) + (z < this.cz ? 0 : 2)]; }
+  tri(ax, ay, az, bx, by, bz, cx, cy, cz) { this.at(ax, az).tri(ax, ay, az, bx, by, bz, cx, cy, cz); }
+  quad(ax, y0, az, bx, y1, bz) { this.at(ax, az).quad(ax, y0, az, bx, y1, bz); }
+  out(transfer) { return this.q.map(p => p.out(transfer)).filter(Boolean); }
+}
 
 /** ground height field at the mask's resolution, as the core's (physics.js addGround): land 0 where all four texels
  *  round a vertex are land, ponds -0.6, water deep; land under every carriageway that isn't a bridge; nothing of the
@@ -341,7 +350,7 @@ function buildHeights(t, ox, oz, mask, strokes, core, transfer) {
 
 async function buildTile({ url, i, j, core }) {
   const t = parseTile(await fetchBytes(url));
-  const ox = i * T, oz = j * T, transfer = [], phys = new PhysMesh(), strokes = [];
+  const ox = i * T, oz = j * T, transfer = [], phys = new PhysQuarters(ox, oz), strokes = [];
   const bld = buildBuildings(t, ox, oz, transfer, phys);
   const roads = buildRoads(t, ox, oz, transfer, strokes);
   const ground = t.cls ? buildGround(t, ox, oz, strokes, core, transfer) : null;
