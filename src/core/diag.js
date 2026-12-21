@@ -24,6 +24,18 @@ export function fatal(text, detail, label, act) {
   document.body.appendChild(d);
 }
 
+// A canvas whose context can't be had (iOS refuses one once the tab's canvas memory is spent) gives null, and the first
+// draw into it throws "null is not an object": what was refused goes on record instead
+for (const C of [globalThis.HTMLCanvasElement, globalThis.OffscreenCanvas]) {
+  const get = C?.prototype.getContext;
+  if (!get) continue;
+  C.prototype.getContext = function (type, ...a) {
+    const ctx = get.call(this, type, ...a);
+    if (!ctx) report('graphics', new Error(`no ${type} context for a ${this.width}x${this.height} canvas (out of memory?)`));
+    return ctx;
+  };
+}
+
 if (typeof addEventListener === 'function') {
   addEventListener('error', e => { if (e.error || e.message) report('page', e.error || e.message); });
   addEventListener('unhandledrejection', e => { if (!e.reason?.isMissionFail) report('promise', e.reason); });

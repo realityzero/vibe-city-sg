@@ -1,13 +1,15 @@
 // Visual A/B: renders the same viewpoints from two builds/variants and diffs them, so memory and engine changes can
 // be shown not to change the picture.
 //   node tests/mobile/visual.mjs [--a ''] [--b keepsrc] [--url http://127.0.0.1:4173/] [--q low] [--size 844x390@3]
-//                                [--t 11] [--out /tmp/vc-visual]
+//                                [--t 11] [--out /tmp/vc-visual] [--before-b 'shell command']
 // --a / --b are extra query strings (e.g. --b keepsrc compares against the run with texture-source release off);
-// --url-b points variant B at another server (e.g. a baseline build). Math.random is seeded, simulation paused,
+// --url-b points variant B at another server (e.g. a baseline build); --before-b runs a shell command between the two
+// renders (e.g. repoint the one server's directory at the baseline build). Math.random is seeded, simulation paused,
 // UI hidden. Prints PSNR and the share of pixels differing by more than 8/255 per view; writes A, B and an
 // amplified diff image per view.
 import { launch } from './lib.mjs';
 import fs from 'fs';
+import { execSync } from 'child_process';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const A = arg('a', ''), B = arg('b', 'keepsrc'), URL_A = arg('url', 'http://127.0.0.1:4173/'), URL_B = arg('url-b', URL_A);
@@ -35,7 +37,9 @@ async function render(url, extra, tag) {
     let s = 0x9e3779b9; Math.random = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   });
   const errs = []; h.page.on('pageerror', e => errs.push(e.message));
-  const q = `skipTitle&newgame&freeroam=8&q=${Q}&t=${T}&fixedres${extra ? '&' + extra : ''}`;
+  // rain=0: the weather rolls its own dice (Math.random, drawn on by everything else too) and a shower in one run
+  // but not the other relights every view
+  const q = `skipTitle&newgame&freeroam=8&q=${Q}&t=${T}&rain=0&fixedres${extra ? '&' + extra : ''}`;
   await h.page.goto(url + (url.includes('?') ? '&' : '?') + q, { waitUntil: 'load' });
   await h.page.waitForFunction(() => window.__game?.worldReady && __game.state === 'play', null, { timeout: 240000 });
   await h.page.evaluate(() => { document.getElementById('ui').style.display = 'none'; const st = document.getElementById('stats'); if (st) st.style.display = 'none'; __game.timeScale = 0; });
@@ -72,7 +76,9 @@ async function render(url, extra, tag) {
   return shots;
 }
 
-const sa = await render(URL_A, A, ''), sb = await render(URL_B, B, '-b');
+const sa = await render(URL_A, A, '');
+if (arg('before-b')) execSync(arg('before-b'), { stdio: 'inherit' });
+const sb = await render(URL_B, B, '-b');
 // diff in a browser page (no image libraries needed)
 const h = await launch('chromium', { exclusive: false, device: { viewport: { width: 400, height: 300 } } });
 let worst = Infinity;

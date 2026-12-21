@@ -37,6 +37,10 @@ const HF_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectiona
 const HF_APPLY = /* glsl */`
   { float sk = mix(0.42, 1.0, hfSky); irradiance *= sk; iblIrradiance *= sk; radiance *= mix(0.7, 1.0, hfSky); }
 `;
+// every live patch's uniforms: their textures can be sent to the GPU before any program is compiled (game.js
+// uploadTextures; held weakly, a disposed material's go with it)
+const PATCHED = new Set();
+export const patchedUniforms = () => [...PATCHED].flatMap(r => { const u = r.deref(); if (!u) PATCHED.delete(r); return u ? Object.values(u) : []; });
 // receiver: a surface that casts no sun shadow takes it without the normal offset (shadowfilter.js)
 function patch(mat, { uniforms = {}, vertexHead = '', vertexBody = '', fragHead = '', fragAfterMetal = '', fragAfterNormal = '', fragAfterIbl = '', fragAfterEmissive = '', key, specMul = 1, hf = true, receiver = false }) {
   mat.onBeforeCompile = shader => {
@@ -54,6 +58,7 @@ function patch(mat, { uniforms = {}, vertexHead = '', vertexBody = '', fragHead 
     mat.userData.shader = shader;
   };
   mat.customProgramCacheKey = () => key + (hf ? '-hf1' : '');
+  PATCHED.add(new WeakRef(uniforms));
   return mat;
 }
 

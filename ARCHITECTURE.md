@@ -195,6 +195,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   `PathStore` (doubles; a `Path` is an offset + count into it), built with scalar math — no array per point or typed
   array per path. `tests/mobile/roadnethash.mjs` fingerprints everything it builds (bit-identical refactors) and
   reports the build's allocations.
+- Static textures go to the GPU as the world is built (`Game.uploadTextures` after the city and after the height-field
+  bake), not in the warm-up, so their sources are freed ~20 load steps sooner (~125 MB off the load's plateau);
+  textures only a patched shader samples are found through `patchedUniforms()`. `tests/mobile/texstate.mjs` checks a
+  change of upload order leaves every texture (format, sampler state, texels) as it was.
 - Static textures drop their canvases / bitmaps after upload (`gfx/texrelease.js`); static geometry drops its arrays
   (`gfx/geomrelease.js`) and stores unit normals as normalized `Int8x4` (also the worker's output). Vehicle atlases go
   to the GPU at half size on Low (`setAtlasGpuScale`) — what a ~630 px wide phone render samples anyway.
@@ -204,15 +208,25 @@ for a while, so allocation *churn* during the load matters as well as what stays
 - Texture-source canvases are painted with `willReadFrequently`: Safari keeps those in the page's memory (freed when
   emptied) instead of as IOSurfaces in the GPU process, where WebKit's surface pool holds released ones for a while —
   ~60 MB of them were still there at the hand-over to play, the tab's peak. Canvases on screen (radar, map) stay
-  accelerated; the radar's whole-city base map (3005x2101), which they draw from every frame, is in page memory too:
-  filled and stroked on an IOSurface, it left ~90 MB of the GPU process's drawing scratch behind for good ("owned
-  unmapped" in `footprint`; `tests/scratch/gputrace.mjs` traces it), besides its own 24 MB surface.
+  accelerated; the radar's whole-city base map (3005x2101), which they draw from every frame, is painted in page memory
+  too (filled and stroked on an IOSurface, it left ~90 MB of the GPU process's drawing scratch behind for good: "owned
+  unmapped" in `footprint`; `tests/scratch/gputrace.mjs` traces it), then copied whole into a plain canvas (one 24 MB
+  IOSurface) and freed: drawn every frame from page memory into the radar, the GPU process kept a CoreGraphics raster
+  copy of the map per frame's source rect, 50-80 MB of "CG raster data" alive at a time.
+- What a WebGL allocation costs in the GPU process (ANGLE on Metal; `tests/mobile/wkalloc.mjs`, `gpumem.mjs`): buffers
+  over 16 KB round up to 16 KB pages; deleted vertex buffers and render-target attachments are not given back (a later
+  render target of the same size reuses the memory), sampled textures are; each draw in one command buffer holds
+  ~4.6 KB until later frames run (20,000 draws without a flush: +90 MB for a moment). About 100 MB of IOAccelerator
+  memory in play is not any live GL object.
 - Convolution reverbs exist only while something plays through them (`LazyReverb`): WebKit keeps ~7 MB per second of
   stereo impulse response per `ConvolverNode`, playing or not.
 - The loading screen's art, sky included, is its one full-screen layer (the Ken Burns zoom always covers the screen);
   the texts over it have small layers of their own and nothing paints under the art, so the UI's full-screen layer
   has no backing store while it shows (with backgrounds under the art, the hand-over to play — the tab's peak — held
   ~30 MB more IOSurface). `footprint -v -p <GPU pid>` lists every IOSurface with its size and kind (layer, canvas).
+  In play the HUD root (`.vc-root`, over the composited WebGL canvas) is composited too; every HUD and effects
+  widget is a layer of its own (`will-change: transform`, theme.css), so the root paints nothing and has no backing
+  store: painted into it, a few small widgets kept two screen-sized surfaces (~23 MB) alive.
 - Nothing 3D is drawn under the opaque loading screen. The warm-up upload pass keeps the lights in (no 0-light twin of
   every program; each program is ~0.6 MB on iOS) and renders the shadow map once on its first batch (WebKit rejects
   draws that sample a never-rendered shadow map).
