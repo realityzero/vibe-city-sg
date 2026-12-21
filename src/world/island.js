@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { twinMaterial, createGroundMaterial, FACADE_REC_W } from '../gfx/materials.js';
 import { toGeometry, cullChunksKeepList, disposeArray, emptyIndex } from './city.js';
 import { FILTER } from '../physics/physics.js';
-import { ISLAND_TILE } from './islandFormat.js';
+import { ISLAND_TILE, ISLAND_RES } from './islandFormat.js';
 
 const T = ISLAND_TILE;
 const BASE = '/data/island/';
@@ -16,10 +16,19 @@ const BASE = '/data/island/';
  *  solid (colliders in the physics world); dropping it from any state frees what it holds */
 const STATE = { loading: 1, built: 2, shown: 3, solid: 4 };
 
+/** the ground mask's water and ponds (R under 160, as city.isWater) as one bit a texel: kept while the tile is loaded
+ *  (the mask itself goes to the GPU) */
+function waterBits(mask, n) {
+  const bits = new Uint8Array(Math.ceil(n * n / 8));
+  for (let k = 0; k < n * n; k++) if (mask[k * 4] < 160) bits[k >> 3] |= 1 << (k & 7);
+  return { bits, n };
+}
+
 export class Island {
-  /** radius: tiles whose square comes within this many metres of the player are loaded; kept until radius + keep */
-  constructor(game, { radius = 2200, keep = 600 } = {}) {
-    this.game = game; this.radius = radius; this.keep = keep;
+  /** radius: tiles whose square comes within this many metres of the player are loaded; kept until radius + keep;
+   *  thin: the share of park and woods trees planted */
+  constructor(game, { radius = 2200, keep = 600, thin = 1 } = {}) {
+    this.game = game; this.radius = radius; this.keep = keep; this.thin = thin;
     this.group = new THREE.Group(); this.group.name = 'island';
     game.scene.add(this.group);
     this.tiles = new Map(); // key -> tile
@@ -34,6 +43,7 @@ export class Island {
     this.core = this.index.core;
     const C = this.game.city.mats;
     this.mats = { roofs: twinMaterial(C.roofs), roads: twinMaterial(C.roads) };
+    this._noLight = this._lightUniforms(new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat), 0, 0);
     const far = await this._ask({ type: 'far', url: new URL(BASE + 'far.bin', location.href).href, core: this.core });
     this._createFar(far.tiles);
     this.worker.terminate(); this.worker = null; // (no tiles until the city is built: its heap stays off the load's peak)
@@ -78,7 +88,7 @@ export class Island {
     const C = new Uint16Array(12).fill(65535), F4 = new Float32Array(12), F2 = new Float32Array(6), F1 = new Float32Array(3);
     const recTex = this._recordTexture(new Float32Array(8));
     const meshes = [
-      new THREE.Mesh(tri({ position: [P, 3], normal: [N16, 4, 1], color: [C, 4, 1], aWall: [F2, 2], aRec: [F1, 1] }), this._wallMaterial(recTex)),
+      new THREE.Mesh(tri({ position: [P, 3], normal: [N16, 4, 1], color: [C, 4, 1], aWall: [F2, 2], aRec: [F1, 1] }), this._wallMaterial(recTex, this._noLight)),
       new THREE.Mesh(tri({ position: [P, 3], normal: [N8, 4, 1], color: [C, 4, 1], aRoof: [F4, 4] }), this.mats.roofs),
       new THREE.Mesh(tri({ position: [P, 3], normal: [N8, 4, 1], aRoad: [F4, 4], aLanes: [F4, 4], aJunc: [F4, 4] }), this.mats.roads),
     ];
@@ -95,9 +105,24 @@ export class Island {
   }
 
   /** the facade material reading this tile's records: the city's plain-mesh facade program, another record table */
-  _wallMaterial(recTex) {
+  _wallMaterial(recTex, light) {
     const m = twinMaterial(this.game.city.mats.walls), compile = m.onBeforeCompile, rec = { value: recTex };
-    m.onBeforeCompile = (shader, r) => { compile(shader, r); shader.uniforms.uRec = rec; };
+    m.onBeforeCompile = (shader, r) => { compile(shader, r); shader.uniforms.uRec = rec; Object.assign(shader.uniforms, light); };
+    return m;
+  }
+
+  /** a tile's street-light map (worker: its lamps' pools at the ground mask's 4 m) as the uniforms the facade, road
+   *  and ground programs read the core's by (materials.js STREET) */
+  _lightUniforms(tex, ox, oz) {
+    tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.flipY = false;
+    tex.colorSpace = THREE.NoColorSpace; tex.unpackAlignment = 1; // (rows of 250 bytes)
+    tex.needsUpdate = true; tex.userData.releaseSource = true; tex.name = 'islandLamps';
+    return { uLamp: { value: tex }, uLampOrigin: { value: new THREE.Vector2(ox, oz) }, uLampSize: { value: new THREE.Vector2(T, T) } };
+  }
+  /** m drawn with the tile's street light instead of the core's (its own uniforms: the same program) */
+  _litBy(m, light) {
+    const compile = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => { compile.call(m, shader, r); Object.assign(shader.uniforms, light); };
     return m;
   }
 
@@ -134,7 +159,7 @@ export class Island {
     const w = this._want.shift();
     const t = { key: w.k, i: w.i, j: w.j, state: STATE.loading };
     this.tiles.set(w.k, t); this._loading = t;
-    this._ask({ type: 'tile', url: new URL(`${BASE}t${w.i}_${w.j}.bin`, location.href).href, i: w.i, j: w.j, core: this.core })
+    this._ask({ type: 'tile', url: new URL(`${BASE}t${w.i}_${w.j}.bin`, location.href).href, i: w.i, j: w.j, core: this.core, thin: this.thin })
       .then(m => { if (this.tiles.get(t.key) === t) { t.msg = m; t.state = STATE.built; } }, e => { console.warn('island tile', t.key, e); this.tiles.delete(t.key); })
       .finally(() => { if (this._loading === t) this._loading = null; });
   }
@@ -148,16 +173,21 @@ export class Island {
       if (order !== undefined) mesh.renderOrder = order;
       this.group.add(mesh); meshes.push(mesh); return mesh;
     };
-    if (m.walls) { t.recTex = this._recordTexture(m.records); t.wallMat = this._wallMaterial(t.recTex); add(m.walls, t.wallMat); }
+    const S = m.street, light = S ? this._lightUniforms(new THREE.DataTexture(S.light, m.ground.size, m.ground.size, THREE.RedFormat), ox, oz) : this._noLight;
+    t.lightTex = S && light.uLamp.value;
+    if (m.walls) { t.recTex = this._recordTexture(m.records); t.wallMat = this._wallMaterial(t.recTex, light); add(m.walls, t.wallMat); }
     add(m.roofs, this.mats.roofs);
-    add(m.roads, this.mats.roads, { shadow: false });
+    t.roadMat = this._litBy(twinMaterial(this.mats.roads), light);
+    add(m.roads, t.roadMat, { shadow: false });
     if (m.ground) {
-      const g = m.ground, tex = new THREE.DataTexture(g.mask, g.size, g.size, THREE.RGBAFormat, THREE.UnsignedByteType);
+      const g = m.ground;
+      t.water = waterBits(g.mask, g.size);
+      const tex = new THREE.DataTexture(g.mask, g.size, g.size, THREE.RGBAFormat, THREE.UnsignedByteType);
       tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true; tex.userData.releaseSource = true; tex.name = 'islandGround';
       t.groundTex = tex;
       const meta = { xmin: ox, zmin: oz, w: g.size, h: g.size, res: T / g.size };
-      t.groundMats = [createGroundMaterial(tex, meta, { shore: false }), createGroundMaterial(tex, meta, { shore: true })];
+      t.groundMats = [createGroundMaterial(tex, meta, { shore: false }), createGroundMaterial(tex, meta, { shore: true })].map(gm => this._litBy(gm, light));
       add(g.land, t.groundMats[0], { shadow: false, order: 0.4 });
       add(g.shore, t.groundMats[1], { shadow: false, order: 0.4 });
     }
@@ -166,9 +196,16 @@ export class Island {
     this.stats.loaded++;
   }
 
-  /** one collider a call: the ground's height field, then the buildings a quarter of the tile at a time */
+  /** one step a call: the tile's lamp posts (world/props.js draws them with the core's) and trees (world/vegetation.js,
+   *  solid as the core's), then the colliders: the ground's height field, the buildings a quarter of the tile at a time */
   _solidify(t) {
-    const P = this.game.physics, m = t.msg;
+    const P = this.game.physics, m = t.msg, G = this.game, S = m.street;
+    if (S) {
+      if (S.lamps.length) { G.props?.addLamps(t.key, S.lamps); t.lamps = true; }
+      if (S.trees.length && G.veg) { t.trees = G.veg.addTrees(S.trees); G.treeColliders?.addTrees(t.trees); }
+      m.street = null;
+      return;
+    }
     t.colliders ??= [];
     if (m.heights) {
       const { heights, n } = m.heights, R = P.R;
@@ -187,9 +224,20 @@ export class Island {
     this.tiles.delete(k);
     for (const mesh of t.meshes || []) { this.group.remove(mesh); mesh.geometry.dispose(); }
     t.recTex?.dispose(); t.wallMat?.dispose(); t.groundTex?.dispose(); for (const m of t.groundMats || []) m.dispose();
+    t.lightTex?.dispose(); t.roadMat?.dispose();
+    const G = this.game;
+    if (t.lamps) G.props?.removeLamps(k);
+    if (t.trees) { G.treeColliders?.removeTrees(t.trees); G.veg.removeTrees(t.trees); }
     for (const c of t.colliders || []) this.game.physics.world.removeCollider(c, false);
     const fi = this.farInst.get(k); if (fi !== undefined && t.state >= STATE.shown) this.far.setVisibleAt(fi, true);
     this.stats.freed++;
+  }
+
+  /** open water or a pond at (x, z) in a loaded tile (city.isWater past the core's edge); unloaded tiles are land */
+  isWater(x, z) {
+    const ti = Math.floor(x / T), tj = Math.floor(z / T), w = this.tiles.get(`${ti},${tj}`)?.water; if (!w) return false;
+    const k = Math.floor((z - tj * T) / ISLAND_RES) * w.n + Math.floor((x - ti * T) / ISLAND_RES);
+    return (w.bits[k >> 3] >> (k & 7) & 1) === 1;
   }
 
   /** resolves once every tile wanted round (x, z) is solid (a teleport, the load: the ground is there to land on);

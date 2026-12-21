@@ -49,6 +49,22 @@ export class TreeColliders {
     return false;
   }
 
+  /** trees planted or felled after the load (Vegetation.addTrees / removeTrees: call before it frees the indices) */
+  addTrees(ids) {
+    const pos = this.veg.pos;
+    for (const i of ids) { const k = cellKey(pos[i * 2], pos[i * 2 + 1]); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(i); }
+    this.t = 0;
+  }
+  removeTrees(ids) {
+    const pos = this.veg.pos, at = this.trees.at;
+    for (const i of ids) {
+      const k = cellKey(pos[i * 2], pos[i * 2 + 1]), a = this.grid.get(k), j = a ? a.indexOf(i) : -1;
+      if (j >= 0) { a[j] = a[a.length - 1]; a.pop(); if (!a.length) this.grid.delete(k); }
+      const s = at.get(i); if (s) { at.delete(i); s.item = -1; }
+    }
+    this.t = 0;
+  }
+
   update(dt) {
     this.t -= dt;
     const p = this.game.player, v = p.vehicle;

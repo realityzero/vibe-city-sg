@@ -60,7 +60,12 @@ streamed by 1 km tile around the player (`world/island.js`), built without touch
   with a facade record each, flat roofs, road ribbons with junction fades, ground quads less the core's rectangle, a
   height field and the buildings' collider triangles in quarters); the main thread uploads it GPU-only (`toGeometry`: arrays
   released after upload) with the core's materials (twins of walls / roofs / roads: same programs, a per-tile record
-  texture) and one step a frame of fetch / show / one collider (`_advance`). Tiles within `radius` of the camera load,
+  texture) and one step a frame of fetch / show / street / one collider (`_advance`). The street: lamp posts every
+  34 m along carriageways (`props.js` draws a tile's set with the core's: `addLamps` / `removeLamps`), the tile's
+  street-light map (R8 at 4 m, as `props.js` LightMap; the tile's facade, road and ground materials read it in place of
+  the core's: same programs, their own uniforms), and trees along streets and in parks and woods (`vegetation.js`
+  `addTrees` / `removeTrees`: indices reused, trunks solid through `treecolliders.js`; phones plant half the park and
+  woods trees). The core's lamp map gives no light past its edge (clamped, it ran out in streaks). Tiles within `radius` of the camera load,
   nearest first; past `radius + keep` they go (geometry, textures, materials and colliders freed). Everywhere else
   the far land (one BatchedMesh, an instance per tile, hidden where the tile is drawn in full) keeps the island's
   shape to the horizon. `settle(x, z)` waits for the ground round a spot (the load, `?pos`, teleports), the
@@ -68,16 +73,22 @@ streamed by 1 km tile around the player (`world/island.js`), built without touch
 - **Physics**: each tile adds a Rapier height field (land 0, ponds, deep water, land under every carriageway) and
   its buildings as four trimeshes (a quarter's tree builds in a frame); the core's boundary walls are off (`addGround(..., { walls: false })`), and the core's
   procedural outskirts (filler estates past its edge) are skipped (their random draws still run: the core is
-  unchanged). Seaways' sea floor spans the island.
+  unchanged). Seaways' sea floor spans the island. `city.isWater` past the core asks the loaded tiles (their mask's
+  water and ponds, a bit a 4 m texel): the coast out there is water to the player, boats and people.
 - **Map**: `ui/mapRender.js` `IslandMap` draws the island under the core's map as vectors (coast, water and green as
   Path2Ds culled by box; zoomed out the main roads, zoomed in every street of the 1 km cells in view, packed in typed
   arrays; loaded the first time a view reaches past the core); the map pans and zooms out over the whole island,
-  titled Singapore.
+  titled Singapore. From 0.25 px/m the buildings of the tiles in view (read from the tile files, 24 kept); further out a
+  built-up tone along the streets, so the core does not stand out as a pale rectangle.
+- Not out there yet: traffic (it drives the core's lane graph, `roadnet.js`; the tiles carry road pieces, not lanes and
+  their junction links) and flyovers (the tiles' roads lie flat: their data flags a bridge but carries no layer or
+  height, so interchanges cross at grade).
 - Off with `?noisland`. Phones (Low) get all of it with a smaller ring (radius 900 m, kept to 1200 m), and no tiles
   during the load (they stream in once playing, off the load's memory peak). Measured with `tests/mobile/iphone.mjs --at x,z` (the play checks out in the outer
   world), `tests/scratch/islandtour.mjs` (12 far places and back: buffers, textures and heap return to where they
   were), `tests/scratch/island.mjs` (drives out across the core's edge: the car stays on the road; frame times and the
-  island's longest steps) and `tests/scratch/islandshots.mjs`.
+  island's longest steps), `tests/scratch/islandwater.mjs` (isWater against the tiles round a coast; a swim off it)
+  and `tests/scratch/islandshots.mjs` (`--q low --vp 844x390`: the phone).
 
 ## Shared runtime contracts
 - `src/gfx/globals.js` exports shared uniform objects (`U.time`, `U.night` 0..1, `U.rain` 0..1, `U.wet`, `U.sunDir`, `U.wind`) — any custom shader may reference them; the engine updates them every frame.

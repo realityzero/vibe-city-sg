@@ -333,7 +333,7 @@ export class Game {
     await this.mark('city data + mask');
     // the rest of the island round the core, streamed by tile (its index and far land load while the landmarks build)
     // (phones: a smaller ring, tested with tests/mobile/iphone.mjs --at)
-    const island = params.has('noisland') ? null : new Island(this, this.R.q === QUALITY.low ? { radius: 900, keep: 300 } : { radius: 2200, keep: 600 });
+    const island = params.has('noisland') ? null : new Island(this, this.R.q === QUALITY.low ? { radius: 900, keep: 300, thin: 0.5 } : { radius: 2200, keep: 600 });
     const islandP = island?.init().then(() => island, e => { console.warn('outer world failed', e); island.group.removeFromParent(); return null; });
     // landmarks first: they tell the city builder which OSM buildings to skip
     prog(0.08, 'Sculpting Marina Bay Sands');
@@ -349,6 +349,7 @@ export class Game {
     await this.mark('landmarks');
     const clearings = (landmarks?.clearings || []).map(({ x, z, r }) => ({ x, z, r })); // (no street furniture on a landmark's plaza)
     this.island = await islandP ?? null;
+    this.city.outer = this.island; // (its water: city.isWater past the core)
     await this.mark('outer world index');
     const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], crowned: landmarks?.crowned || [], facades: landmarks?.facades, placed: landmarks?.furniture, woods: landmarks?.woods, island: !!this.island, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
     console.log('city', JSON.stringify(stats));
@@ -486,7 +487,7 @@ export class Game {
     this.worldReady = true;
     prog(1, 'Ready');
     // the whole island for the map and radar, once a view needs it (mapRender.js MapData._wantIsland)
-    if (this.island && this.ui.radar.map) this.ui.radar.map.loadIsland = () => IslandMap.load('/data/island/map.bin');
+    if (this.island && this.ui.radar.map) this.ui.radar.map.loadIsland = () => IslandMap.load('/data/island/map.bin', this.island.index.tiles);
     console.log('world ready in', Math.round(performance.now() - t0), 'ms; texture sources released', JSON.stringify(releasedTextureStats()));
     if (params.get('pos')) { const v = params.get('pos').split(',').map(Number); await this.island?.settle(v[0], v[1]); this.player.teleport(new THREE.Vector3(v[0], 0, v[1]), v[2] || 0); }
   }

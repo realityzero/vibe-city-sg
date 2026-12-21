@@ -116,7 +116,12 @@ export class City {
     if (i < 0 || j < 0 || i >= this.maskW || j >= this.maskH) return ch === 0 ? 255 : 0;
     return this.mask[(j * this.maskW + i) * 3 + ch];
   }
-  isWater(x, z) { return this.maskAt(x, z) < 160; }
+  /** past the core's mask, the outer world's (world/island.js, set by the game once loaded) */
+  isWater(x, z) {
+    const M = this.meta, i = Math.round((x - M.xmin) / M.res - 0.5), j = Math.round((z - M.zmin) / M.res - 0.5);
+    if (i < 0 || j < 0 || i >= this.maskW || j >= this.maskH) return !!this.outer?.isWater(x, z);
+    return this.mask[(j * this.maskW + i) * 3] < 160;
+  }
   /** signed distance (m, + over water) to the drawn waterline: the ground shader's edge (the water class's edge distance
    * in the mask's alpha, interpolated between texel centres), not the 2 m texel isWater answers by */
   waterEdge(x, z) {

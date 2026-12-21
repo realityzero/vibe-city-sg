@@ -152,6 +152,7 @@ export class Props {
     this.corona.count = 0; this.corona.frustumCulled = false; this.corona.renderOrder = 1.5; this.corona.name = 'lampCorona';
     game.scene.add(this.corona);
     this.lampAt = new THREE.Vector3(1e9, 0, 0); this.lampNight = -1;
+    this.outerLamps = new Map();
     // street-light map: every lamp head (arm reaches 2.1 m over the road), plus brighter junction lighting
     this.light = new LightMap(city.meta);
     for (const l of lamps) this.light.add(l.x - Math.sin(l.yaw) * 2.1, l.z - Math.cos(l.yaw) * 2.1, 9, 1);
@@ -258,6 +259,18 @@ export class Props {
     this.light.upload(); // StreetDetail adds its linkway/bridge lights and uploads again
   }
 
+  /** the outer world's lamps of one tile (world/island.js), x, z, yaw each: drawn with the core's while it is loaded */
+  addLamps(key, xzy) {
+    const n = xzy.length / 3, M = new Float32Array(n * 16), box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) {
+      const x = xzy[i * 3], z = xzy[i * 3 + 1];
+      _q.setFromAxisAngle(UP, xzy[i * 3 + 2]); _p.set(x, 0, z); _m.compose(_p, _q, _s).toArray(M, i * 16);
+      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z);
+    }
+    this.outerLamps.set(key, { M, box }); this.lampAt.x = 1e9;
+  }
+  removeLamps(key) { this.outerLamps.delete(key); this.lampAt.x = 1e9; }
+
   // refill the lamp instances around the camera (poles near, heads further out once they glow)
   refreshLamps(cam, night) {
     const POLE_R = 650, HEAD_R = night ? 1800 : POLE_R;
@@ -270,6 +283,14 @@ export class Props {
         const l = this.lamps[i], d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2;
         if (d2 < POLE_R * POLE_R && np < capP) pa.set(this.lampM[i], 16 * np++);
         if (d2 < HEAD_R * HEAD_R && nh < capH) ha.set(this.lampM[i], 16 * nh++);
+      }
+    }
+    for (const { M, box } of this.outerLamps.values()) {
+      if (Math.max(box[0] - cam.x, cam.x - box[2], box[1] - cam.z, cam.z - box[3]) > HEAD_R) continue;
+      for (let o = 0; o < M.length; o += 16) {
+        const d2 = (M[o + 12] - cam.x) ** 2 + (M[o + 14] - cam.z) ** 2;
+        if (d2 < POLE_R * POLE_R && np < capP) pa.set(M.subarray(o, o + 16), 16 * np++);
+        if (d2 < HEAD_R * HEAD_R && nh < capH) ha.set(M.subarray(o, o + 16), 16 * nh++);
       }
     }
     // traffic lights within 450 m
