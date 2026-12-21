@@ -191,19 +191,21 @@ export class Island {
       add(g.land, t.groundMats[0], { shadow: false, order: 0.4 });
       add(g.shore, t.groundMats[1], { shadow: false, order: 0.4 });
     }
-    // its lamp posts (world/props.js draws them with the core's) and trees (world/vegetation.js, solid as the core's)
-    const G = this.game;
-    if (S?.lamps.length) { G.props?.addLamps(t.key, S.lamps); t.lamps = true; }
-    if (S?.trees.length && G.veg) { t.trees = G.veg.addTrees(S.trees); G.treeColliders?.addTrees(t.trees); }
-    if (S) m.street = null;
     t.meshes = meshes; t.state = STATE.shown;
     const fi = this.farInst.get(t.key); if (fi !== undefined) this.far.setVisibleAt(fi, false);
     this.stats.loaded++;
   }
 
-  /** one collider a call: the ground's height field, then the buildings a quarter of the tile at a time */
+  /** one step a call: the tile's lamp posts (world/props.js draws them with the core's) and trees (world/vegetation.js,
+   *  solid as the core's), then the colliders: the ground's height field, the buildings a quarter of the tile at a time */
   _solidify(t) {
-    const P = this.game.physics, m = t.msg;
+    const P = this.game.physics, m = t.msg, G = this.game, S = m.street;
+    if (S) {
+      if (S.lamps.length) { G.props?.addLamps(t.key, S.lamps); t.lamps = true; }
+      if (S.trees.length && G.veg) { t.trees = G.veg.addTrees(S.trees); G.treeColliders?.addTrees(t.trees); }
+      m.street = null;
+      return;
+    }
     t.colliders ??= [];
     if (m.heights) {
       const { heights, n } = m.heights, R = P.R;

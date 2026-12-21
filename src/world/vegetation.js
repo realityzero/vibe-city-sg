@@ -1251,7 +1251,8 @@ export class Vegetation {
   /** room for `more` trees past this.count */
   _grow(more) {
     const need = this.count + more; if (need <= this.types.length) return;
-    const cap = need + 4096, g = (a, per) => { const b = new a.constructor(cap * per); b.set(a); return b; };
+    // (a quarter more each time: a few copies of the city's arrays while the outer world's tiles first come in)
+    const cap = Math.max(need + 4096, Math.ceil(this.types.length * 1.25)), g = (a, per) => { const b = new a.constructor(cap * per); b.set(a); return b; };
     this.types = g(this.types, 1); this.pos = g(this.pos, 2); this.scale = g(this.scale, 1); this.matrices = g(this.matrices, 16);
     this._iAll = { iA: g(this._iAll.iA, 4), iB: g(this._iAll.iB, 4) };
   }
