@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { twinMaterial, createGroundMaterial, FACADE_REC_W } from '../gfx/materials.js';
 import { toGeometry, cullChunksKeepList, disposeArray, emptyIndex } from './city.js';
 import { FILTER } from '../physics/physics.js';
-import { ISLAND_TILE } from './islandFormat.js';
+import { ISLAND_TILE, ISLAND_RES } from './islandFormat.js';
 
 const T = ISLAND_TILE;
 const BASE = '/data/island/';
@@ -15,6 +15,14 @@ const BASE = '/data/island/';
 /** a tile's lifecycle: wanted -> loading (in the worker) -> built (geometry back) -> shown (meshes in the scene) ->
  *  solid (colliders in the physics world); dropping it from any state frees what it holds */
 const STATE = { loading: 1, built: 2, shown: 3, solid: 4 };
+
+/** the ground mask's water and ponds (R under 160, as city.isWater) as one bit a texel: kept while the tile is loaded
+ *  (the mask itself goes to the GPU) */
+function waterBits(mask, n) {
+  const bits = new Uint8Array(Math.ceil(n * n / 8));
+  for (let k = 0; k < n * n; k++) if (mask[k * 4] < 160) bits[k >> 3] |= 1 << (k & 7);
+  return { bits, n };
+}
 
 export class Island {
   /** radius: tiles whose square comes within this many metres of the player are loaded; kept until radius + keep;
@@ -172,7 +180,9 @@ export class Island {
     t.roadMat = this._litBy(twinMaterial(this.mats.roads), light);
     add(m.roads, t.roadMat, { shadow: false });
     if (m.ground) {
-      const g = m.ground, tex = new THREE.DataTexture(g.mask, g.size, g.size, THREE.RGBAFormat, THREE.UnsignedByteType);
+      const g = m.ground;
+      t.water = waterBits(g.mask, g.size);
+      const tex = new THREE.DataTexture(g.mask, g.size, g.size, THREE.RGBAFormat, THREE.UnsignedByteType);
       tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true; tex.userData.releaseSource = true; tex.name = 'islandGround';
       t.groundTex = tex;
@@ -219,6 +229,13 @@ export class Island {
     for (const c of t.colliders || []) this.game.physics.world.removeCollider(c, false);
     const fi = this.farInst.get(k); if (fi !== undefined && t.state >= STATE.shown) this.far.setVisibleAt(fi, true);
     this.stats.freed++;
+  }
+
+  /** open water or a pond at (x, z) in a loaded tile (city.isWater past the core's edge); unloaded tiles are land */
+  isWater(x, z) {
+    const ti = Math.floor(x / T), tj = Math.floor(z / T), w = this.tiles.get(`${ti},${tj}`)?.water; if (!w) return false;
+    const k = Math.floor((z - tj * T) / ISLAND_RES) * w.n + Math.floor((x - ti * T) / ISLAND_RES);
+    return (w.bits[k >> 3] >> (k & 7) & 1) === 1;
   }
 
   /** resolves once every tile wanted round (x, z) is solid (a teleport, the load: the ground is there to land on);
