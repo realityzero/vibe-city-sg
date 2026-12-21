@@ -96,9 +96,14 @@ class Geo {
     this.nM = F32_NORMALS ? 0 : fine ? 32767 : 127; // normals' packing scale (0: floats)
     if (this.nM) this.b.normal = new Buf(256, this.nM > 127 ? Int16Array : Int8Array);
     if (layout.color) { this.b.color = new Buf(256, Uint16Array); this.cS = layout === ROOF_LAYOUT ? 0.5 : 1; }
+    this.kLit = layout === SIMPLE_LAYOUT; // (structures: a colour of 2k + albedo is self-lit k, as City cityColors packs it)
   }
   nrm(x, y, z) { if (this.nM) packNormal(this.b.normal, x, y, z, this.nM); else this.b.normal.p3(x, y, z); }
-  col(c) { const s = this.cS; this.b.color.p4(qc(c[0] * s), qc(c[1] * s), qc(c[2] * s), 65535); }
+  col(c) {
+    const s = this.cS;
+    if (this.kLit && c[0] >= 2) { const k = Math.floor(c[0] * 0.5); this.b.color.p4(qc(c[0] - 2 * k), qc(c[1] - 2 * k), qc(c[2] - 2 * k), Math.round(65535 * (1 - Math.min(k, 15) / 16))); return; }
+    this.b.color.p4(qc(c[0] * s), qc(c[1] * s), qc(c[2] * s), 65535);
+  }
   // v: object of arrays per attribute name (the general form; the hot paths use the positional writers below)
   vert(v) { for (const k in this.layout) { if (k === 'aRec') this.b.aRec.p1(recIndex(v.aF1, v.aF2)); else if (k === 'normal') this.nrm(v.normal[0], v.normal[1], v.normal[2]); else if (k === 'color') this.col(v.color); else this.b[k].pa(v[k]); } return this.vc++; }
   /** WALL_LAYOUT vertex: position, normal n[3], colour col[3], aWall (u, v), facade record (f1, f2) */
@@ -1598,11 +1603,18 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
   // bridge structure: deck sides, parapets, pillars + physics decks
   TAG = 's.bridge';
   const concrete = srgbToLin(c3(0xb9b6ae)), concreteDark = srgbToLin(c3(0x8d8a83));
+  // a high deck's parapets at night: above the lamp field's reach (gfx/lampfield.js, gone by 12 m) they take their own
+  // lamps' spill as a faint glow (self-lit k = 1: createStructMaterial), so a viaduct over the bay is traced by a pale
+  // line under its row of lamps, the girder below it dark, instead of a black bar
+  const concreteLit = concrete.map(v => v + 2);
   const onDeck = otherDeckAt(roads);
+  // a drive deck's depth under its surface: a flyover's 1.1 m slab, deepening to a 2.4 m girder over the long spans of
+  // a high viaduct (by the height where it stands, so it runs on unbroken from one OSM piece to the next)
+  const deckDepth = (isDrive, y) => isDrive ? 1.1 + 1.3 * Math.min(1, Math.max(0, (y - 8) / 12)) : 0.5;
   for (const { r, info, ch, isDrive } of elevatedParts) {
     const { P, Y, hw } = info; const s = ch.struct;
     const maxY = Math.max(...Y);
-    const thick = isDrive ? 1.1 : 0.5, parH = isDrive ? 0.95 : 1.1;
+    const parH = isDrive ? 0.95 : 1.1;
     // mitred offsets at each vertex (as the road ribbon): the side faces, parapets and deck collider follow the ribbon
     // round bends instead of leaving a wedge open on the outside of each one (wheels and lanes fell into them)
     const n = P.length, MX = new Float64Array(n), MZ = new Float64Array(n);
@@ -1620,7 +1632,8 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
     for (let i = 0; i < n - 1; i++) {
       const [ax, az] = P[i], [bx, bz] = P[i + 1]; const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) continue;
       const rx = -dz / l, rz = dx / l; const ya = Y[i] + 0.05, yb = Y[i + 1] + 0.05;
-      const bottomA = Math.max(maxY > 2.5 ? ya - thick : -1.6, -1.6), bottomB = Math.max(maxY > 2.5 ? yb - thick : -1.6, -1.6);
+      const thickA = deckDepth(isDrive, ya), thickB = deckDepth(isDrive, yb);
+      const bottomA = Math.max(maxY > 2.5 ? ya - thickA : -1.6, -1.6), bottomB = Math.max(maxY > 2.5 ? yb - thickB : -1.6, -1.6);
       const A = d => [ax + MX[i] * d, az + MZ[i] * d], B = d => [bx + MX[i + 1] * d, bz + MZ[i + 1] * d];
       for (const side of [-1, 1]) {
         const [aox, aoz] = A(hw * side), [box, boz] = B(hw * side), [aix, aiz] = A((hw - 0.3) * side), [bix, biz] = B((hw - 0.3) * side);
@@ -1632,10 +1645,14 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
           const t0 = k0 / pieces, t1 = k1 / pieces, at = (p, q, t) => p + (q - p) * t; k0 = k1;
           const o0 = [at(aox, box, t0), at(aoz, boz, t0)], o1 = [at(aox, box, t1), at(aoz, boz, t1)], i0 = [at(aix, bix, t0), at(aiz, biz, t0)], i1 = [at(aix, bix, t1), at(aiz, biz, t1)];
           const y0 = at(ya, yb, t0), y1 = at(ya, yb, t1), u0 = at(bottomA, bottomB, t0), u1 = at(bottomA, bottomB, t1);
-          // outer side face
-          quadGeo(s, [o0[0], u0, o0[1]], [o1[0], u1, o1[1]], [o1[0], y1 + parH, o1[1]], [o0[0], y0 + parH, o0[1]], [rx * side, 0, rz * side], concrete);
+          // outer side face (on a high deck: the girder, then its parapet above the deck, lit)
+          const lit = isDrive && Math.min(y0, y1) > 12, pc = lit ? concreteLit : concrete;
+          if (lit) {
+            quadGeo(s, [o0[0], u0, o0[1]], [o1[0], u1, o1[1]], [o1[0], y1, o1[1]], [o0[0], y0, o0[1]], [rx * side, 0, rz * side], concrete);
+            quadGeo(s, [o0[0], y0, o0[1]], [o1[0], y1, o1[1]], [o1[0], y1 + parH, o1[1]], [o0[0], y0 + parH, o0[1]], [rx * side, 0, rz * side], pc);
+          } else quadGeo(s, [o0[0], u0, o0[1]], [o1[0], u1, o1[1]], [o1[0], y1 + parH, o1[1]], [o0[0], y0 + parH, o0[1]], [rx * side, 0, rz * side], concrete);
           // inner parapet face
-          quadGeo(s, [i1[0], y1, i1[1]], [i0[0], y0, i0[1]], [i0[0], y0 + parH, i0[1]], [i1[0], y1 + parH, i1[1]], [-rx * side, 0, -rz * side], concrete);
+          quadGeo(s, [i1[0], y1, i1[1]], [i0[0], y0, i0[1]], [i0[0], y0 + parH, i0[1]], [i1[0], y1 + parH, i1[1]], [-rx * side, 0, -rz * side], pc);
           // parapet top
           quadGeo(s, [i0[0], y0 + parH, i0[1]], [i1[0], y1 + parH, i1[1]], [o1[0], y1 + parH, o1[1]], [o0[0], y0 + parH, o0[1]], [0, 1, 0], concrete);
           // physics: parapet walls
@@ -1644,22 +1661,18 @@ async function build({ cityUrl, groundUrl, exclusions = [], clearings = [], pain
       }
       const [aLx, aLz] = A(-hw), [aRx, aRz] = A(hw), [bLx, bLz] = B(-hw), [bRx, bRz] = B(hw);
       // underside
-      if (maxY > 2.5) quadGeo(s, [aRx, ya - thick, aRz], [bRx, yb - thick, bRz], [bLx, yb - thick, bLz], [aLx, ya - thick, aLz], [0, -1, 0], concreteDark);
+      if (maxY > 2.5) quadGeo(s, [aRx, ya - thickA, aRz], [bRx, yb - thickB, bRz], [bLx, yb - thickB, bLz], [aLx, ya - thickA, aLz], [0, -1, 0], concreteDark);
       // physics: deck
       physQuad(ch, [aLx, ya, aLz], [aRx, ya, aRz], [bRx, yb, bRz], [bLx, yb, bLz]);
-      // pillars
-      for (let d = 0; d < l; d += 2) {
+      // a footbridge's columns (a carriageway's piers: below, one row per viaduct)
+      if (!isDrive) for (let d = 0; d < l; d += 2) {
         const sAt = S + d; const yy = ya + (yb - ya) * (d / l);
-        // taller decks stand on stouter, further-apart piers (the 27 m Benjamin Sheares viaduct ~2.7 m, every ~43 m)
-        if (yy > 3.5 && sAt - lastPillar > Math.max(32, yy * 1.6)) {
-          lastPillar = sAt; const px = ax + dx * d / l, pz = az + dz * d / l, ph = 0.7 + yy * 0.025;
-          if (isDrive) { boxGeo(s, px - rx * hw * 0.45, -1.6, pz - rz * hw * 0.45, ph, yy - thick + 1.6, ph, concrete); if (hw > 6) boxGeo(s, px + rx * hw * 0.45, -1.6, pz + rz * hw * 0.45, ph, yy - thick + 1.6, ph, concrete); }
-          else boxGeo(s, px, -1.6, pz, 0.25, yy - thick + 1.6, 0.25, concrete);
-        }
+        if (yy > 3.5 && sAt - lastPillar > Math.max(32, yy * 1.6)) { lastPillar = sAt; boxGeo(s, ax + dx * d / l, -1.6, az + dz * d / l, 0.25, yy - thickA + 1.6, 0.25, concrete); }
       }
       S += l;
     }
   }
+  viaductPiers(elevatedParts.filter(e => e.isDrive), deckDepth, concrete);
 
   // ================= SEAWALLS (marching squares on the drawn waterline) =================
   // The ground shader draws the water's edge where the water class's edge distance (the mask's alpha, see
@@ -1886,6 +1899,105 @@ function thinQuadGeo(g, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, 
 }
 const _tn = [0, 0, 0];
 function thinVert(g, x, y, z, qx, qy, qz, col) { _tn[0] = (qx - x) / 2; _tn[1] = (qy - y) / 2; _tn[2] = (qz - z) / 2; g.sv(x, y, z, _tn, col); }
+/** a four-sided prism standing on (x, z) from y0 to y1, its sides along (ux, uz) and across it: half sizes a (along)
+ * and b (across) at its foot (a0, b0) and at its head (a1, b1); capped on top and, for a beam seen from below, under */
+function prismGeo(g, x, z, ux, uz, y0, y1, a0, b0, a1, b1, col, under = false) {
+  const P = (a, b, y) => [x + ux * a - uz * b, y, z + uz * a + ux * b];
+  const lo = [P(-a0, -b0, y0), P(a0, -b0, y0), P(a0, b0, y0), P(-a0, b0, y0)], hi = [P(-a1, -b1, y1), P(a1, -b1, y1), P(a1, b1, y1), P(-a1, b1, y1)];
+  for (let k = 0; k < 4; k++) {
+    const j = (k + 1) & 3, mx = (lo[k][0] + lo[j][0]) / 2 - x, mz = (lo[k][2] + lo[j][2]) / 2 - z, ml = Math.hypot(mx, mz) || 1;
+    quadGeo(g, lo[k], lo[j], hi[j], hi[k], [mx / ml, 0, mz / ml], col);
+  }
+  quadGeo(g, hi[0], hi[1], hi[2], hi[3], N_UP, col);
+  if (under) quadGeo(g, lo[0], lo[1], lo[2], lo[3], N_DOWN, col);
+}
+/** Piers for the raised carriageways (parts: the city builder's elevated drive decks, { r, info: { P, Y, hw }, ch }):
+ * one row under each viaduct, not one per carriageway or per OSM piece. Every span along the structure (a 27 m deck:
+ * ~65 m; the Benjamin Sheares Bridge crosses 1.75 km in 23) a trestle stands square to it under every carriageway
+ * that runs alongside there (the twin decks of an expressway, a slip road in its taper), its legs tapering up to one
+ * cross-head under their soffits, tied halfway up on a tall one (Sheares' "H" trestles). The pieces are walked end to
+ * end, the widest first; a point of a deck already carried by a trestle less than a span away gets none of its own. */
+function viaductPiers(parts, depth, col) {
+  const C = 40, cellOf = (x, z) => Math.floor(x / C) * 100003 + Math.floor(z / C);
+  const segs = new Map(), sups = new Map();
+  const put = (m, x0, z0, x1, z1, v) => {
+    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) {
+      const k = i * 100003 + j; let l = m.get(k); if (!l) m.set(k, l = []); l.push(v);
+    }
+  };
+  for (const e of parts) {
+    const { P, Y, hw } = e.info;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[i + 1];
+      const r = hw + 30; // (found from a trestle's cross-section anywhere up to its 50 m)
+      put(segs, Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r, [ax, az, bx, bz, Y[i], Y[i + 1], hw, e]);
+    }
+  }
+  // the pieces end to end (a chain follows the piece that starts where the last one ended), widest carriageways first
+  const key = p => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+  const starts = new Map(), ends = new Set(parts.map(e => key(e.info.P[e.info.P.length - 1])));
+  for (const e of parts) { const k = key(e.info.P[0]); let l = starts.get(k); if (!l) starts.set(k, l = []); l.push(e); }
+  const byWidth = parts.slice().sort((a, b) => b.info.hw - a.info.hw), done = new Set(), order = [];
+  for (const pass of [0, 1]) for (const head of byWidth) {
+    if (done.has(head) || (pass === 0 && ends.has(key(head.info.P[0])))) continue;
+    for (let e = head; e && !done.has(e);) {
+      done.add(e); order.push(e);
+      const next = starts.get(key(e.info.P[e.info.P.length - 1])) || [];
+      e = next.find(o => !done.has(o) && o.r.c === e.r.c) || next.find(o => !done.has(o));
+    }
+  }
+  const carried = (x, z, y, tx, tz, hw, span) => {
+    for (let i = Math.floor((x - span) / C); i <= Math.floor((x + span) / C); i++) for (let j = Math.floor((z - span) / C); j <= Math.floor((z + span) / C); j++)
+      for (const [sx, sz, sy] of sups.get(i * 100003 + j) || []) {
+        const ox = sx - x, oz = sz - z;
+        if (ox * ox + oz * oz < span * span && Math.abs(-ox * tz + oz * tx) < hw && Math.abs(sy - y) < 4) return true;
+      }
+    return false;
+  };
+  for (const e of order) {
+    const { P, Y, hw } = e.info, s = e.ch.struct;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) continue;
+      const tx = dx / l, tz = dz / l, nx = -tz, nz = tx;
+      for (let d = 0; d < l; d += 2) {
+        const x = ax + dx * d / l, z = az + dz * d / l, y = Y[i] + (Y[i + 1] - Y[i]) * d / l + 0.05, span = Math.max(32, y * 2.4);
+        if (y < 3.5 || carried(x, z, y, tx, tz, hw, span)) continue;
+        // the carriageways alongside: parallel, level with this one, their centrelines up to 10 m clear of its edge
+        const near = new Map([[e, { o: 0, hw, y, x, z }]]);
+        for (const [qx0, qz0, qx1, qz1, qy0, qy1, qhw, o] of segs.get(cellOf(x, z)) || []) {
+          if (o === e) continue;
+          const vx = qx1 - qx0, vz = qz1 - qz0, L2 = vx * vx + vz * vz; if (L2 < 1e-4) continue;
+          const L = Math.sqrt(L2); if (Math.abs((vx * tx + vz * tz) / L) < 0.9) continue;
+          // where the cross-section through (x, z) cuts that centreline
+          const den = vx * nz - vz * nx; if (Math.abs(den) < 1e-6) continue;
+          const u = ((x - qx0) * nz - (z - qz0) * nx) / den; if (u < 0 || u > 1) continue;
+          const qx = qx0 + vx * u, qz = qz0 + vz * u, off = (qx - x) * nx + (qz - z) * nz, qy = qy0 + (qy1 - qy0) * u + 0.05;
+          if (Math.abs(off) < 2.5 || Math.abs(off) > hw + qhw + 10 || Math.abs(qy - y) > 2.5) continue;
+          const prev = near.get(o); if (!prev || Math.abs(off) < Math.abs(prev.o)) near.set(o, { o: off, hw: qhw, y: qy, x: qx, z: qz });
+        }
+        // (no wider than 50 m: the farthest carriageways stand on their own)
+        const m = [...near.values()].sort((p, q) => Math.abs(p.o) - Math.abs(q.o));
+        let lo = 0, hi = 0, top = Infinity, k = 0;
+        for (; k < m.length; k++) {
+          const nlo = Math.min(lo, m[k].o - m[k].hw), nhi = Math.max(hi, m[k].o + m[k].hw);
+          if (k && nhi - nlo > 50) break;
+          lo = nlo; hi = nhi; top = Math.min(top, m[k].y - depth(true, m[k].y));
+        }
+        m.length = k;
+        for (const q of m) put(sups, q.x, q.z, q.x, q.z, [q.x, q.z, q.y]);
+        const W = hi - lo, legs = W < 16 ? 1 : W < 40 ? 2 : 3, capH = 1.0 + 0.04 * y, foot = -1.6, legTop = top - capH;
+        const cx = (o) => x + nx * o, cz = (o) => z + nz * o;
+        const a0 = 0.7 + y * 0.012, b0 = Math.max(0.5 + y * 0.02, legs === 1 ? W * 0.07 : 0);
+        for (let g = 0; g < legs; g++) { const o = lo + W * (g + 0.5) / legs; prismGeo(s, cx(o), cz(o), tx, tz, foot, legTop, a0, b0, a0 * 0.8, b0 * 0.7, col); }
+        prismGeo(s, cx((lo + hi) / 2), cz((lo + hi) / 2), tx, tz, legTop, top, 1.1, W / 2 - 0.3, 1.1, W / 2 - 0.3, col, true);
+        if (legs > 1 && legTop - foot > 14) {
+          const o0 = lo + W / (2 * legs), o1 = hi - W / (2 * legs), ty = foot + (legTop - foot) * 0.45;
+          prismGeo(s, cx((o0 + o1) / 2), cz((o0 + o1) / 2), tx, tz, ty - 0.7, ty + 0.7, 0.6, (o1 - o0) / 2, 0.6, (o1 - o0) / 2, col, true);
+        }
+      }
+    }
+  }
+}
 function boxGeo(g, x, y, z, hx, h, hz, col, top = true) {
   const x0 = x - hx, x1 = x + hx, z0 = z - hz, z1 = z + hz, y0 = y, y1 = y + h;
   quadGeo(g, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], col);
