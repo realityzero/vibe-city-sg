@@ -13,6 +13,7 @@ import { nextTask } from '../core/nextTask.js';
 import { PONTOON_DECK } from '../core/constants.js';
 import { bayPontoons } from './pontoons.js';
 import { otherDeckAt } from './deckoverlap.js';
+import { leafAtlas, tileUV, SOLID_UV } from './vegetation.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -29,6 +30,77 @@ const ABBR = [[/\bRoad\b/g, 'Rd'], [/\bStreet\b/g, 'St'], [/\bAvenue\b/g, 'Ave']
   [/\bPlace\b/g, 'Pl'], [/\bTerrace\b/g, 'Ter'], [/\bSquare\b/g, 'Sq'], [/\bExpressway\b/g, 'Expwy'], [/\bHighway\b/g, 'Hwy'], [/\bJalan\b/g, 'Jln'], [/\bLorong\b/g, 'Lor'], [/\bCentral\b/g, 'Ctrl']];
 const abbr = n => ABBR.reduce((s, [a, b]) => s.replace(a, b), n);
 function hash(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+
+// One 2.4 m bay of quay railing (local +z along it): a 5 cm post at each end, a handrail and a mid rail. Each vertex
+// carries its member's axis (aCore.xyz, level with it) and half thickness (aCore.w; negative on a post) for
+// railMaterial, which holds every member at least a pixel wide: thinned to their true 3-6 cm they went under a pixel
+// a few metres out and shimmered along the promenades.
+function railBayGeometry() {
+  const members = [[0.05, 1.04, 0.05, 0, 0.52, 0, 0x7d8587, true], [0.05, 1.04, 0.05, 0, 0.52, 2.4, 0x7d8587, true],
+    [0.06, 0.05, 2.4, 0, 1.015, 1.2, 0x8b9395, false], [0.03, 0.03, 2.4, 0, 0.5, 1.2, 0x7d8587, false]];
+  const geo = mergeGeometries(members.map(([w, h, d, x, y, z, hex, post]) => {
+    const g = box(w, h, d, x, y, z, hex), p = g.attributes.position.array, core = new Float32Array(p.length / 3 * 4);
+    for (let i = 0, j = 0; i < p.length; i += 3, j += 4) {
+      if (post) core.set([x, p[i + 1], z, -Math.min(w, d) / 2], j); else core.set([x, y, p[i + 2], Math.min(w, h) / 2], j);
+    }
+    g.setAttribute('aCore', new THREE.BufferAttribute(core, 4));
+    return g;
+  }));
+  return geo;
+}
+// the railings' steel: a member under a pixel wide is drawn a pixel wide, about its axis. The posts go when they would
+// stand under ~5 px apart (a far railing reads as its rails, not as a comb of 1 px posts merging into a grey band)
+function railMaterial(base) {
+  const m = base.clone(), uPxH = { value: 1000 };
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uPxH = uPxH;
+    sh.vertexShader = 'attribute vec4 aCore; uniform float uPxH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        vec4 c = modelViewMatrix * instanceMatrix * vec4(aCore.xyz, 1.0);
+        float px = max(-c.z, 0.1) * 2.0 / (projectionMatrix[1][1] * uPxH), hw = abs(aCore.w);
+        float keep = aCore.w < 0.0 ? smoothstep(4.0, 6.0, 2.4 / px) : 1.0;
+        transformed = aCore.xyz + (transformed - aCore.xyz) * max(1.0, 0.5 * px / hw) * keep;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'quayrail-hold-v1';
+  return { mat: m, track: r => { const rt = r.getRenderTarget(); uPxH.value = rt ? rt.height : r.getDrawingBufferSize(_rs).y; } };
+}
+const _rs = new THREE.Vector2();
+
+// One 2.4 m bay of a flyover's bougainvillea (local +z along the parapet, centred; +x out of its outer face; y = 0 the
+// deck): the trough hung on the parapet, a mass of leaves heaped on it and spilling down its face, ragged with leaf
+// cards and magenta bract sprays. The mass is two smooth-shaded swells in the leaves' own average colour (the body of
+// the shrub, so the run reads full from afar), the cards cut from the trees' leaf atlas (no texture of its own), turned
+// ~35 degrees either way along the run so they still read from a car on the deck, sighting along it; every card
+// shaded with one out-and-up normal, as the trees' clumps are, so the bay lights as one mass.
+function planterBayGeometry() {
+  const pos = [], nor = [], col = [], uv = [], N = new THREE.Vector3(1, 0.55, 0).normalize(), avg = leafAtlas().avg.dark;
+  const quad = (P, uvs, c) => { for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...P[k]); nor.push(N.x, N.y, N.z); col.push(...c); uv.push(...uvs[k]); } };
+  // solid pieces sample the atlas's opaque corner: the trough, and the swells of foliage (their normals the sphere's)
+  const solid = (g, c) => { g = g.toNonIndexed(); const p = g.attributes.position.array, n = g.attributes.normal.array; for (let i = 0; i < p.length; i += 3) { pos.push(p[i], p[i + 1], p[i + 2]); nor.push(n[i], n[i + 1], n[i + 2]); col.push(...c); uv.push(...SOLID_UV); } };
+  const tc = new THREE.Color(0x8c8579);
+  solid(new THREE.BoxGeometry(0.36, 0.36, 2.3).translate(0.2, 0.62, 0), [tc.r, tc.g, tc.b]);
+  solid(new THREE.SphereGeometry(1, 8, 3, 0, Math.PI * 2, 0, Math.PI * 0.62).scale(0.34, 0.3, 1.25).translate(0.22, 0.74, 0), avg.map(v => v * 0.95));
+  solid(new THREE.SphereGeometry(1, 8, 4).scale(0.17, 0.42, 1.12).translate(0.42, 0.5, 0.06), avg.map(v => v * 0.8));
+  // a card: centre (x, y, z), w x h, its plane turned `yaw` from facing +x and its top leant `lean` back over the trough
+  const card = (x, y, z, w, h, yaw, lean, tile, c) => {
+    const [u0, v0, u1, v1] = tileUV(tile), cy = Math.cos(yaw), sy = Math.sin(yaw), cl = Math.cos(lean), sl = Math.sin(lean);
+    const T = [-sy, 0, cy], B = [-sl * cy, cl, -sl * sy]; // across the card (along the run) and up it
+    const at = (a, b) => [x + T[0] * a * w / 2 + B[0] * b * h / 2, y + B[1] * b * h / 2, z + T[2] * a * w / 2 + B[2] * b * h / 2];
+    quad([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], c);
+  };
+  const leaf = [1.0, 1.08, 0.9], leafDeep = [0.8, 0.88, 0.74], bract = [1.0, 0.42, 0.86], bract2 = [0.95, 0.3, 0.72];
+  for (const [z, yaw] of [[-0.85, 0.5], [-0.25, -0.45], [0.35, 0.55], [0.95, -0.5]]) card(0.3, 1.0, z, 1.25, 0.9, yaw, 0.9, 'dark', leaf); // the heap
+  for (const [z, yaw, y] of [[-0.9, -0.6, 0.42], [-0.3, 0.6, 0.3], [0.3, -0.55, 0.38], [0.9, 0.6, 0.46]]) card(0.48, y, z, 1.05, 1.35, yaw, -0.15, 'dark', leafDeep); // the spill
+  for (const [z, yaw, y, s] of [[-1.0, 0.7, 0.9, 0.8], [-0.55, -0.6, 0.4, 0.7], [-0.1, 0.65, 0.95, 0.85], [0.3, -0.7, 0.25, 0.65], [0.7, 0.5, 0.75, 0.8], [1.1, -0.55, 0.45, 0.7]])
+    card(0.58, y, z, s, s * 1.15, yaw, 0.1, 'pink', s > 0.72 ? bract : bract2);
+  // and sprays lying over the heap's crown: the magenta a flyover's run shows from above and from afar
+  for (const [z, yaw] of [[-0.85, 0.35], [-0.25, -0.4], [0.35, 0.4], [0.9, -0.35]]) card(0.24, 1.0, z, 0.8, 0.7, yaw, 1.2, 'pink', bract);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
 
 // one InstancedMesh per prop type, holding only the instances near the camera. The ~55k placed instances are stored
 // struct-of-arrays (position, matrix, uv rows in typed arrays; grid cells hold indices): an object plus a 16-float
@@ -379,6 +451,10 @@ export class StreetDetail {
     // the footbridges' own copies: a material drawn both instanced (the near pools) and plain switches program at every
     // draw that changes between them, and three re-derives the program's parameters each time (~5 MB/s of garbage)
     this.bridgeMat = this.propMat.clone(); this.bridgeLightMat = this.lightMat.clone();
+    // the planters' foliage: the trees' leaf atlas, alpha-tested, both faces shaded with the card's own normal
+    this.planterMat = new THREE.MeshStandardMaterial({ map: leafAtlas().tex, alphaTest: 0.42, vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 });
+    this.planterMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); };
+    this.planterMat.customProgramCacheKey = () => 'planter-leaf-v1';
   }
 
   // ---------------------------------------------------------------- kerbs (+ linkways) in 300 m chunk meshes
@@ -851,7 +927,7 @@ export class StreetDetail {
   // ---------------------------------------------------------------- overhead pedestrian bridges
   buildBridges() {
     const net = this.game.roadnet, data = this.game.city.data, P = this.game.physics;
-    this.bridges = [];
+    this.bridges = []; this.footPlanters = [];
     const anchors = data.pois.filter(p => p.k === 'bus_stop' || p.k === 'subway_entrance');
     const cands = [];
     for (const e of net.edges) {
@@ -913,15 +989,8 @@ export class StreetDetail {
   // the bays round the camera are drawn, in one draw call), laid along both parapets of every raised carriageway
   // (the city builder's deck: parapet outer face hw out from the centreline, its top 1 m above the deck)
   buildViaductPlanters() {
-    // (blobs of leaves along the trough, flower sprays on them and trailing down its face: an uneven bay, and every
-    // instance a little taller or longer than the last, so the run doesn't read as a pattern)
-    const blob = (r, sx, sy, sz, x, y, z, hex) => colorGeo(new THREE.IcosahedronGeometry(r, 0).scale(sx, sy, sz).translate(x, y, z), hex);
-    const parts = [box(0.36, 0.36, 2.3, 0.2, 0.62, 0, 0x8c8579),
-      blob(0.42, 0.85, 0.55, 1.9, 0.25, 0.86, -0.62, 0x2f6a2a), blob(0.4, 0.9, 0.6, 1.8, 0.28, 0.88, 0.55, 0x3b7631),
-      blob(0.3, 0.8, 1.2, 1.6, 0.4, 0.6, 0.05, 0x2a5e27), // a trail of leaves down the trough's face
-      blob(0.22, 1.0, 0.6, 1.5, 0.31, 1.0, -0.25, 0xc81d7e), blob(0.2, 0.9, 1.6, 1.2, 0.44, 0.48, 0.75, 0xd83a8f)];
-    const geo = mergeGeometries(parts.map(g => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'color'].includes(k)) n.deleteAttribute(k); return n; }));
-    this.planters = this.pool(geo, this.propMat, { cap: 420, radius: 160, name: 'viaductplanter' });
+    // (every instance a little taller or longer than the last, so the run doesn't read as a pattern)
+    this.planters = this.pool(planterBayGeometry(), this.planterMat, { cap: 520, radius: 160, name: 'viaductplanter' });
     const roads = this.game.city.data.roads, onDeck = otherDeckAt(roads); // (none where the side runs onto another deck)
     for (const r of roads) {
       if (r.c >= 8 || !r.b || !r.y || (r.n && /^(The Helix|OCBC Skyway)$/i.test(r.n))) continue;
@@ -941,6 +1010,12 @@ export class StreetDetail {
         }
       }
     }
+    // and along the footbridges' parapets (buildBridge: each run's ends on its outer face, and which way is out)
+    for (const [ax, y, az, bx, bz, ox, oz] of this.footPlanters) {
+      const L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.round(L / 2.4)), tx = (bx - ax) / L, tz = (bz - az) / L;
+      const yaw = tz * ox - tx * oz > 0 ? yawOf(tx, tz) : yawOf(-tx, -tz); // (local +x, (tz, -tx) at yawOf(t), out)
+      for (let k = 0; k < m; k++) { const f = (k + 0.5) / m, x = ax + (bx - ax) * f, z = az + (bz - az) * f; this.planters.add(x, y, z, yaw, 1, 0.85 + 0.3 * hash(x, z), L / m / 2.4); }
+    }
   }
 
   // ---------------------------------------------------------------- quay railings
@@ -949,9 +1024,9 @@ export class StreetDetail {
   // Seen, not touched: swimmers still climb out over the quay edge
   buildQuayRailings() {
     const R = this.game.city.railings; if (!R) return;
-    const geo = mergeGeometries([box(0.05, 1.04, 0.05, 0, 0.52, 0, 0x7d8587), box(0.05, 1.04, 0.05, 0, 0.52, 2.4, 0x7d8587),
-      box(0.06, 0.05, 2.4, 0, 1.015, 1.2, 0x8b9395), box(0.03, 0.03, 2.4, 0, 0.5, 1.2, 0x7d8587)]);
-    this.railings = this.pool(geo, this.metalMat, { cap: 700, radius: 150, name: 'quayrail' });
+    const rail = railMaterial(this.metalMat);
+    this.railings = this.pool(railBayGeometry(), rail.mat, { cap: 700, radius: 150, name: 'quayrail' });
+    this.railings.mesh.onBeforeRender = rail.track;
     // (open where a pontoon's gangway comes up onto the quay or a link span onto a deck, world/pontoons.js)
     const city = this.game.city, pontoons = bayPontoons(city.data.pontoons || [], (x, z) => city.waterEdge(x, z) > 0);
     const ends = pontoons.flatMap(({ gangway: g }) => g ? [[g.from[0], g.from[2]], g.edge] : []);
@@ -1014,22 +1089,13 @@ export class StreetDetail {
       if (a < span / 2 - 0.05) out.push([a, span / 2]);
       return out;
     };
-    const inGap = (x, sz) => [-S, S].some(xc => dOf(xc) * sz > 0 && Math.abs(x - xc) < 1.3);
-    // deck + parapets + planters with bougainvillea
+    // deck + parapets; the bougainvillea troughs hung outside them are the flyovers' (buildViaductPlanters)
     parts.push(box(span, deckT, W, 0, deckY + deckT / 2, 0, concrete));
+    const world = (lx, lz) => [c.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), c.z - lx * Math.sin(yaw) + lz * Math.cos(yaw)];
     for (const sz of [-1, 1]) {
       for (const [a, b] of segs(sz)) {
         parts.push(box(b - a, 1.05, 0.16, (a + b) / 2, top + 0.52, sz * (W / 2 - 0.08), concrete));
-        if (b - a > 0.6) parts.push(box(b - a - 0.2, 0.42, 0.5, (a + b) / 2, top + 0.12, sz * (W / 2 + 0.25), 0x8c8579)); // planter trough hung outside
-      }
-      for (let x = -span / 2 + 0.6; x < span / 2 - 0.4; x += 0.55) {
-        if (inGap(x, sz)) continue;
-        // foliage blob + flowers spilling over the edge
-        const fx = x + (hash(x, sz) - 0.5) * 0.3;
-        const leaf = new THREE.IcosahedronGeometry(0.34 + hash(fx, 3) * 0.12, 0).scale(1.4, 0.8, 1).translate(fx, top + 0.45, sz * (W / 2 + 0.3));
-        parts.push(colorGeo(leaf, 0x2f6a2a));
-        const fl = new THREE.IcosahedronGeometry(0.22 + hash(fx, 7) * 0.12, 0).scale(1.3, 1.2, 0.8).translate(fx + 0.15, top + 0.35 - hash(fx, 9) * 0.5, sz * (W / 2 + 0.55));
-        parts.push(colorGeo(fl, hash(fx, sz + 2) > 0.5 ? 0xd8248c : 0xf05bb0));
+        if (b - a > 1.2) { const [ax, az] = world(a + 0.1, sz * W / 2), [bx, bz] = world(b - 0.1, sz * W / 2), [ox, oz] = world(0, sz); this.footPlanters.push([ax, top + 0.05, az, bx, bz, ox - c.x, oz - c.z]); }
       }
     }
     // roof: slightly arched metal on slim posts, light tubes underneath

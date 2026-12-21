@@ -86,7 +86,10 @@ export class Props {
       }
     }
     // raised carriageways (viaducts, flyovers, bridges): a lamp on the parapet every 40 m, sides alternating, its arm out
-    // over the lanes, standing at the deck's height; none where the parapet stands open onto a slip road's deck
+    // over the lanes, standing at the deck's height; none where the parapet stands open onto a slip road's deck. A high
+    // viaduct (over 15 m: Benjamin Sheares, the ECP's ramps) has them every 30 m on both its outer parapets, opposite
+    // each other, so a row of lamps traces each edge of its curve across the bay at night; none on a parapet with
+    // another deck alongside it at its height (the median between twin carriageways)
     const onDeck = otherDeckAt(city.data.roads);
     for (const r of city.data.roads) {
       if (!r.b || !r.y || r.c > 5) continue;
@@ -94,10 +97,13 @@ export class Props {
       for (let i = 0; i + 3 < r.p.length; i += 2) {
         const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l = Math.hypot(dx, dz); if (l < 1) continue;
         const rx = -dz / l, rz = dx / l;
-        for (; acc < l; acc += 40) {
-          const f = acc / l, side = (lamps.length % 2) ? 1 : -1, y = r.y[i / 2] + (r.y[i / 2 + 1] - r.y[i / 2]) * f;
-          const x = ax + dx * f + rx * (hw - 0.15) * side, z = az + dz * f + rz * (hw - 0.15) * side;
-          if (!onDeck(x, z, y, r)) lamps.push({ x, y, z, yaw: Math.atan2(rx * side, rz * side) });
+        for (let high = false; acc < l; acc += high ? 30 : 40) {
+          const f = acc / l, y = r.y[i / 2] + (r.y[i / 2 + 1] - r.y[i / 2]) * f; high = y > 15;
+          for (const side of high ? [-1, 1] : [(lamps.length % 2) ? 1 : -1]) {
+            const x = ax + dx * f + rx * (hw - 0.15) * side, z = az + dz * f + rz * (hw - 0.15) * side;
+            if (high && Math.abs(deckY(x + rx * side * 3, z + rz * side * 3) - y) < 3) continue;
+            if (!onDeck(x, z, y, r)) lamps.push({ x, y, z, yaw: Math.atan2(rx * side, rz * side) });
+          }
         }
         acc -= l;
       }

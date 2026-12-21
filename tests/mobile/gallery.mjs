@@ -21,8 +21,9 @@ export const VIEWS = [
   ['marina-bay-golden', 18.9, [640, 14, 70], [1290, 70, 380]],
   ['mbs-night', 21, [880, 25, 620], [1291, 90, 377]],
   ['supertrees-night', 20.5, [1555, 32, 445], [1665, 25, 555]],
-  // (across the grove from the south-east: MBS looms behind it, the Flyer and the domes to the right)
-  ['supertrees-grove', 21.3, [1745, 6, 650], [1600, 38, 500]],
+  // (across the grove from the south-east: MBS looms behind it, the Flyer and the domes to the right; from inside the
+  // grove's plaza (landmarks/gardens.js clearings): the lawn it stood on was a misplaced outlier's, now park trees)
+  ['supertrees-grove', 21.3, [1734, 6, 628], [1600, 38, 500]],
   ['supertrees-day', 10.5, [1760, 24, 668], [1600, 30, 500]],
   // the skyline Singaporeans compare against: Raffles Place across the bay from the MBS promenade, at blue hour
   ['raffles-skyline', 19.4, [930, 14, 230], [280, 100, 420]],
@@ -42,8 +43,9 @@ export const VIEWS = [
   ['clarke-quay-river', 20.5, [-520, 8, -300], [-460, 4, -380]],
   ['merlion-night', 20.5, [652, 7, 62], [611, 7, 22]],
   ['hdb-estate', 9, [-2230, 75, 880], [-2583, 15, 557]],
-  // (hdb-estate above looks at River Valley's condos; these are Bukit Merah's HDB blocks, playground and hawker centre)
-  ['hdb-blocks', 9, [-1745, 30, -13], [-1885, 10, -103]],
+  // (hdb-estate above looks at River Valley's condos; these are Bukit Merah's HDB blocks, playground and hawker centre;
+  // looking level, so the towers at the edges of a phone's ~105 degrees stand upright instead of leaning out)
+  ['hdb-blocks', 9, [-1745, 30, -13], [-1885, 27, -103]],
   ['hdb-voiddeck', 11, [-1866, 1.7, -74], [-1882, 1.4, -94]],
   // the estate's playground between the blocks (the view looks past it, so the player, set a quarter of the way back
   // from where it looks, stands on the lawn beyond the mat rather than on it)
@@ -62,7 +64,8 @@ export const VIEWS = [
   ['sheares-night', 20.5, [1815, 26, -975], [1700, 22, -640]],
   // an ERP gantry over the AYE towards the city (at noon: the morning sun is behind it, the 4 pm storm hides it), and an
   // expressway direction board on Sheares Avenue before the ECP
-  ['erp-gantry', 12, [-622, 10.8, 1576.5], [-600, 12.2, 1581]],
+  // (from 14 m back in the outer lane: near enough that the rate on the panel reads on a phone)
+  ['erp-gantry', 12, [-614, 10.6, 1579.5], [-600, 12.4, 1584]],
   ['xway-sign', 17.5, [1391, 29.5, 64], [1387, 28.5, 25]],
   ['bridge-ayer-rajah', 12, [-490, 70, 1670], [-559, 7, 1593]],
   ['play-onfoot', 11, null, null, 'foot'],

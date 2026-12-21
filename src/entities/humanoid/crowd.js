@@ -13,7 +13,7 @@ import { U } from '../../gfx/globals.js';
 // crowd joints (root: carried props that stay level, e.g. a shopping trolley)
 const J = { hips: 0, torso: 1, head: 2, uaL: 3, laL: 4, uaR: 5, laR: 6, ulL: 7, llL: 8, ulR: 9, llR: 10, ftL: 11, ftR: 12, root: 13 };
 // colour parts
-const P = { skin: 0, torso: 1, arm: 2, leg: 3, hair: 4, shoe: 5, dark: 7, acc: 8, lips: 9, brow: 10, bottom: 12, acc2: 13, white: 14, screen: 15 };
+const P = { skin: 0, torso: 1, arm: 2, leg: 3, hair: 4, shoe: 5, dark: 7, acc: 8, bottom: 12, acc2: 13, white: 14, screen: 15 };
 // optional pieces
 export const CROWD_HAIR = { short: 1, long: 2, bob: 3, bun: 4, bald: 5 };
 export const CROWD_ACC = { backpack: 1 << 1, bag: 1 << 2, cap: 1 << 3, visor: 1 << 4, lanyard: 1 << 5, glasses: 1 << 7, umbrella: 1 << 8, trolley: 1 << 9, box: 1 << 10 };
@@ -66,19 +66,11 @@ function buildCrowdGeometry(lod = 'high') {
       return 1 / Math.pow(Math.abs(d[0] / A) ** n + Math.abs(d[1] / Bv) ** n + Math.abs(d[2] / C) ** n, 1 / n);
     }, lo ? 3 : 5, lo ? 6 : 9, () => D(L ? J.ftL : J.ftR, P.shoe));
   }
-  // head + face
-  b.sphere(HEAD_C, d => headRadius(d), lo ? 7 : 10, lo ? 8 : 12, () => D(J.head, P.skin));
-  for (const s of [-1, 1]) {
-    if (lo) { const e = headPoint(EYE_DIR(s), 0, 0.002); b.ellipsoid([e[0], e[1], e[2]], [0.01, 0.007, 0.004], 2, 4, D(J.head, P.dark)); continue; }
-    const e = headPoint(EYE_DIR(s), 0, 0.002);
-    b.ellipsoid([e[0], e[1], e[2]], [0.009, 0.0065, 0.004], 2, 5, D(J.head, P.dark));
-    b.ellipsoid([e[0] + s * 0.004, e[1] + 0.02, e[2] + 0.002], [0.02, 0.0045, 0.005], 2, 5, D(J.head, P.brow));
-    { const ep = headPoint([s, -0.03, 0.06]); b.ellipsoid([ep[0] + s * 0.002, ep[1], ep[2]], [0.011, 0.027, 0.018], 3, 5, D(J.head, P.skin)); }
-  }
+  // head (its direction's x and z in the uv: the face is painted on it, FRAG face) + ears and nose
+  b.sphere(HEAD_C, d => headRadius(d), lo ? 7 : 10, lo ? 8 : 12, d => D(J.head, P.skin, { uv: [d[0] * 0.5 + 0.5, d[2] * 0.5 + 0.5] }));
+  if (!lo) for (const s of [-1, 1]) { const ep = headPoint([s, -0.03, 0.06]); b.ellipsoid([ep[0] + s * 0.002, ep[1], ep[2]], [0.011, 0.027, 0.018], 3, 5, D(J.head, P.skin)); }
   const nb = headPoint([0, 0.02, -1]);
   if (!lo) b.ellipsoid([0, 1.65, nb[2] - 0.004], [0.011, 0.026, 0.014], 3, 5, D(J.head, P.skin), [-0.3, 0, 0]);
-  const lp = headPoint([0, -0.46, -0.89]);
-  if (!lo) b.ellipsoid([0, lp[1], lp[2] + 0.002], [0.02, 0.008, 0.008], 2, 6, D(J.head, P.lips));
   // hair variants
   const hairPieces = [['short', 1], ['long', 2], ['bob', 3], ['bun', 4], ['bald', 5]];
   for (const [name, piece] of hairPieces) {
@@ -384,6 +376,20 @@ uniform sampler2D uCrowdAtlas;
 uniform vec4 uPatRect[8];
 uniform float uNight;
 vec3 crUnpack(float f) { uint u = uint(f + 0.5); vec3 c = vec3(float((u >> 16u) & 255u), float((u >> 8u) & 255u), float(u & 255u)) / 255.; return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+// one feature of a face: an ellipse round c (half sizes r, metres) as a soft blob, blurred by the pixel (px metres) with
+// its ink kept: a face a few pixels across keeps a dark band at the eyes and a mark at the mouth instead of sparkling
+float crFeat(vec2 q, vec2 c, vec2 r, float px) { vec2 w = sqrt(r * r + 0.5 * px * px), d = (q - c) / w; return exp(-2.0 * dot(d, d)) * r.x * r.y / (w.x * w.y); }
+// the face painted on the head: fd = the head direction's x and z (front: z < 0), ry = the rest pose's height. Eyes,
+// brows in the hair's colour and the mouth, at the places the hero heads model them (body.js buildFace)
+vec3 crFace(vec3 skin, vec3 hair, vec2 fd, float ry) {
+  vec2 q = vec2(fd.x * 0.096, ry - 1.648), m = vec2(abs(q.x), q.y);
+  float px = max(length(fwidth(q)), 1e-4), front = smoothstep(-0.55, -0.8, fd.y);
+  vec3 c = skin * (1.0 - 0.25 * front * crFeat(m, vec2(0.031, 0.006), vec2(0.022, 0.011), px));  // the eye sockets' shade
+  c = mix(c, skin * vec3(0.82, 0.68, 0.64), 0.5 * front * crFeat(q, vec2(0.0, -0.025), vec2(0.009, 0.003), px)); // under the nose
+  c = mix(c, vec3(0.02, 0.016, 0.013), 0.95 * front * crFeat(m, vec2(0.031, 0.004), vec2(0.0128, 0.0064), px));
+  c = mix(c, hair * 0.35 + 0.008, 0.9 * front * crFeat(m, vec2(0.033, 0.0235), vec2(0.018, 0.0044), px));
+  return mix(c, skin * vec3(0.45, 0.22, 0.22), 0.85 * front * crFeat(q, vec2(0.0, -0.045), vec2(0.017, 0.0042), px));
+}
 `;
 
 let atlasRef = null;
@@ -411,7 +417,7 @@ function patchMaterial(mat, isDepth, uniforms) {
         float ry = vCRY.x;
         vec3 cSkin = crUnpack(vC0.x), cTop = crUnpack(vC0.y), cBot = crUnpack(vC0.z), cHair = crUnpack(vC0.w);
         vec3 col = cSkin; bool isTop = false; float crRough = 0.85;
-        if (part == 0) { col = cSkin; crRough = 0.6; }
+        if (part == 0) { col = ry > 1.56 ? crFace(cSkin, cHair, vec2(vCRY.y * 2.0 - 1.0, vCRY.z * 2.0 - 1.0), ry) : cSkin; crRough = 0.6; }
         else if (part == 1) { isTop = ry > vCS.w; col = isTop ? cTop : cBot; }
         else if (part == 2) { isTop = ry > vCS.y; col = isTop ? cTop : cSkin; crRough = isTop ? 0.85 : 0.6; }
         else if (part == 3) { col = ry > vCS.z ? cBot : cSkin; crRough = ry > vCS.z ? 0.88 : 0.6; }
@@ -419,8 +425,6 @@ function patchMaterial(mat, isDepth, uniforms) {
         else if (part == 5) { vec3 sh = crUnpack(vC1.x); col = ry < 0.022 ? mix(sh, vec3(0.75), 0.5) : sh; crRough = 0.5; }
         else if (part == 7) { col = vec3(0.012); crRough = 0.2; }
         else if (part == 8) { col = crUnpack(vC1.y); }
-        else if (part == 9) { col = cSkin * vec3(0.8, 0.55, 0.52); crRough = 0.45; }
-        else if (part == 10) { col = cHair * 0.5; }
         else if (part == 12) { col = cBot; }
         else if (part == 13) { col = crUnpack(vC1.z); crRough = 0.5; }
         else if (part == 15) { col = vec3(0.02); crRough = 0.15; }

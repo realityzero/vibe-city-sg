@@ -29,10 +29,12 @@ const BOARD_LIST = Object.entries(BOARDS).flatMap(([road, b]) => b.map(([h, code
 const SIGN_BEFORE = 140, SIGN_SPACING = 500; // m before a split; least distance between two boards
 
 // ---- atlas: 1024 x 1024; direction boards in two columns of 512 x 192 (BOARD_LIST order), then a strip of 64 px: the
-// ERP plate (256), the rate displays (128 each) and a patch of sensor-box grey
-const AW = 1024, BW = 512, BH = 192, STRIP = 960, ERP_CELL = [0, STRIP, 256, 64], GREY_CELL = [256 + RATES.length * 128 + 8, STRIP + 8, 48, 48];
+// ERP plate (160), the rate displays (176 each) and a patch of sensor-box grey. The plates are drawn at their cells'
+// proportions (PLATE_H tall), the rate as big as the panel takes it: from the lane it reads at a glance
+const AW = 1024, BW = 512, BH = 192, STRIP = 960, ERP_W = 160, RATE_W = 176, PLATE_H = 0.9;
+const ERP_CELL = [0, STRIP, ERP_W, 64], GREY_CELL = [ERP_W + RATES.length * RATE_W + 8, STRIP + 8, 48, 48];
 const boardCell = k => [(k % 2) * BW, Math.floor(k / 2) * BH, BW, BH];
-const rateCell = k => [256 + k * 128, STRIP, 128, 64];
+const rateCell = k => [ERP_W + k * RATE_W, STRIP, RATE_W, 64];
 function atlas() {
   const c = document.createElement('canvas'); c.width = c.height = AW; const g = c.getContext('2d', { willReadFrequently: true });
   BOARD_LIST.forEach(({ code, text }, k) => {
@@ -50,12 +52,12 @@ function atlas() {
   { // the ERP plate: white letters on LTA blue
     const [x0, y0, w, h] = ERP_CELL;
     g.fillStyle = '#1452a3'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(x0 + 5, y0 + 5, w - 10, h - 10);
-    g.fillStyle = '#fff'; g.font = 'bold 44px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ERP', x0 + w / 2, y0 + h / 2 + 2);
+    g.fillStyle = '#fff'; g.font = 'bold 46px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ERP', x0 + w / 2, y0 + h / 2 + 2, w - 24);
   }
   RATES.forEach((r, k) => { // the rate in amber LED dots on black
     const [x0, y0, w, h] = rateCell(k);
     g.fillStyle = '#121212'; g.fillRect(x0, y0, w, h);
-    g.fillStyle = '#ffb21e'; g.font = 'bold 34px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`$${r}.00`, x0 + w / 2, y0 + h / 2 + 1);
+    g.fillStyle = '#ffb21e'; g.font = 'bold 52px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`$${r}.00`, x0 + w / 2, y0 + h / 2 + 2, w - 12);
   });
   { const [x0, y0, w, h] = GREY_CELL; g.fillStyle = '#2b2f33'; g.fillRect(x0 - 8, y0 - 8, w + 16, h + 16); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
@@ -169,8 +171,10 @@ export class Gantries {
         const lw = (G.hw * 2 - 0.6) / G.lanes;
         for (let i = 0; i < G.lanes; i++) add(greyBox(0.42, 0.34, 0.5), this.faceMat, -G.hw + 0.3 + lw * (i + 0.5), top - 0.38, 0);
         for (const side of [1, -1]) {
-          add(face(2.4, 0.6, ERP_CELL), this.faceMat, -0.75 * side, top, 0.235 * side, side < 0 ? Math.PI : 0);
-          add(face(1.2, 0.6, rateCell(RATES.indexOf(G.rate))), this.faceMat, 1.2 * side, top, 0.235 * side, side < 0 ? Math.PI : 0);
+          const eW = PLATE_H * ERP_W / 64, rW = PLATE_H * RATE_W / 64;
+          // (hung just proud of the sensor boxes, which stand out of the beam's faces)
+          add(face(eW, PLATE_H, ERP_CELL), this.faceMat, -(eW / 2 + 0.1) * side, top + 0.1, 0.27 * side, side < 0 ? Math.PI : 0);
+          add(face(rW, PLATE_H, rateCell(RATES.indexOf(G.rate))), this.faceMat, (rW / 2 + 0.1) * side, top + 0.1, 0.27 * side, side < 0 ? Math.PI : 0);
         }
       } else {
         const w = Math.min(G.hw * 1.5, 8.8), h = w * BH / BW, y = 5.4 + h / 2, postH = y + h / 2 + 0.2;
