@@ -12,7 +12,8 @@ export const LAMP_PARS = /* glsl */`
 uniform sampler2D uLamp; uniform vec2 uLampOrigin; uniform vec2 uLampSize; uniform float uStreetGlow; uniform float uLampNight;
 // irradiance-like lamp light at a world point (matches the ground's brightness under the same pool for an upward face)
 vec3 lampIrr(vec3 wp, vec3 nW) {
-  float e = texture2D(uLamp, (wp.xz - uLampOrigin) / uLampSize).r; e = e * e * 4.0;
+  vec2 lu = (wp.xz - uLampOrigin) / uLampSize; // (none past the map's edge: clamped, its edge ran out in streaks)
+  float e = texture2D(uLamp, lu).r * step(abs(lu.x - 0.5), 0.5) * step(abs(lu.y - 0.5), 0.5); e = e * e * 4.0;
   e = e / (1.0 + 0.45 * e);
   // lamp heads are ~9 m up: full light below ~6 m, gone by 12 m; tops catch the most, flanks some, undersides little
   float h = 1.0 - smoothstep(6.0, 12.0, wp.y);

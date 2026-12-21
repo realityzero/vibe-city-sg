@@ -1270,7 +1270,8 @@ ${SHOP_UNIT_SETUP}
     // (fSpill)
     fragAfterEmissive: `totalEmissiveRadiance += fEmis;
       if (uNight > 0.02 && vWPos.y < 14.0 && !horiz) {
-        float le = texture2D(uLamp, (vWPos.xz + N.xz * 2.0 - uLampOrigin) / uLampSize).r; le = le * le * 4.0; le = le / (1.0 + 0.45 * le);
+        vec2 lu = (vWPos.xz + N.xz * 2.0 - uLampOrigin) / uLampSize;
+        float le = texture2D(uLamp, lu).r * step(abs(lu.x - 0.5), 0.5) * step(abs(lu.y - 0.5), 0.5); le = le * le * 4.0; le = le / (1.0 + 0.45 * le);
         totalEmissiveRadiance += diffuseColor.rgb * (vec3(1.0, 0.92, 0.8) * le * 0.24 + fSpill) * exp(-max(vWPos.y - 3.0, 0.0) * 0.45) * uNight * uStreetGlow;
       }`,
   });
@@ -1426,7 +1427,8 @@ uniform sampler2D uWear; uniform vec2 uWearOrigin; uniform vec2 uWearSize; unifo
 // street-lamp light on the ground at night: lux-like illuminance from the baked lamp map (1 = under a lamp head), a
 // touch stronger far away where the pools blur into the lit street grid seen from the air
 vec3 lampLight(vec2 wp, float camD) {
-  float e = texture2D(uLamp, (wp - uLampOrigin) / uLampSize).r; e = e * e * 4.0;
+  vec2 lu = (wp - uLampOrigin) / uLampSize; // (none past the map's edge: clamped, its edge ran out in streaks)
+  float e = texture2D(uLamp, lu).r * step(abs(lu.x - 0.5), 0.5) * step(abs(lu.y - 0.5), 0.5); e = e * e * 4.0;
   e = e / (1.0 + 0.45 * e); // overlapping pools (junctions, both kerbs) saturate instead of washing the asphalt out
   return vec3(1.0, 0.92, 0.8) * (e * 0.75 + 0.015) * mix(1.0, 1.6, smoothstep(250.0, 900.0, camD)) * uNight * uStreetGlow;
 }
