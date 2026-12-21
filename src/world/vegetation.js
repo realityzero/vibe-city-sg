@@ -26,11 +26,11 @@ const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1
 // ---------------------------------------------------------------- leaf atlas: 4x2 tiles of 512 px
 const AW = 2048, AH = 1024, TS = 512;
 const TILE = { fine: [0, 0], broad: [1, 0], dark: [2, 0], yellow: [3, 0], palm: [0, 1], red: [1, 1], pink: [2, 1], fern: [3, 1] };
-const SOLID_UV = [1 - 5 / AW, 1 - 5 / AH]; // canvas top-right corner, painted opaque white (bark samples here)
-const tileUV = name => { const [tx, ty] = TILE[name]; return [tx * TS / AW, 1 - (ty + 1) * TS / AH, (tx + 1) * TS / AW, 1 - ty * TS / AH]; }; // u0, vBottom, u1, vTop
+export const SOLID_UV = [1 - 5 / AW, 1 - 5 / AH]; // canvas top-right corner, painted opaque white (bark samples here)
+export const tileUV = name => { const [tx, ty] = TILE[name]; return [tx * TS / AW, 1 - (ty + 1) * TS / AH, (tx + 1) * TS / AW, 1 - ty * TS / AH]; }; // u0, vBottom, u1, vTop
 
 let _atlas = null;
-function leafAtlas() {
+export function leafAtlas() {
   if (_atlas) return _atlas;
   const c = document.createElement('canvas'); c.width = AW; c.height = AH;
   const g = c.getContext('2d', { willReadFrequently: true });
