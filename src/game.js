@@ -6,6 +6,7 @@ import { SkySystem } from './world/sky.js';
 import { Water, REFLECT_LAYER } from './world/water.js';
 import { City } from './world/city.js';
 import { Island } from './world/island.js';
+import { IslandMap } from './ui/mapRender.js';
 import { Vegetation } from './world/vegetation.js';
 import { RoadNet } from './world/roadnet.js';
 import { Props } from './world/props.js';
@@ -439,6 +440,7 @@ export class Game {
     prog(0.93, 'Writing pitch decks');
     await brk();
     await this.ui.radar.setMapAsync(data, null, { data: this.city.mask, w: this.city.maskW, h: this.city.maskH });
+    if (this.island && this.ui.radar.map) this.ui.radar.map.island = await IslandMap.load('/data/island/map.bin').catch(e => { console.warn('island map', e); return null; });
     await this.mark('radar map');
     await brk();
     this.missions = new Missions(this);
