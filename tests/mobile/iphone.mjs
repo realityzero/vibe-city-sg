@@ -1,7 +1,7 @@
 // iPhone 12 harness: a cold start of the game the way a phone player does it, in Safari's engine (default) or
 // Chromium, measuring what decides whether iOS Safari keeps the tab alive.
 //
-//   node tests/mobile/iphone.mjs [--engine webkit|chromium] [--url http://127.0.0.1:4173/] [--play 15] [--cpu 1.5]
+//   node tests/mobile/iphone.mjs [--engine webkit|chromium] [--url http://127.0.0.1:4173/] [--play 15] [--cpu 1.5] [--at x,z]
 //
 // Flow, all with real taps: splash ("TAP TO START") -> title menu -> START GAME -> loading screen (tapping on it)
 // -> intro (SKIP button) -> on foot with the touch stick, look drag and JUMP. Checks each step responds.
@@ -14,6 +14,8 @@ import fs from 'fs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const engine = arg('engine', 'webkit'), URL0 = arg('url', 'http://127.0.0.1:4173/'), PLAY = +arg('play', 15), CPU = +arg('cpu', 1);
+// --at x,z: the touch checks and the sustained play there instead (e.g. out in the outer world, world/island.js)
+const AT = arg('at', '');
 const out = { engine, url: URL0, steps: {}, errors: [], ok: true };
 const fail = (k, why) => { out.ok = false; out.steps[k] = 'FAIL: ' + why; console.log(`FAIL ${k}: ${why}`); };
 const pass = (k, info = '') => { out.steps[k] = 'ok ' + info; console.log(`ok   ${k} ${info}`); };
@@ -107,6 +109,11 @@ try {
     if (ex) await tap(...ex);
     if (await until(() => !__game.player.vehicle && __game.player.state === 'foot', 6000)) pass('BRAKE + EXIT', 'out of the car'); else fail('BRAKE + EXIT', 'still in the car');
     await page.waitForTimeout(800);
+  }
+  if (AT) {
+    const [x, z] = AT.split(',').map(Number);
+    await page.evaluate(async ([x, z]) => { const g = __game; await g.island?.settle(x, z); g.player.teleport(new g.camera.position.constructor(x, 0, z), 0); }, [x, z]);
+    await page.waitForTimeout(3000); pass('moved', `to ${AT}, ${await page.evaluate(() => __game.island?.tiles.size ?? 0)} outer tiles`);
   }
   let a = await st(), b;
   await ptr('pointerdown', 560, 170, 1); for (let k = 1; k <= 8; k++) await ptr('pointermove', 560 + k * 15, 170, 1); await ptr('pointerup', 680, 170, 1);

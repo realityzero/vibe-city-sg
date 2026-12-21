@@ -25,7 +25,7 @@ export class Island {
     this.tiles = new Map(); // key -> tile
     this.index = null;
     this._id = 0; this._pending = new Map(); this._at = new THREE.Vector2(1e9, 1e9); this._t = 0;
-    this.stats = { loaded: 0, freed: 0, bytes: 0 };
+    this.stats = { loaded: 0, freed: 0 };
   }
 
   /** the tile index and the far land (no colliders yet: init runs while the city builds) */
@@ -190,13 +190,5 @@ export class Island {
       await new Promise(r => setTimeout(r, 0));
     }
     return false;
-  }
-
-  /** is the ground at (x, z) solid now (the core's or a loaded tile's) */
-  solidAt(x, z) {
-    const c = this.core;
-    if (x >= c.xmin && x <= c.xmax && z >= c.zmin && z <= c.zmax) return true;
-    const k = `${Math.floor(x / T)},${Math.floor(z / T)}`;
-    return !this.index?.tiles[k] || this.tiles.get(k)?.state === STATE.solid;
   }
 }

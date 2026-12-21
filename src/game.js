@@ -335,7 +335,8 @@ export class Game {
     const data = await this.city.load(prog);
     await this.mark('city data + mask');
     // the rest of the island round the core, streamed by tile (its index and far land load while the landmarks build)
-    const island = params.has('noisland') ? null : new Island(this, this.R.q === QUALITY.low ? { radius: 1200, keep: 400 } : { radius: 2200, keep: 600 });
+    // (phones: a smaller ring, tested with tests/mobile/iphone.mjs --at)
+    const island = params.has('noisland') ? null : new Island(this, this.R.q === QUALITY.low ? { radius: 900, keep: 300 } : { radius: 2200, keep: 600 });
     const islandP = island?.init().then(() => island, e => { console.warn('outer world failed', e); island.group.removeFromParent(); return null; });
     // landmarks first: they tell the city builder which OSM buildings to skip
     prog(0.08, 'Sculpting Marina Bay Sands');
@@ -440,7 +441,6 @@ export class Game {
     prog(0.93, 'Writing pitch decks');
     await brk();
     await this.ui.radar.setMapAsync(data, null, { data: this.city.mask, w: this.city.maskW, h: this.city.maskH });
-    if (this.island && this.ui.radar.map) this.ui.radar.map.island = await IslandMap.load('/data/island/map.bin').catch(e => { console.warn('island map', e); return null; });
     await this.mark('radar map');
     await brk();
     this.missions = new Missions(this);
@@ -480,11 +480,14 @@ export class Game {
     this.simScale = 1;
     this.wireEvents();
     await this.mark('missions & systems');
-    if (this.island) { prog(0.94, 'Mapping the heartlands'); await this.island.settle(this.player.position.x, this.player.position.z); await this.mark('outer world tiles'); }
+    // the outer tiles round the start (phones: they stream in once playing, off the load's memory peak)
+    if (this.island && this.R.q !== QUALITY.low) { prog(0.94, 'Mapping the heartlands'); await this.island.settle(this.player.position.x, this.player.position.z); await this.mark('outer world tiles'); }
     await this.warmUp(prog);
     await this.mark('warm-up done');
     this.worldReady = true;
     prog(1, 'Ready');
+    // the whole island for the map and radar, after the load (its parse is a few MB of garbage)
+    if (this.island) IslandMap.load('/data/island/map.bin').then(m => { if (this.ui.radar.map) this.ui.radar.map.island = m; }, e => console.warn('island map', e));
     console.log('world ready in', Math.round(performance.now() - t0), 'ms; texture sources released', JSON.stringify(releasedTextureStats()));
     if (params.get('pos')) { const v = params.get('pos').split(',').map(Number); await this.island?.settle(v[0], v[1]); this.player.teleport(new THREE.Vector3(v[0], 0, v[1]), v[2] || 0); }
   }
