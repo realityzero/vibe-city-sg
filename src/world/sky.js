@@ -204,16 +204,15 @@ const CLOUDS = /* glsl */`
         // through the day). Drawn in azimuth-elevation space (the cloud plane flattens anything that far into streaks):
         // round the horizon in cells of 15 deg, a cell's tower stands at a random place in it, 5-17 deg tall (tall
         // enough to stand over the skyline): a column narrowing up to a round crown, its outline (a distance field) churned by two octaves of billows scaled to its width, so it boils up in
-        // turrets like cauliflower. Lit by the sun's side and height through that column's normal (grey when backlit),
-        // bases darker, sunlight unextinguished by the long sight line (the aerial mix below thins them instead). Not in
-        // the haze capture: the haze is the air, not the clouds in it.
+        // turrets like cauliflower. Lit as a volume (below), bases darker, sunlight unextinguished by the long sight line
+        // (the aerial mix below thins them instead). Not in the haze capture: the haze is the air, not the clouds in it.
         float tD = 0.0;
         if ( uTowers > 0.0 && dy < 0.35 && uCapture < 0.5 ) {
-          vec2 ring = direction.xz / max( length( direction.xz ), 1e-4 ), sunH = normalize( vSunDirection.xz + vec2( 1e-4 ) );
+          vec2 ring = direction.xz / max( length( direction.xz ), 1e-4 );
           float az = atan( ring.y, ring.x ) * 3.8197186;   // (24 cells round the horizon)
           // (gone from an aerial view: looking down from there, the frame's top edge cuts their crowns off into blobs)
           float cluster = smoothstep( 0.35, 0.5, noise( ring * 1.6 + 3.1 ) * 0.5 + 0.5 ) * uTowers * ( 1.0 - skyAloft() );
-          float tE = 1.0, tH = 1.0; vec2 tN = vec2( 0.0, 1.0 );
+          float tE = 1.0, tH = 1.0, tW = 1.0; vec2 tN = vec2( 0.0, 1.0 ), tQ = vec2( 0.0 );
           for ( int k = -1; k <= 1; k ++ ) {
             float c = floor( az ) + float( k ), cm = mod( c, 24.0 );
             vec2 r1 = gradient( vec2( cm, 17.0 ) ) * 0.5 + 0.5, r2 = gradient( vec2( cm, 31.0 ) ) * 0.5 + 0.5;
@@ -223,22 +222,34 @@ const CLOUDS = /* glsl */`
               vec2 p = vec2( ( az - c - 0.25 - 0.5 * r1.x ) * 0.2618, dy ), a = vec2( p.x, p.y - clamp( p.y, 0.0, H - W ) );
               vec2 q = p / W + r1 * 9.0;
               float e = length( a ) - W * ( 1.0 - 0.15 * p.y / H ) + ( noise( q * 2.2 ) * 0.2 + noise( q * 5.7 ) * 0.1 ) * W;
-              if ( e < tE ) { tE = e; tH = H; tN = a / max( length( a ), 1e-5 ); }
+              if ( e < tE ) { tE = e; tH = H; tW = W; tN = a / max( length( a ), 1e-5 ); tQ = q; }
             }
           }
-          tD = smoothstep( 0.003, -0.002, tE );
+          // the sun in the towers' frame: along the horizon, up, toward the viewer
+          vec3 L = vec3( dot( vSunDirection.xz, vec2( -ring.y, ring.x ) ), vSunDirection.y, -dot( vSunDirection.xz, ring ) );
+          // the outline crisp only where the turrets boil up sunlit near the top; the shaded flank and the lower column
+          // fray, and the foot thins into the haze it stands in (an even, crisp edge all round read as a paper cut-out)
+          float hY = clamp( dy / tH, 0.0, 1.0 );
+          float soft = max( tW * mix( 0.4, 0.07, smoothstep( 0.15, 0.75, hY ) ) * mix( 2.0, 1.0, smoothstep( -0.2, 0.4, dot( tN, L.xy ) ) ), 0.003 );
+          tD = smoothstep( soft * 0.4, -soft * 0.6, tE ) * mix( 0.4, 1.0, smoothstep( 0.0, 0.4, hY ) );
           if ( tD > 0.0 ) {
-            float back = smoothstep( -0.4, 0.85, dot( ring, sunH ) );
-            vec2 sL = normalize( vec2( ring.x * sunH.y - ring.y * sunH.x, vSunDirection.y + 0.15 ) );
-            float bil = noise( ring * 80.0 + dy * 120.0 ) * 0.5 + 0.5;
-            float tLight = mix( 1.0, 0.32, back ) * ( 0.45 + 0.55 * max( dot( tN, sL ), 0.0 ) ) * mix( 0.5, 1.0, smoothstep( 0.0, 0.7, dy / tH ) ) * ( 0.8 + 0.3 * bil );
-            light = mix( light, tLight, tD ); core = mix( core, 0.4, tD ); dens = max( dens, tD );
+            // lit as a volume: a round column (the outline's distance field gives how far round it the pixel lies, facing
+            // the viewer on its axis) whose billows are bump-lit by the billow field toward the sun (a turret's sunward
+            // flank bright, the far one in its own shade; none in the column's shade, where they lit up as round spots)
+            float r = clamp( 1.0 + tE / tW, 0.0, 1.0 ), nl = dot( vec3( tN * r, sqrt( 1.0 - r * r ) ), L );
+            vec2 l2 = normalize( L.xy + vec2( 0.0, 1e-4 ) ) * 0.35;
+            float bump = ( noise( ( tQ + l2 ) * 2.2 ) - noise( tQ * 2.2 ) ) * 0.2 + ( noise( ( tQ + l2 ) * 5.7 ) - noise( tQ * 5.7 ) ) * 0.1;
+            float diff = nl + bump * 2.5 * smoothstep( -0.3, 0.4, nl );
+            float tLight = clamp( 0.15 + 0.85 * diff, 0.0, 1.0 ) * mix( 0.55, 1.0, smoothstep( 0.0, 0.6, hY ) );
+            light = mix( light, tLight, tD ); core = mix( core, 0.15, tD ); dens = max( dens, tD );
             sunColor = mix( sunColor, vSunE * 0.0095 * vec3( 1.0, 0.95, 0.88 ), tD );
           }
         }
         float cosT = dot( direction, vSunDirection );
         float silver = pow( max( cosT, 0.0 ), 8.0 ) * ( 1.0 - core ) * 1.6;
-        vec3 baseCol = skyAmbient * 1.15 + sunColor * 0.18;
+        // (a tower's shade is the sky's blue-grey, darker than the bright haze it stands in: lit as pale as the haze, it
+        // was a flat cut-out)
+        vec3 baseCol = skyAmbient * mix( 1.15, 0.5, tD ) + sunColor * mix( 0.18, 0.15, tD );
         vec3 litCol = skyAmbient * 0.7 + sunColor * 1.25;
         vec3 cloudColor = mix( baseCol, litCol, light * ( 1.0 - core * 0.55 ) ) + sunColor * silver;
         // rain: heavy grey overcast
