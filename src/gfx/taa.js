@@ -326,11 +326,12 @@ void main() {
   // in and the tighter the box (a still view averages ~25 jittered frames; driving past foliage, ~4)
   float motion = clamp(length((hv - uv) * inSize) / 10.0, 0.0, 1.0);
   // the new samples' weights: a Gaussian on their distance to the pixel's centre, as wide as an output pixel while the
-  // history holds the detail (the pixel converges to the samples that fell on it), widening in motion and wherever the
-  // new frame stands alone (the uncovered) to most of an internal pixel (sd 0.36): a spatial upscale, anti-aliased but
-  // not so soft that the history, resampled from it frame after frame, keeps a blur
+  // history holds the detail (the pixel converges to the samples that fell on it), widening in motion to most of an
+  // internal pixel (sd 0.36): a spatial upscale, anti-aliased but not so soft that the history, resampled from it frame
+  // after frame, keeps a blur. Where the new frame stands alone (the uncovered, after a cut) wider still (sd 0.47): the
+  // next frames' samples soon outweigh it, and narrower it showed as blocks an internal pixel wide
   float wide = max(fresh, clamp(motion * 4.0, 0.0, 1.0));
-  float K = 2.29 / mix(scale.x * scale.x, 0.6, wide);
+  float K = 2.29 / mix(mix(scale.x * scale.x, 0.6, wide), 1.0, fresh);
   // the 3x3 neighbourhood: its colour moments (the clip box) and this frame resampled at the pixel's centre
   vec2 f = vec2(k0) + 0.5 - qj;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9), cur = vec3(0.0);
