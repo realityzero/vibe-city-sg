@@ -137,8 +137,8 @@ export function buildMBS(city, quality) {
   // between its fins). At night the ground floor's shopfronts and lobbies glow shop by shop (some bright, a few dim);
   // the halls above show a dimmer band of their interiors through the glass, cool white like the lobbies. (Grey frames
   // round dark panes lit amber read as a brown warehouse from the Gardens, the largest thing in the night view)
-  const podGlass = facadeMaterial({ wall: 0xd9d5ca, glass: 0x35454d, cell: [3.0, 5.5], frame: [0.05, 0.05, 0.1], lit: 0.95, seed: 11, warm: 0xffe2bd, cool: 0xfff6ea, litIntensity: 0.32, curtains: 0, vary: 0.3, glassMetal: 0.14, glassRough: 0.2, wallMetal: 0.55, wallRough: 0.35 });
-  const podUpper = facadeMaterial({ wall: 0xdcd8ce, glass: 0x3a4a53, cell: [8.4, 5.5], frame: [0.035, 0.16, 0.08], bands: 0.35, lit: 0.7, seed: 12, warm: 0xffe8cc, cool: 0xf4f7ff, litIntensity: 0.15, curtains: 0.2, vary: 0.35, glassMetal: 0.14, glassRough: 0.2, wallMetal: 0.55, wallRough: 0.35 });
+  const podGlass = facadeMaterial({ wall: 0xd9d5ca, glass: 0x35454d, cell: [3.0, 5.5], frame: [0.05, 0.05, 0.1], lit: 0.95, seed: 11, warm: 0xffe2bd, cool: 0xfff6ea, litIntensity: 0.2, curtains: 0, vary: 0.3, glassMetal: 0.14, glassRough: 0.2, wallMetal: 0.55, wallRough: 0.35 });
+  const podUpper = facadeMaterial({ wall: 0xdcd8ce, glass: 0x3a4a53, cell: [8.4, 5.5], frame: [0.035, 0.16, 0.08], bands: 0.35, lit: 0.7, seed: 12, warm: 0xffe8cc, cool: 0xf4f7ff, litIntensity: 0.07, curtains: 0.2, vary: 0.35, glassMetal: 0.14, glassRough: 0.2, wallMetal: 0.55, wallRough: 0.35 });
   // the roof's stainless edge over the promenade, undulating along the bay; a soft line of light under its lip
   const canopyEdge = nightGlowMaterial(0xfff2dc, 0.45, { base: 0xdfe2e3, rough: 0.3, metal: 0.75 });
   const pavilionMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.5 });
