@@ -258,15 +258,17 @@ export class KenaStomp {
     if (ag.ride) { p.pos.y = 0.15; g.peds.life.scooters.put(p.pos.x, 0, p.pos.z, p.yaw); }
   }
 
-  /** the posts' fines in one summons (a stern warning if they were all ticketed already); the meter clears */
+  /** the posts in one summons: each offence that carries a fine is charged it (the title names the one, or counts
+   *  them), the rest are warned, fined ones listed first; a stern warning if none carries a fine. The meter clears */
   summons(ag) {
     const g = this.game, count = {};
     for (const id of this.record) count[id] = (count[id] || 0) + 1;
-    const ids = Object.keys(count), amount = ids.reduce((s, id) => s + OFFENCES[id].fine * count[id], 0);
-    const latest = OFFENCES[this.record[this.record.length - 1]];
-    const list = ids.map(id => `${OFFENCES[id].what}${count[id] > 1 ? ` ×${count[id]}` : ''}`).join(' · ');
+    const rows = Object.keys(count).map(id => ({ ...OFFENCES[id], n: count[id] })).sort((a, b) => b.fine - a.fine), fined = rows.filter(r => r.fine);
+    const name = r => `${r.what}${r.n > 1 ? ` ×${r.n}` : ''}`, amount = fined.reduce((s, r) => s + r.fine * r.n, 0);
+    const title = !fined.length ? 'Kena Stomp' : fined.length === 1 ? name(fined[0]) : `${fined.length} offences`;
+    const list = rows.map(r => !amount ? name(r) : r.fine ? `${name(r)} <b>S$${r.fine * r.n}</b>` : `${name(r)}: warned`).join(' · ');
     const detail = `${list} · as seen on <b>Stomp</b>${amount ? '' : '. Don\'t let me see you again ah.'}`;
-    g.fines.charge(amount ? latest.what : 'Kena Stomp', amount, detail, { by: ag.name, warning: !amount, stamp: amount ? 'Stomped' : null });
+    g.fines.charge(title, amount, detail, { by: ag.name, warning: !amount, stamp: amount ? 'Stomped' : null });
     this.heat = 0; this.record.length = 0; this.drainT = 0;
   }
 
