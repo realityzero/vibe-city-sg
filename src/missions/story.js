@@ -1,7 +1,6 @@
 // The story: Tommy Vercetti vibe-codes a startup and raises a Series A in Singapore. Eight missions.
 import * as THREE from 'three';
 import { PathDriver } from '../entities/aiDriver.js';
-import { Fireworks } from '../world/fireworks.js';
 import { clearLine, spotFree } from '../core/visibility.js';
 import { tanDealLines } from './vodyn.js';
 import { coldOpen } from './coldopen.js';
@@ -693,9 +692,7 @@ export const STORY = [
       const tanPos = T.clone().addScaledVector(axis, 3.2);
       const top = T.clone();
       const tan = c.npc('investor_m', tanPos, 0, 'idle');
-      const fw = new Fireworks(g.scene);
-      c.onCleanup(() => fw.dispose());
-      const fwStep = () => fw.update(1 / 60);
+      const fw = g.ambient.fw; // (the bay's own: the quality preset's shells, run by the scene's clock)
       const camSide = T.clone().addScaledVector(axis, 1.6).addScaledVector(side, -6.5).setY(deckY + 1.9);
       if (!c.plays('start')) { c.teleport(top, Math.atan2(-axis.x, -axis.z)); tan.face(top); }
       else await c.cutscene(async () => {
@@ -723,7 +720,7 @@ export const STORY = [
       await c.cutscene(async () => {
         g.audio?.music?.('finale');
         c.cam(T.clone().addScaledVector(side, 12).add(V(0, 6, 0)), V(500, 90, -150), { snap: true, fov: 55 });
-        for (let i = 0; i < 18; i++) { fw.burst(V(500 + Math.random() * 600, 120 + Math.random() * 90, -200 + Math.random() * 300)); for (let k = 0; k < 20; k++) { fwStep(); await c.wait(1 / 60); } }
+        for (let i = 0; i < 18; i++) { fw.burst(V(500 + Math.random() * 600, 120 + Math.random() * 90, -200 + Math.random() * 300)); await c.wait(1 / 3); }
         c.cam(camSide, T.clone().addScaledVector(axis, 1.6).setY(deckY + 1.5), { lerp: 2, fov: 42 });
         await c.say([
           ...tanDealLines(res.raised, res.valuation), // three beats, each pre-rendered (missions/vodyn.js)
@@ -734,8 +731,8 @@ export const STORY = [
           { speaker: 'Tommy', text: 'Tell Sonny he can have his money. In <b>equity</b>. Vested over four years. With a one-year cliff.' },
           { speaker: 'Ken', text: '...Tommy, that\'s the most beautiful thing I\'ve ever heard.' },
         ]);
-        for (let i = 0; i < 24; i++) { fw.burst(V(500 + Math.random() * 600, 120 + Math.random() * 90, -200 + Math.random() * 300)); for (let k = 0; k < 12; k++) { fwStep(); await c.wait(1 / 60); } }
-        for (let k = 0; k < 180; k++) { fwStep(); await c.wait(1 / 60); }
+        for (let i = 0; i < 24; i++) { fw.burst(V(500 + Math.random() * 600, 120 + Math.random() * 90, -200 + Math.random() * 300)); await c.wait(0.2); }
+        await c.wait(3);
       });
       g.missions.timeFrozen = false; g.missions.weatherLocked = false;
       return { reward: 25000, extra: `SERIES A: ${fmt(res.raised)} raised at ${fmt(res.valuation)}` };
