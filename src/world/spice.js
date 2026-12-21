@@ -85,7 +85,7 @@ function getaiTexture() {
     g.fillStyle = 'rgba(242,193,78,.35)'; for (const [x, y, r] of [[34, 30, 14], [52, 26, 10], [210, 34, 13], [228, 28, 9], [40, 100, 11], [222, 100, 12]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = '#ffd86b'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = 'bold 40px "PingFang SC", "Heiti SC", "Noto Sans CJK SC", sans-serif'; g.fillText('中元歌台', W / 2, 46);
-    g.font = 'italic bold 16px Arial, sans-serif'; g.fillText('7th Month Getai · Tonight 8 pm', W / 2, 80);
+    g.font = 'italic bold 16px Arial, sans-serif'; g.fillText('7th Month Getai · Tonight 7.30 pm', W / 2, 80);
     g.font = '10px Arial, sans-serif'; g.fillStyle = '#ffe9b0'; g.fillText('Sponsored by Ah Huat Trading · Tan Clan Association', W / 2, 104);
   });
 }
