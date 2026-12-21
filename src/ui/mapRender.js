@@ -32,6 +32,7 @@ export class MapData {
     this._recolor(ground, mask);
     this._bucket(city);
     this._base();
+    this._baseToGPU();
   }
   /** same as the constructor, in slices with the main thread handed back in between (load time on phones) */
   static async build(city, ground, mask) {
@@ -39,6 +40,7 @@ export class MapData {
     d._meta(city); d._recolor(ground, mask); await brk();
     d._bucket(city); await brk();
     await d._base(brk);
+    d._baseToGPU();
     return d;
   }
   _meta(city) {
@@ -55,10 +57,10 @@ export class MapData {
     this.pending = new Set();
   }
   /** the whole-city raster; with brk (an awaitable yield) it is painted in slices — one go was a ~0.5 s task on a
-   * phone during the load, with taps on the loading screen left waiting. It lives in the page's memory
+   * phone during the load, with taps on the loading screen left waiting. It is painted in the page's memory
    * (willReadFrequently): painted on an IOSurface in Safari's GPU process, filling and stroking a canvas this size left
-   * ~90 MB of drawing scratch there for good, besides the surface's own 24 MB. The radar and the map still draw from
-   * it every frame. */
+   * ~90 MB of drawing scratch there for good, besides the surface's own 24 MB. Once painted it is copied over whole
+   * (_baseToGPU): the radar and the map draw from it every frame. */
   _base(brk) {
     this.base = document.createElement('canvas');
     this.base.width = this.W; this.base.height = this.H;
@@ -68,6 +70,21 @@ export class MapData {
     const steps = this._features(ctx, this.buildings, this.roads, this.ppm);
     if (!brk) { for (const _ of steps); return; }
     return (async () => { await brk(); for (const _ of steps) await brk(); })();
+  }
+
+  /** the finished raster moves, in one copy, to a canvas of Safari's GPU process (an IOSurface, 24 MB), and the page's
+   * copy goes. Drawn every frame from the page's memory into the (GPU-process) radar, each frame's source rect left a
+   * CoreGraphics raster copy of the whole map behind in the GPU process, ~50 MB of them alive at a time (up to 75);
+   * from a GPU-process canvas there are none (radar pixels the same: 4 views bit-identical, 3 px off by 1/255 in a 5th,
+   * at tile seams). ?pagebase keeps the old way for A/B runs. */
+  _baseToGPU() {
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('pagebase')) return;
+    const c = document.createElement('canvas'); c.width = this.W; c.height = this.H;
+    const ctx = c.getContext('2d');
+    if (!ctx) return; // (no room for it: keep drawing from the page's copy)
+    ctx.drawImage(this.base, 0, 0);
+    this.base.width = this.base.height = 0;
+    this.base = c;
   }
 
   // Ground classes per base pixel (index into GROUND_PAL): 1 byte a pixel on the CPU instead of a second whole-city
