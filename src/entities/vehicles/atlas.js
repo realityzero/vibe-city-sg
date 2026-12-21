@@ -1,6 +1,7 @@
 // Per-vehicle-type canvas texture atlas: liveries, door seams, plates, grilles, signs.
 // UV origin is the canvas top-left (texture.flipY = false).
 import * as THREE from 'three';
+import { freeNow } from '../../gfx/geomrelease.js';
 
 const SIZE = 1024;
 // GPU copy scale: 0.5 on the Low preset (phones). Atlases are always painted at 1024 (layout and UVs unchanged), then
@@ -29,6 +30,9 @@ function halve(src) {
     d[o + 3] = (sd[a + 3] + sd[b + 3] + sd[c + 3] + sd[e + 3] + 2) >> 2;
   }
   ctx.putImageData(out, 0, 0);
+  // the 5 MB of pixel copies go now, not at the next collection: the warm-up halves every vehicle type's atlas in one
+  // step, and their copies piled up into the load's peak
+  try { freeNow(sd); freeNow(d); } catch { }
   return dst;
 }
 export const REGIONS = {
