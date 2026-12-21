@@ -31,6 +31,15 @@ const cellQuery = bb => `[out:json][timeout:240];
   way["aeroway"~"^(runway|taxiway|apron)$"](${bb});
 );
 out body geom qt;`;
+// the ground's paving between the buildings: service roads, footpaths and car parks (tools/build-island.mjs strokes them
+// into the ground mask), cached apart as p<i>_<j>.json
+const pavingQuery = bb => `[out:json][timeout:240];
+(
+  way["highway"~"^(service|footway|pedestrian|path|cycleway|steps)$"](${bb});
+  way["amenity"="parking"](${bb});
+  relation["amenity"="parking"](${bb});
+);
+out tags geom qt;`;
 const coastQuery = `[out:json][timeout:240];
 way["natural"="coastline"](${ISLAND.s - 0.03},${ISLAND.w - 0.03},${ISLAND.n + 0.03},${ISLAND.e + 0.03});
 out body geom qt;`;
@@ -81,7 +90,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const queue = cells();
   await Promise.all(ENDPOINTS.map(async endpoint => {
     for (let c; (c = queue.shift());) {
-      if (await fetchTo(join(cacheDir, `${c.name}.json`), cellQuery(`${c.s},${c.w},${c.n},${c.e}`), c.name, endpoint) === 'fetched') await sleep(3000);
+      const bb = `${c.s},${c.w},${c.n},${c.e}`;
+      if (await fetchTo(join(cacheDir, `${c.name}.json`), cellQuery(bb), c.name, endpoint) === 'fetched') await sleep(3000);
+      if (await fetchTo(join(cacheDir, `p${c.name.slice(1)}.json`), pavingQuery(bb), 'p' + c.name.slice(1), endpoint) === 'fetched') await sleep(3000);
     }
   }));
   console.log('done');

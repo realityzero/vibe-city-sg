@@ -27,6 +27,7 @@ const proj = (lat, lon) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
 const CORE_BBOX = { s: 1.268, w: 103.822, n: 1.306, e: 103.876 };
 const [CXMIN, CZMAX] = proj(CORE_BBOX.s, CORE_BBOX.w), [CXMAX, CZMIN] = proj(CORE_BBOX.n, CORE_BBOX.e);
 const T = ISLAND_TILE, RES = ISLAND_RES, N = T / RES;
+const inCore = ([x, z]) => x > CXMIN && x < CXMAX && z > CZMIN && z < CZMAX;
 const r1 = v => Math.round(v * 10) / 10;
 
 // ---------- load and dedupe the cells ----------
@@ -50,6 +51,7 @@ console.log(`${els.size} elements, ${coreIds.size} core ways`);
 
 // ---------- geometry helpers ----------
 const key = g => `${g.lat.toFixed(7)},${g.lon.toFixed(7)}`;
+const parseNum = v => { if (v == null) return NaN; const m = String(v).replace(',', '.').match(/-?[\d.]+/); return m ? parseFloat(m[0]) : NaN; };
 function ringArea(r) { let a = 0; for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
 function dropClosing(r) { if (r.length > 1) { const a = r[0], b = r[r.length - 1]; if (Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6) r.pop(); } return r; }
 function centroid(r) { let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } return [x / r.length, z / r.length]; }
@@ -115,6 +117,27 @@ const tileAt = (i, j) => {
   if (!t) tiles.set(k, t = { i, j, R: null, G: null, buildings: [], pieces: [], strokes: [] });
   return t;
 };
+// paving strokes and areas go to every tile they reach (each tile's worker paints its own texels); a line is cut into
+// the runs of segments within its radius of the tile (its vertices are stored relative to the tile, in 16 bits)
+const pavedIds = new Set();
+function paveLine(pts, r, b) {
+  const runs = new Map();
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[k + 1];
+    for (let i = Math.floor((Math.min(ax, bx) - r) / T); i <= Math.floor((Math.max(ax, bx) + r) / T); i++)
+      for (let j = Math.floor((Math.min(az, bz) - r) / T); j <= Math.floor((Math.max(az, bz) + r) / T); j++) {
+        const kk = tileKey(i, j); let list = runs.get(kk); if (!list) runs.set(kk, list = []);
+        let run = list[list.length - 1]; if (!run || run.last !== k) list.push(run = { i, j, pts: [pts[k]], last: k });
+        run.pts.push(pts[k + 1]); run.last = k + 1;
+      }
+  }
+  for (const list of runs.values()) for (const run of list) tileAt(run.i, run.j).strokes.push({ pts: run.pts, r, b });
+}
+function paveArea(ring, b) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  for (let i = Math.floor(x0 / T); i <= Math.floor(x1 / T); i++) for (let j = Math.floor(z0 / T); j <= Math.floor(z1 / T); j++) tileAt(i, j).strokes.push({ pts: [...ring, ring[0]], r: 0, b, area: true });
+}
 // even-odd scanline fill of polygon rings over every tile they touch, at texel centres
 function fillRings(rings, fn) {
   const [x0, z0, x1, z1] = bboxOf(rings[0]);
@@ -221,19 +244,38 @@ for (const el of els.values()) {
       nGreen++;
     }
   } else if (el.type === 'way' && ['runway', 'taxiway'].includes(t.aeroway) && el.geometry) {
-    const pts = el.geometry.map(g => proj(g.lat, g.lon)), w = parseFloat(t.width) > 0 ? parseFloat(t.width) : t.aeroway === 'runway' ? 60 : 23;
-    const [ti, tj] = tileOf(...pts[Math.floor(pts.length / 2)]);
-    tileAt(ti, tj).strokes.push({ pts, r: w / 2, b: 200 });
+    const w = parseFloat(t.width) > 0 ? parseFloat(t.width) : t.aeroway === 'runway' ? 60 : 23;
+    paveLine(el.geometry.map(g => proj(g.lat, g.lon)), w / 2, 200);
   } else if (el.type === 'way' && t.aeroway === 'apron') {
-    for (const poly of polygonsOf(el)) { const [ti, tj] = tileOf(...centroid(poly.outer)); tileAt(ti, tj).strokes.push({ pts: [...poly.outer, poly.outer[0]], r: 0, b: 200, area: true }); }
+    for (const poly of polygonsOf(el)) paveArea(poly.outer, 200);
+  }
+}
+// the paving between the buildings (tools/fetch-island.mjs p<i>_<j>.json), as build-city.mjs paves the core: service
+// roads and car parks asphalt, footpaths paving slabs, pedestrian streets a plaza (no bridges or tunnels)
+let nPaving = 0;
+for (const c of cells()) {
+  const f = join(cache, 'island', `p${c.name.slice(1)}.json`);
+  if (!existsSync(f)) { console.warn(`missing paving cell p${c.name.slice(1)}: the ground between buildings stays grass there`); continue; }
+  for (const el of JSON.parse(await readFile(f, 'utf8')).elements) {
+    const t = el.tags || {}, id = el.type[0] + el.id;
+    if (pavedIds.has(id) || !el.geometry && !el.members) continue; pavedIds.add(id);
+    if (t.amenity === 'parking') { for (const poly of polygonsOf(el)) if (poly.outer.length >= 3 && ours(...centroid(poly.outer)) && !poly.outer.every(inCore)) { paveArea(poly.outer, 200); nPaving++; } continue; }
+    if (el.type !== 'way' || !el.geometry || (t.bridge && t.bridge !== 'no') || (t.tunnel && t.tunnel !== 'no') || (parseNum(t.layer) || 0) < 0) continue;
+    const pts = el.geometry.map(g => proj(g.lat, g.lon));
+    if (!ours(...pts[0]) || pts.every(inCore)) continue;
+    const hw = t.highway, closed = pts.length > 3 && key(el.geometry[0]) === key(el.geometry[el.geometry.length - 1]);
+    if (hw === 'pedestrian' && (t.area === 'yes' || closed)) paveArea(pts, 255);
+    else if (hw === 'service') paveLine(pts, 3.3, 200);
+    else if (hw === 'pedestrian') paveLine(pts, 3, 255);
+    else paveLine(pts, hw === 'footway' || hw === 'steps' ? 1.5 : 1.2, 220);
+    nPaving++;
   }
 }
 console.timeEnd('areas');
-console.log(`water areas ${nWater}, green areas ${nGreen}`);
+console.log(`water areas ${nWater}, green areas ${nGreen}, paving ${nPaving}`);
 
 // ---------- buildings ----------
 console.time('buildings');
-const parseNum = v => { if (v == null) return NaN; const m = String(v).replace(',', '.').match(/-?[\d.]+/); return m ? parseFloat(m[0]) : NaN; };
 const parseColor = v => {
   if (!v) return -1;
   v = String(v).trim().toLowerCase();
@@ -364,7 +406,9 @@ for (const r of roads) {
   };
   for (let k = 0; k + 1 < pts.length; k++) {
     const a = pts[k], b = pts[k + 1];
-    if (!ours((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) { flush(); cur = null; continue; } // (on into Johor)
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    // (on into Johor; or a way OSM gained inside the core since its cache was fetched: the core draws its streets)
+    if (!ours(mx, mz) || (mx > CXMIN && mx < CXMAX && mz > CZMIN && mz < CZMAX)) { flush(); cur = null; continue; }
     const tl = tileOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     if (!cur || tl[0] !== curTile[0] || tl[1] !== curTile[1]) {
       flush();
@@ -452,7 +496,8 @@ const farOf = t => {
   for (let j = 0; j <= FAR; j++) for (let i = 0; i <= FAR; i++) {
     // corner: land if most of the 4 m texels within half a cell of it are land; green share in the upper bits
     let land = 0, green = 0, n = 0;
-    for (let y = Math.max(0, j * c - c / 2); y < Math.min(N, j * c + c / 2); y++) for (let x = Math.max(0, i * c - c / 2); x < Math.min(N, i * c + c / 2); x++) { n++; if (t.R[y * N + x] > 200) land++; if (t.G[y * N + x] >= 150) green++; }
+    const y0 = Math.max(0, Math.round(j * c - c / 2)), y1 = Math.min(N, Math.round(j * c + c / 2)), x0 = Math.max(0, Math.round(i * c - c / 2)), x1 = Math.min(N, Math.round(i * c + c / 2));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { n++; if (t.R[y * N + x] > 200) land++; if (t.G[y * N + x] >= 150) green++; }
     const v = n && land * 2 >= n ? 1 + Math.min(14, Math.round(green / n * 14)) : 0;
     out[j * (FAR + 1) + i] = v; any |= v;
   }
