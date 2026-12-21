@@ -187,6 +187,9 @@ for a while, so allocation *churn* during the load matters as well as what stays
   the texts over it have small layers of their own and nothing paints under the art, so the UI's full-screen layer
   has no backing store while it shows (with backgrounds under the art, the hand-over to play — the tab's peak — held
   ~30 MB more IOSurface). `footprint -v -p <GPU pid>` lists every IOSurface with its size and kind (layer, canvas).
+  In play the HUD root (`.vc-root`, over the composited WebGL canvas) is composited too; every HUD and effects
+  widget is a layer of its own (`will-change: transform`, theme.css), so the root paints nothing and has no backing
+  store: painted into it, a few small widgets kept two screen-sized surfaces (~23 MB) alive.
 - Nothing 3D is drawn under the opaque loading screen. The warm-up upload pass keeps the lights in (no 0-light twin of
   every program; each program is ~0.6 MB on iOS) and renders the shadow map once on its first batch (WebKit rejects
   draws that sample a never-rendered shadow map).

@@ -33,6 +33,10 @@
   -webkit-font-smoothing: antialiased;
 }
 .vc-root * { box-sizing: border-box; }
+/* every HUD and effects widget is composited on its own, sized to its box: the root (over the WebGL canvas, so
+   composited) is then left with nothing to paint and no backing store. Painted into the root, they cost two
+   screen-sized surfaces in Safari's GPU process (~11 MB each on an iPhone 12) for a few small widgets. */
+.vc-layer-game > *, .vc-layer-fx > *, .vc-polaroids { will-change: transform; }
 .vc-root .vc-interactive, .vc-root .vc-interactive * { pointer-events: auto; }
 .vc-root .vc-hidden { display: none !important; }
 
