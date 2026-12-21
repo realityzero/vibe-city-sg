@@ -2,6 +2,7 @@
 // - `base`: whole-city raster at 0.5 px/m (one pixel per ground.png texel), recoloured mask + buildings + roads.
 // - hi-res tiles (TILE_M metres at TILE_PX px) rendered lazily from spatially bucketed vector features, LRU cached.
 import { nextTask } from '../core/nextTask.js';
+import { ISLAND_FORMAT, BLD } from '../world/islandFormat.js';
 export const TILE_M = 256, TILE_PPM = 2, TILE_PX = TILE_M * TILE_PPM;
 // hi-res tile cache (512 px canvases, ~1 MB each): fewer on phones, where canvases count against the tab's memory
 // tile cache: 40 while the full-screen map is open, 12 otherwise — the radar shows a handful, and driving around used to
@@ -299,15 +300,20 @@ export class MapData {
 // was 6 MB of page memory, and blurred zoomed in). Zoomed out, the main roads; zoomed in, every street in the 1 km
 // cells in view. The core's own map covers its rectangle on top.
 const ISLAND_CELL = 1000, ISLAND_NEAR = 0.06;
+// zoomed in to street level, the buildings of the outer world's 1 km tiles in view (world/islandFormat.js), read from
+// the files the world streams (the browser has most of them cached) and drawn as the core's map draws its own
+const FOOT_SCALE = 0.25, FOOT_KEEP = 24;
+const gunzip = async buf => buf[0] === 0x1f && buf[1] === 0x8b ? new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : buf;
 export class IslandMap {
-  static async load(url) {
-    const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
-    const raw = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf);
+  /** tiles: the outer world's tile index (index.json tiles: key -> [bytes, buildings, road m]) */
+  static async load(url, tiles = {}) {
+    const raw = new TextDecoder().decode(await gunzip(new Uint8Array(await (await fetch(url)).arrayBuffer())));
     const data = JSON.parse(raw);
     await nextTask();
-    return new IslandMap(data);
+    return new IslandMap(data, tiles, url.replace(/[^/]*$/, ''));
   }
-  constructor(data) {
+  constructor(data, tiles = {}, base = '') {
+    this.tiles = tiles; this.base = base; this.foot = new Map(); // tile key -> Path2D (null while it loads)
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const r of data.coast) for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
     const pad = 1500;
@@ -373,12 +379,44 @@ export class IslandMap {
       }
       this._key = key; this._streets = byClass;
     }
+    if (scale >= FOOT_SCALE) this._drawFootprints(ctx, vx0, vz0, vx1, vz1, core);
     for (const c of ORDER) {
       const p = this._streets.get(c); if (!p) continue;
       ctx.lineWidth = Math.max(ROAD[c][2] * 0.6 / scale, ROAD_W[c]); ctx.strokeStyle = ROAD[c][0]; ctx.globalAlpha = c >= 5 ? 0.75 : 1;
       ctx.stroke(p);
     }
     ctx.globalAlpha = 1;
+  }
+  _drawFootprints(ctx, vx0, vz0, vx1, vz1, core) {
+    const i0 = Math.floor(vx0 / ISLAND_CELL), i1 = Math.floor(vx1 / ISLAND_CELL), j0 = Math.floor(vz0 / ISLAND_CELL), j1 = Math.floor(vz1 / ISLAND_CELL);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > FOOT_KEEP) return; // (a wide screen not zoomed in far enough: more than are kept)
+    ctx.fillStyle = COLORS.building; ctx.strokeStyle = COLORS.buildingEdge; ctx.lineWidth = 0.6;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = `${i},${j}`; if (!this.tiles[k]?.[1]) continue;
+      // (inside the core's rectangle its own map draws them)
+      if (i * ISLAND_CELL >= core.xmin && (i + 1) * ISLAND_CELL <= core.xmax && j * ISLAND_CELL >= core.zmin && (j + 1) * ISLAND_CELL <= core.zmax) continue;
+      if (!this.foot.has(k)) { this._loadFootprints(k, i, j); continue; }
+      const p = this.foot.get(k); if (!p) continue;
+      this.foot.delete(k); this.foot.set(k, p); // (most recently drawn last: the first are let go)
+      ctx.fill(p); ctx.stroke(p);
+    }
+  }
+  async _loadFootprints(k, i, j) {
+    this.foot.set(k, null);
+    try {
+      const raw = await gunzip(new Uint8Array(await (await fetch(`${this.base}t${i}_${j}.bin`)).arrayBuffer()));
+      const H = new Uint32Array(raw.buffer, raw.byteOffset, ISLAND_FORMAT.headWords), dv = new DataView(raw.buffer, raw.byteOffset);
+      const n = H[2], V = new Int16Array(raw.buffer, raw.byteOffset + ISLAND_FORMAT.headWords * 4 + n * BLD.bytes, H[3] * 2), ox = i * ISLAND_CELL, oz = j * ISLAND_CELL;
+      const path = new Path2D();
+      for (let b = 0, v = 0; b < n; b++) {
+        const m = dv.getUint16(ISLAND_FORMAT.headWords * 4 + b * BLD.bytes, true);
+        path.moveTo(ox + V[v * 2] / 10, oz + V[v * 2 + 1] / 10);
+        for (let q = 1; q < m; q++) path.lineTo(ox + V[(v + q) * 2] / 10, oz + V[(v + q) * 2 + 1] / 10);
+        path.closePath(); v += m;
+      }
+      if (this.foot.has(k)) this.foot.set(k, path);
+      for (const key of this.foot.keys()) { if (this.foot.size <= FOOT_KEEP) break; this.foot.delete(key); }
+    } catch (e) { console.warn('island map buildings', k, e); }
   }
 }
 // carriageway widths (m) by class, for the island's streets drawn to scale when zoomed in

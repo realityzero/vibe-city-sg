@@ -481,7 +481,7 @@ export class Game {
     this.worldReady = true;
     prog(1, 'Ready');
     // the whole island for the map and radar, once a view needs it (mapRender.js MapData._wantIsland)
-    if (this.island && this.ui.radar.map) this.ui.radar.map.loadIsland = () => IslandMap.load('/data/island/map.bin');
+    if (this.island && this.ui.radar.map) this.ui.radar.map.loadIsland = () => IslandMap.load('/data/island/map.bin', this.island.index.tiles);
     console.log('world ready in', Math.round(performance.now() - t0), 'ms; texture sources released', JSON.stringify(releasedTextureStats()));
     if (params.get('pos')) { const v = params.get('pos').split(',').map(Number); await this.island?.settle(v[0], v[1]); this.player.teleport(new THREE.Vector3(v[0], 0, v[1]), v[2] || 0); }
   }
