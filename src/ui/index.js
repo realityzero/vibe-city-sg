@@ -13,6 +13,7 @@ import { makeStunt, makeFare, makePhoto, makeBarks, makeCollectibles, makeCheat 
 import { makeTicket, makeFloater, makeViews, makeGoal, makeRaceLights } from './spice.js';
 import { Attention } from './attention.js';
 import { el, wait, keyify, lineMs, fmtMoney, escapeHtml, restartClass } from './util.js';
+import { report } from '../core/diag.js';
 
 export { DISTRICTS, districtAt, LANDMARKS } from './districts.js';
 export { DEFAULT_SETTINGS, DEFAULT_CONTROLS };
@@ -268,6 +269,10 @@ export class UI {
     this._fadeEl.style.transitionDuration = `${ms}ms`;
     this._fadeEl.style.opacity = toBlack ? 1 : 0;
     this._fadeEl.style.pointerEvents = toBlack ? 'auto' : 'none';
+    // nothing holds the screen black this long: a caller that threw between its fade-out and its fade-in would
+    // otherwise leave it black for good
+    clearTimeout(this._fadeGuard);
+    if (toBlack) this._fadeGuard = setTimeout(() => { report('fade', 'screen left black for 20 s'); this.fade(false, 400); }, 20000);
     return wait(ms + 20);
   }
 

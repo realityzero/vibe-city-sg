@@ -319,7 +319,7 @@
 .vc-menu button.sel::before { left: -.1em; }
 .vc-menu button.sel::after { right: -.1em; }
 .vc-menu button[disabled] { opacity: .35; pointer-events: none; }
-.vc-title-diag { position: absolute; left: 4vw; right: 4vw; bottom: 6vh; text-align: center; font: 500 calc(var(--u) * 1.5)/1.35 ui-monospace, monospace; color: rgba(255,210,122,.8); overflow-wrap: anywhere; }
+.vc-title-diag { position: absolute; left: calc(2vw + env(safe-area-inset-left, 0px)); width: 26vw; top: 2vh; text-align: left; font: 500 calc(var(--u) * 1.5)/1.35 ui-monospace, monospace; color: rgba(255,210,122,.8); overflow-wrap: anywhere; }
 .vc-title-foot { position: absolute; left: 0; right: 0; bottom: 2vh; text-align: center; font: 500 calc(var(--u) * 1.6)/1.4 var(--f-ui); color: rgba(255,255,255,.55); letter-spacing: .06em; }
 .vc-social { position: absolute; top: calc(var(--u) * 3); right: calc(var(--u) * 3.4 + env(safe-area-inset-right, 0px)); display: flex; gap: calc(var(--u) * 1.4); }
 .vc-social a { width: max(calc(var(--u) * 6), 40px); height: max(calc(var(--u) * 6), 40px); display: grid; place-items: center; border-radius: 50%; color: #e9dcff;

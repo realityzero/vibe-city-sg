@@ -20,7 +20,7 @@ import { Input } from './core/input.js';
 import { Events } from './core/events.js';
 import { CameraRig } from './core/cameraRig.js';
 import { loadSettings, saveSettings, loadSave, writeSave } from './core/settings.js';
-import { report } from './core/diag.js';
+import { report, fatal } from './core/diag.js';
 import { Physics } from './physics/physics.js';
 import { Player } from './entities/player.js';
 import { Vehicle } from './entities/vehicle.js';
@@ -111,18 +111,11 @@ export class Game {
       if (this._ctxLost) return; this._ctxLost = true;
       report('graphics', `WebGL context lost in ${this.state}${this.worldReady ? '' : ' while loading: ' + (this.loadLabel || '')}`);
       try { if (this.state === 'play' && this.worldReady && !this.missions?.active) this.save(); } catch { }
-      // a context that dies again right after each reload (the device can't spare the memory) must not reload forever:
-      // the third loss within a minute asks first
+      // a context that dies again after each reload (the device can't spare the memory) must not reload forever: the
+      // third loss within five minutes asks first (a phone's load alone can take a minute)
       let n = 0;
-      try { const r = JSON.parse(sessionStorage.getItem('vc-ctxlost') || '{}'); n = Date.now() - (r.t || 0) < 60000 ? r.n || 0 : 0; sessionStorage.setItem('vc-ctxlost', JSON.stringify({ n: n + 1, t: Date.now() })); } catch { }
-      if (n >= 2) {
-        const d = document.createElement('div');
-        d.style.cssText = 'position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#08020f;color:#fff;font:600 15px/1.4 sans-serif;text-align:center;padding:24px';
-        d.innerHTML = '<div>The graphics memory ran out.<br>Close other tabs and apps, then try again.</div><button style="all:unset;padding:12px 26px;border-radius:99em;background:#ff3fa4;font-weight:800;letter-spacing:.1em">TRY AGAIN</button>';
-        d.querySelector('button').addEventListener('click', () => { try { sessionStorage.removeItem('vc-ctxlost'); } catch { } location.reload(); });
-        document.body.appendChild(d);
-        return;
-      }
+      try { const r = JSON.parse(sessionStorage.getItem('vc-ctxlost') || '{}'); n = Date.now() - (r.t || 0) < 300000 ? r.n || 0 : 0; sessionStorage.setItem('vc-ctxlost', JSON.stringify({ n: n + 1, t: Date.now() })); } catch { }
+      if (n >= 2) return fatal('The graphics memory ran out.<br>Close other tabs and apps, then try again.', '', 'TRY AGAIN', () => { try { sessionStorage.removeItem('vc-ctxlost'); } catch { } location.reload(); });
       const go = () => location.reload();
       if (document.hidden) document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); }, { once: true }); else setTimeout(go, 300);
     });
@@ -699,14 +692,7 @@ export class Game {
   }
 
   /** the frame loop has thrown for 90 frames running: nothing is being drawn. Say so, with the error, over the black */
-  brokenFrame(e) {
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#08020f;color:#fff;font:600 15px/1.4 sans-serif;text-align:center;padding:24px';
-    d.innerHTML = '<div>The game hit an error it could not get past.</div><div style="font:400 12px/1.4 monospace;opacity:.7;max-width:90vw;overflow-wrap:anywhere"></div><button style="all:unset;padding:12px 26px;border-radius:99em;background:#ff3fa4;font-weight:800;letter-spacing:.1em">RELOAD</button>';
-    d.children[1].textContent = String(e?.message || e).slice(0, 200);
-    d.querySelector('button').addEventListener('click', () => location.reload());
-    document.body.appendChild(d);
-  }
+  brokenFrame(e) { fatal('The game hit an error it could not get past.', e?.message || e, 'RELOAD', () => location.reload()); }
 
   togglePause() {
     if (this.paused) return this.resume();

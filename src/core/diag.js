@@ -14,6 +14,16 @@ export function report(where, e) {
 export function reports() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }
 export function clearReports() { try { localStorage.removeItem(KEY); } catch { } }
 
+/** a full-screen message with one button, for the states nothing can be drawn in (no context, a dead frame loop) */
+export function fatal(text, detail, label, act) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#08020f;color:#fff;font:600 15px/1.4 sans-serif;text-align:center;padding:24px';
+  d.innerHTML = '<div></div><div style="font:400 12px/1.4 ui-monospace,monospace;opacity:.7;max-width:90vw;overflow-wrap:anywhere"></div><button style="all:unset;padding:12px 26px;border-radius:99em;background:#ff3fa4;font-weight:800;letter-spacing:.1em"></button>';
+  d.children[0].innerHTML = text; d.children[1].textContent = String(detail || '').slice(0, 200); d.children[2].textContent = label;
+  d.children[2].addEventListener('click', act);
+  document.body.appendChild(d);
+}
+
 if (typeof addEventListener === 'function') {
   addEventListener('error', e => { if (e.error || e.message) report('page', e.error || e.message); });
   addEventListener('unhandledrejection', e => { if (!e.reason?.isMissionFail) report('promise', e.reason); });
