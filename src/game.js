@@ -297,6 +297,10 @@ export class Game {
    * footprint step by step */
   mark(label) {
     performance.mark('vc:' + label); // load-step boundaries for tests/mobile/longtasks.mjs
+    // an upload the GPU process refused (out of memory) is only an error flag: put it on record (title screen) with the
+    // step it happened in, before the black frames it leads to
+    const gl = this.R?.renderer.getContext();
+    for (let e, n = 0; gl && (e = gl.getError()) && n < 8; n++) if (e === gl.OUT_OF_MEMORY) report('graphics', `out of GPU memory by load step "${label}"`);
     if (params.has('steptimes')) { const now = performance.now(); console.log(`step ${label}: ${Math.round(now - (this._markT ?? now))} ms`); this._markT = now; }
     // ?memhold=<step label>: pause 60 s at that step only
     const ms = params.get('memhold') === label ? 60000 : params.has('memmarks') ? +params.get('memmarks') || 2500 : 0;
