@@ -1,5 +1,5 @@
 // Esplanade – Theatres on the Bay: the two "durian" shells clad in some 7,000 small triangular aluminium sunshades.
-import { THREE, Bucket, materials, ringOf, exclusionsForBuildings, areaCentroid, nightGlowMaterial, pointInRing, resampleRing, signedArea, pca, lerp, smooth } from './common.js';
+import { THREE, Bucket, materials, ringOf, exclusionsForBuildings, areaCentroid, nightGlowMaterial, pointInRing, resampleRing, signedArea, pca, lerp, smooth, facadeMaterial, extrudeFootprint, capGeometry, offsetRing } from './common.js';
 
 // the Outdoor Theatre on the waterfront: a stage with the bay behind it, terraced seating rising toward the podium,
 // under the wave canopy the city draws (OSM 329, 15-16 m) on slim columns
@@ -179,14 +179,29 @@ export function buildEsplanade(city, quality) {
     }
     for (const [dx, dz] of [[-22, -8], [22, -8], [-14, -24], [14, -24]]) B.add(M.steel, new THREE.CylinderGeometry(0.35, 0.45, 15, 10).translate(STAGE.x + dx, 7.5, STAGE.z + dz));
   }
+  // the podium round the domes (OSM 133, which the city drew as a beige office block with a window grid): the Esplanade
+  // Mall's curved glass-and-steel front, shopfronts below and a glazed floor above behind slim steel mullions, under a
+  // roof terrace that oversails it. At night the shops glow and the floor above shows a dim band of its interior.
+  const podiumColliders = [];
+  if (podium) {
+    const r = ringOf(podium), H = podium.h || 13, SHOP = 4.5, M = materials();
+    const shopMat = facadeMaterial({ wall: 0xc9cdd0, glass: 0x45535a, cell: [3.2, SHOP], frame: [0.04, 0.06, 0.16], lit: 0.9, seed: 21, warm: 0xffe2bd, cool: 0xfff6ea, litIntensity: 0.3, curtains: 0, vary: 0.35, glassMetal: 0.14, glassRough: 0.2, wallMetal: 0.6, wallRough: 0.35 });
+    const upperMat = facadeMaterial({ wall: 0xd4d6d5, glass: 0x4a5960, cell: [1.6, (H - SHOP) / 2], frame: [0.05, 0.1, 0.12], bands: 0.25, lit: 0.6, seed: 22, warm: 0xffe8cc, cool: 0xf4f7ff, litIntensity: 0.12, curtains: 0.2, vary: 0.35, glassMetal: 0.14, glassRough: 0.2, wallMetal: 0.6, wallRough: 0.35 });
+    B.add(shopMat, extrudeFootprint(r, 0, SHOP, { top: false }));
+    B.add(upperMat, extrudeFootprint(r, SHOP, H, { top: false }));
+    const roof = offsetRing(r, 1.2);
+    B.add(M.stone, capGeometry(roof, H + 0.45, false));
+    B.add(M.stone, capGeometry(roof, H, true));
+    B.add(M.steel, extrudeFootprint(roof, H, H + 0.45, { top: false }));
+    const g = extrudeFootprint(r, 0, H);
+    podiumColliders.push({ type: 'trimesh', vertices: new Float32Array(g.attributes.position.array), indices: new Uint32Array([...Array(g.attributes.position.count).keys()]) });
+  }
   const meshes = B.build({ name: 'esplanade' });
   meshes.forEach(m => group.add(m));
   group.add(inst);
-  const colliders = exList.map((d, i) => { const c = areaCentroid(ringOf(d)); return { type: 'cylinder', center: [c[0], 10, c[1]], radius: i === 0 ? 40 : 42, halfHeight: 10 }; });
+  const colliders = [...podiumColliders, ...exList.map((d, i) => { const c = areaCentroid(ringOf(d)); return { type: 'cylinder', center: [c[0], 10, c[1]], radius: i === 0 ? 40 : 42, halfHeight: 10 }; })];
   return {
-    group, exclusions: exclusionsForBuildings(exList), colliders, reflective: [...meshes, inst],
-    // the podium the city builder draws: light precast concrete (OSM's colour drew it in brown brick)
-    paint: podium ? [[podium.id, 0xd8d4cb]] : [],
+    group, exclusions: exclusionsForBuildings(podium ? [...exList, podium] : exList), colliders, reflective: [...meshes, inst],
     pois: [{ id: 'esplanade', name: 'Esplanade – Theatres on the Bay', x: 700, y: 0, z: -300 }],
     // the domes stand free on their podium with the promenade open to the bay: no park trees against the building, and
     // none in the foreground of the classic view from the Merlion and the Esplanade Bridge (south-west)
