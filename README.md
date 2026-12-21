@@ -44,6 +44,11 @@ point. Checkpoint runs don't touch your saved game unless you turn on "Save over
 Add `&skipTitle` to go straight in without the press-start screen (play-tests).
 
 Regenerate the map from OpenStreetMap: `node tools/fetch-osm.mjs && node tools/build-city.mjs`.
+The rest of the island round the central map (the outer world, `public/data/island/`) comes from OpenStreetMap too:
+`node tools/fetch-island.mjs && node --max-old-space-size=4096 tools/build-island.mjs` (77 Overpass cells and their
+paving, cached under `tools/cache/island/`; the build needs the central map's caches in `tools/cache/` to leave out
+what it already has, and prints the tiles, bytes, buildings and road length, then the deploy size). Map data
+© OpenStreetMap contributors (ODbL).
 
 Deploy: a static Vite site that fits Vercel's free Hobby tier. Import the repo (framework Vite, build `npm run build`,
 output `dist`) or run `vercel` from the repo root; `.vercelignore` keeps the CLI upload to what the build needs.
@@ -53,7 +58,10 @@ output `dist`) or run `vercel` from the repo root; `.vercelignore` keeps the CLI
 
 - ~6 km × 4.2 km of central Singapore built from live OSM data: 8,500 real buildings with real heights and
   roof shapes, 15,000 road segments with lanes, bridges and flyovers, the coastline, Marina Bay, the Singapore
-  River, parks and 60,000 trees. Plus procedural HDB estates on the horizon so the skyline doesn't end.
+  River, parks and 60,000 trees.
+- Round it, the rest of Singapore, drivable end to end: 117,000 more OSM buildings and 4,500 km of roads, streamed in
+  1 km tiles around you with the same facades, roads and ground, the coast and the far land to the horizon, and the
+  whole island on the map (`?noisland` turns it off).
 - Hand-modelled landmarks: Marina Bay Sands and the SkyPark (with the Spectra lasers), ArtScience Museum,
   Gardens by the Bay Supertrees (nightly light show with music) and domes, Singapore Flyer (rideable),
   Esplanade, the Merlion, Helix Bridge, CapitaSpring, Guoco Tower, Oasia, PARKROYAL Pickering,
