@@ -638,8 +638,11 @@ ${SHOP_UNIT_SETUP}
             vec2 side = normalize(N.xz + 1e-4);
             tenant = tenantRun(cid.y, fSeed);
             offShare = tenantLit(cell.y, fw.y, fSeed, side, litFrac);
-            // (stray desks on dark floors only after dusk: lit against a sunlit tower they read as specks of noise)
-            lit = tenantFloor(cid.y, fSeed, side, litFrac) > 0.5 ? h2 < 0.96 : h2 < 0.04 * uNight;
+            // a lit floor's offices go dark two or three bays at a time (a meeting room, a corner office: ~13% of its
+            // glass; window by window they were confetti); a dark floor keeps a stray desk lit, only after dusk (lit
+            // against a sunlit tower they read as specks of noise)
+            float room = hash12(vec2(floor((cid.x + floor(fSeed * 7.0)) / (2.0 + step(0.5, fract(fSeed * 19.0)))) * 2.3 + cid.y * 1.7, fSeed * 37.0 + wallId));
+            lit = tenantFloor(cid.y, fSeed, side, litFrac) > 0.5 ? room > 0.13 : h2 < 0.04 * uNight;
           }
         }
         // where the bays go sub-pixel, each bay's own draw (its glass tint and gloss, its room, blinds, shutters, grille)
@@ -709,7 +712,12 @@ ${SHOP_UNIT_SETUP}
             vec3 cc = back * (0.6 + 0.4 * smoothstep(0.97, 0.6, cf.y));
             // the corridor's tube lights burn all night on every storey: up close a tube over each flat's door and its
             // light on the doors and the ceiling; far off, one fluorescent strip a storey (the corridor's share of the
-            // pixel, box-filtered on the continuous storey coordinate: never moire, never gone)
+            // pixel, box-filtered on the continuous storey coordinate: never moire, never gone). Only the tubes are
+            // brighter than a lit room: the walls they light fall off from the ceiling (lit evenly at 1.2x their colour,
+            // the corridors were neon bands). A block's tubes are cool fluorescent or warm LED, and each storey's a
+            // little brighter or dimmer (a dead tube, an older one) up close, their mean where storeys are a few pixels
+            vec3 tubeCol = fract(fSeed * 37.0) < 0.3 ? vec3(1.0, 0.88, 0.7) : vec3(0.85, 0.95, 1.0);
+            float storeyK = mix(mix(0.6, 1.1, hash12(vec2(cid.y * 1.9 + wallId, fSeed * 23.0))), 0.85, far);
             vec2 lq = vec2((cf.x - 0.62) * cw, (cf.y - 0.93) * fh);
             float tube = (1.0 - smoothstep(0.25, 0.32, abs(lq.x))) * (1.0 - smoothstep(0.03, 0.05, abs(lq.y)));
             vec3 corrE = tube * (0.2 + uNight * 3.0) + back * (0.15 + 0.6 * smoothstep(0.5, 0.95, cf.y)) * uNight;
@@ -723,12 +731,12 @@ ${SHOP_UNIT_SETUP}
               vec2 hp = vec2(vWall.x + vPar.x * t, yl + vPar.y * t), bq = vec2(fract(hp.x / cw), hp.y / fh);
               // (ao: in the corridor's shade, the deeper the darker: the sky it sees is a slot over the parapet)
               float bay = floor(hp.x / cw), hb = hash12(vec2(bay * 3.7 + wallId, fSeed * 41.0)), ao = 0.6 - 0.25 * t / 1.8;
-              vec3 tc; vec3 te = vec3(0.0);
+              vec3 tc; vec3 te = vec3(0.0); float lt;   // (lt: the tubes' light on what the ray finds)
               if (t < 1.79 && yB > yC) {   // ceiling
                 tc = vec3(0.62, 0.62, 0.6) * ao;
                 float tl = (1.0 - smoothstep(0.25, 0.32, abs(bq.x - 0.62) * cw)) * (1.0 - smoothstep(0.04, 0.07, abs(t - 1.4)));
-                tc = mix(tc, vec3(0.9), tl); te = vec3(tl * (0.2 + uNight * 3.0));
-              } else if (t < 1.79) tc = vec3(0.4, 0.4, 0.38) * ao;   // floor
+                tc = mix(tc, vec3(0.9), tl); te = vec3(tl * (0.2 + uNight * 3.0)); lt = 0.55;
+              } else if (t < 1.79) { tc = vec3(0.4, 0.4, 0.38) * ao; lt = 0.4; }   // floor
               else {
                 // back wall: painted pale; the door (timber, or a steel grilled gate before it), the rack, the window
                 tc = mix(wallCol, vec3(0.86, 0.85, 0.8), 0.5) * ao;
@@ -741,8 +749,9 @@ ${SHOP_UNIT_SETUP}
                 tc = mix(tc, mix(vec3(0.03, 0.035, 0.04), vec3(0.35), aaPulse(hp.x * 7.0 + 0.5, 0.25) * 0.7), wn);
                 te = (lit ? (hc > 0.5 ? vec3(0.8, 0.9, 1.0) : vec3(1.0, 0.72, 0.45)) : vec3(0.0)) * wn * uNight * 0.5;
                 tc = mix(tc, vec3(0.2, 0.2, 0.22), aaBand(bq.x, 0.38, 0.5) * (1.0 - aaStep(0.18, bq.y)) * step(0.3, hb));
+                lt = 0.15 + 0.55 * bq.y * bq.y;
               }
-              te += tc * uNight * 1.2;   // (lit by its tubes all night)
+              te += tc * uNight * lt;
               // potted plants against the parapet, their leaves over its coping; the coping's top seen from above
               vec2 pp = vec2(vWall.x + vPar.x * 0.35, yl + vPar.y * 0.35);
               float ph = hash12(vec2(floor(pp.x / 0.9) * 1.7 + wallId, fSeed * 19.0));
@@ -755,7 +764,7 @@ ${SHOP_UNIT_SETUP}
             }
             albedo = mix(albedo, cc, corr);
             float strip = aaPulse(cell.y - 0.42, 0.55) * step(1.0, cell.y) * step(cell.y, nFloors);
-            fEmis += vec3(0.85, 0.95, 1.0) * mix(corrE * corr, vec3(0.14 * uNight * strip), far);
+            fEmis += tubeCol * storeyK * mix(corrE * corr, vec3(0.14 * uNight * strip), far);
             win *= far;   // (the kitchen windows: on the corridor's back wall up close)
           } else {
             // AC ledges / planter bands at every floor, stair core with breeze blocks
@@ -930,18 +939,23 @@ ${SHOP_UNIT_SETUP}
           vec3 lampCol = vec3(1.0);
           float lampI = 0.0;
           if (litFrac > 0.0) {   // (no room lamps by day)
-            // colour temperature: offices are mostly cool 4000-5000K LED, the odd tenant warm 3000K; HDB homes half cool
-            // fluorescent. Where windows (homes) or tenancies (offices) blur together, the building's mix: no colour confetti
-            float warmF = hash12(vec2(tenant * 3.1, fSeed * 13.0 + 5.0)), warmS = 0.1 + 0.2 * fract(fSeed * 3.3);
+            // colour temperature: one per office building, cool 4000-5000K LED, warm 3000K in hotels and the odd older
+            // tower (a warm tenant's floors in a cool tower read as beige stripes), each tenant's floors a shade brighter
+            // or dimmer; HDB homes half cool fluorescent. Where windows (homes) blur together, the building's mix
+            float warmF = hash12(vec2(tenant * 3.1, fSeed * 13.0 + 5.0));
+            vec3 offCol = fUse == 8.0 || fract(fSeed * 3.3) < 0.08 ? vec3(1.0, 0.8, 0.56) : vec3(0.8, 0.89, 1.0);
             lampCol = resi ? (hdb && hc > 0.5 ? vec3(0.8, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), h))
-                           : (warmF < warmS ? vec3(1.0, 0.78, 0.52) : mix(vec3(0.74, 0.85, 1.0), vec3(0.88, 0.94, 1.0), warmF));
-            vec3 lampAvg = resi ? mix(vec3(1.0, 0.71, 0.44), vec3(0.8, 0.9, 1.0), hdb ? 0.5 : 0.0) : mix(vec3(0.81, 0.9, 1.0), vec3(1.0, 0.78, 0.52), warmS);
+                           : offCol * mix(0.9, 1.08, warmF);
+            vec3 lampAvg = resi ? mix(vec3(1.0, 0.71, 0.44), vec3(0.8, 0.9, 1.0), hdb ? 0.5 : 0.0) : offCol;
             // the share lit, level by level. Homes: the window up close; the block's once a flat's storey is under ~1.5 px;
             // the building's where blocks are. Offices: the window; its floor's tenancy where bays go sub-pixel (each
-            // tenant's lamp colour until its floors do)
+            // tenant's shade until its floors do)
             float homeLod = smoothstep(0.25, 0.75, max(fw.y, fw.x / 2.5));
             float share = homes ? mix(blkLit, litFrac, smoothstep(3.0, 5.0, fw.y)) : offShare;
-            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(tenantGlow(fw.y) * uNight, 1.0, mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.96, share), farLit));
+            // (an office's dark rooms and stray lit desks merge into its floors' mean from ~7 px a bay: a few pixels
+            // wide they were specks of noise over the far towers)
+            float deskLod = smoothstep(0.15, 0.4, max(fw.x, fw.y));
+            float litAmt = homes ? mix(lit ? 1.0 : 0.0, share, homeLod) : mix(tenantGlow(fw.y) * uNight, 1.0, mix(lit ? 1.0 : 0.0, mix(0.04 * uNight, 0.87, share), deskLod));
             lampCol = mix(lampCol, lampAvg, homes ? homeLod : smoothstep(0.6, 2.0, fw.y));
             lampI = litAmt * (resi ? 1.2 : 0.72) * mix(0.75 + 0.5 * hv, 0.55, farLit);
           }
@@ -1217,13 +1231,14 @@ ${SHOP_UNIT_SETUP}
             fEmis = mix(fEmis, ad * poster * (0.32 + uNight * 0.9), fr);
           }
         }
-        // feature lighting at night: a few towers wash their crown with floodlights from its foot, in warm white or a
-        // brand colour (brightest low down and fading up it, the frame lit more than the glass: a lit crown, not a
-        // flat white cap); others run coloured LED bands along the slabs
+        // feature lighting at night: most tall towers wash their crown with floodlights from its foot (a skyline is read
+        // by its lit crowns more than by its floors), in warm or cool white or now and then a brand colour (brightest
+        // low down and fading up it, the frame lit more than the glass: a lit crown, not a flat white cap); a few
+        // others run coloured LED bands along the slabs
         float fk = fract(fSeed * 5.3), crownY = (fTop - vWall.y) / (fh * 2.5);
-        if (fStyle < 1.5 && fTop > 120.0 && crownY < 1.0 && fk > 0.45 && fk < (fTop > 180.0 ? 0.75 : 0.6)) {   // (twice as often on the tallest)
+        if (fStyle < 1.5 && fTop > 120.0 && crownY < 1.0 && fk > (fTop > 180.0 ? 0.15 : 0.3) && fk < 0.87) {   // (most of the tallest)
           float k = fract(fSeed * 9.1);
-          vec3 wash = k < 0.45 ? vec3(1.0, 0.78, 0.52) : k < 0.7 ? vec3(0.55, 0.75, 1.0) : k < 0.85 ? vec3(0.3, 0.9, 0.82) : vec3(1.0, 0.42, 0.68);
+          vec3 wash = k < 0.5 ? vec3(1.0, 0.78, 0.52) : k < 0.85 ? vec3(0.55, 0.75, 1.0) : k < 0.93 ? vec3(0.3, 0.9, 0.82) : vec3(1.0, 0.42, 0.68);
           fEmis += wash * smoothstep(1.0, 0.85, crownY) * (0.1 + 0.9 * crownY * crownY) * (1.0 - 0.6 * win) * uNight * 0.24;
         }
         if (fStyle < 1.5 && fTop > 110.0 && fk > 0.88 && cell.y > nFloors * 0.7) {

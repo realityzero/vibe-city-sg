@@ -68,16 +68,21 @@ vec4 textureMag(sampler2D t, vec2 uv, vec2 gx, vec2 gy) {
 `;
 
 // Office towers at night, lit by the tenant (the city's facades, its cheap reflection, the landmark towers; needs NOISE):
-// a firm takes a run of 2-4 floors (the run length the building's) and lights all of it, all round the tower, or (a
-// third of the lit runs) one side of its core; the other runs are dark but for a faint glow (tenantGlow). Every three
-// runs make a block whose share lit varies a little about the building's (litFrac), and its runs are lit at the
-// block's share. A floor is lit the same on every
+// a firm takes a run of 4-13 floors and lights all of it, all round the tower, or (a third of the lit runs) one side of
+// its core; the other runs are dark but for a faint glow (tenantGlow). Runs are about P floors long (P the building's,
+// 6-9), each boundary shifted by up to P/2 - 2 floors: no tenancy under 4 floors, no two alike (runs of 2-4 floors, lit
+// or dark at random, read as a barcode). Every three runs make a block whose share lit varies a little about the
+// building's (litFrac), and its runs are lit at the block's share. A floor is lit the same on every
 // bay of a wall, so a tower reads in whole floor bands, never as confetti; tenantLit box-filters the floors over the
 // pixel's footprint w (in floors) about floor coordinate y, so bands a pixel or two high don't crawl under the TAA's
-// jitter, then gives way to the block's share (their mean) once floors are finer than that, and the building's only
+// jitter, then gives way to the block's share (their mean) once runs are finer than that, and the building's only
 // once the blocks are too: a far tower keeps its lighter and darker blocks rather than one flat glow.
 export const TENANCY = /* glsl */`
-float tenantRun(float fl, float seed) { float L = 2.0 + floor(fract(seed * 17.3) * 3.0); return floor((fl + floor(fract(seed * 7.9) * L)) / L); }
+float tenantEdge(float j, float P, float seed) { float A = floor(P * 0.5) - 2.0; return j * P + floor(hash12(vec2(j * 1.37 + 0.5, seed * 13.7)) * (2.0 * A + 1.0)) - A; }
+float tenantRun(float fl, float seed) {
+  float P = 6.0 + floor(fract(seed * 17.3) * 4.0), j = floor(fl / P);
+  return j - step(fl, tenantEdge(j, P, seed) - 0.5) + step(tenantEdge(j + 1.0, P, seed) - 0.5, fl);
+}
 float tenantBlock(float run, float seed, float litFrac) { return clamp(litFrac * mix(0.7, 1.3, hash12(vec2(floor(run / 3.0) * 2.71 + 1.3, seed * 43.0))), 0.0, 1.0); }
 float tenantFloor(float fl, float seed, vec2 side, float litFrac) {
   float run = tenantRun(fl, seed), b = tenantBlock(run, seed, litFrac);
@@ -87,12 +92,13 @@ float tenantFloor(float fl, float seed, vec2 side, float litFrac) {
 float tenantLit(float y, float w, float seed, vec2 side, float litFrac) {
   if (w < 0.3) return tenantFloor(floor(y), seed, side, litFrac);
   float s = 0.0;
-  if (w < 3.0) for (int i = 0; i < 4; i++) s += tenantFloor(floor(y + w * (float(i) - 1.5) * 0.25), seed, side, litFrac);
+  if (w < 6.0) for (int i = 0; i < 4; i++) s += tenantFloor(floor(y + w * (float(i) - 1.5) * 0.25), seed, side, litFrac);
   float blk = tenantBlock(tenantRun(floor(y), seed), seed, litFrac);
-  return mix(mix(s * 0.25, blk, smoothstep(1.5, 3.0, w)), litFrac, smoothstep(8.0, 16.0, w));
+  return mix(mix(s * 0.25, blk, smoothstep(3.0, 6.0, w)), litFrac, smoothstep(16.0, 32.0, w));
 }
-// a dark floor's light, as a share of a lit one's: its corridors, lift lobby and exit signs stay on all night. It grows
-// as floors near a pixel (w floors per pixel): bands a pixel or three high, lit against black, read as hard zebra
-// stripes (a phone's skyline across the bay); against a fifth of the light, as busier and quieter floors
-float tenantGlow(float w) { return mix(0.08, 0.2, smoothstep(0.12, 0.5, w)); }
+// a dark floor's light, as a share of a lit one's: its corridors, lift lobby, exit signs and the cleaners' lights stay
+// on all night (dark glass read as black holes in the tower). It grows as floors near a pixel (w floors per pixel):
+// bands a pixel or three high, lit against near black, read as hard zebra stripes (a phone's skyline across the bay);
+// against a fifth of the light, as busier and quieter floors
+float tenantGlow(float w) { return mix(0.12, 0.2, smoothstep(0.12, 0.5, w)); }
 `;

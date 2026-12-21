@@ -34,6 +34,11 @@ const SCENES = [
   { name: 'pan-fast', crops: [[300, 120, 660, 330]],
     setup: (g, V) => ({ c: new V(-1745, 30, -13), a: -2.79, da: 0.0175 }),
     pose: (g, V, s, i) => { const a = s.a + Math.max(0, i) * s.da; g.cameraRig.override = { position: s.c.clone(), lookAt: new V(s.c.x + Math.cos(a) * 160, 10, s.c.z + Math.sin(a) * 160), snap: true }; } },
+  // the Raffles Place towers across the bay from the MBS promenade (lit floors at night with --t 21): ~1.5 rendered px a
+  // frame. Only when named in --only (the default score's scenes stay as they were)
+  { name: 'pan-skyline', optIn: true, crops: [[0, 40, 1266, 330]],
+    setup: (g, V) => ({ c: new V(930, 14, 230), a: Math.atan2(420 - 230, 280 - 930) - 0.1, da: 0.0052 }),
+    pose: (g, V, s, i) => { const a = s.a + Math.max(0, i) * s.da; g.cameraRig.override = { position: s.c.clone(), lookAt: new V(s.c.x + Math.cos(a) * 160, 34, s.c.z + Math.sin(a) * 160), snap: true }; } },
   // walking pace down a Chinatown street (shop signs, shutters, five-foot ways): forward motion, 1.4 m/s
   { name: 'dolly', crops: [[150, 100, 480, 380], [640, 100, 480, 380]],
     setup: (g, V) => { const a = new V(-465, 4, 428), b = new V(-537, 5.5, 387); return { a, f: b.clone().sub(a).normalize() }; },
@@ -187,7 +192,7 @@ await h.page.evaluate(([roadSrc, boxSrc, standSrc, MOVE]) => {
 const results = [];
 let frames = 0;
 for (const sc of GHOST ? GHOST_SCENES : SCENES) {
-  if (ONLY && !ONLY.split(',').includes(sc.name)) continue;
+  if ((ONLY || sc.optIn) && !ONLY.split(',').includes(sc.name)) continue;
   await h.page.evaluate(([setup, pose]) => { const g = __game; window.__s = (0, eval)(`(${setup})`)(g, g.camera.position.constructor); window.__pose = (0, eval)(`(${pose})`); g.camera.fov = 62; g.camera.updateProjectionMatrix(); },
     [sc.setup.toString(), sc.pose.toString()]);
   // (after a teleport the city round the new spot streams in before the first settle)

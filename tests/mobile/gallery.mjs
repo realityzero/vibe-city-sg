@@ -3,12 +3,12 @@
 // and action views (ACTIONS: a chase, a speed camera, a durian, the drag race, ...) staged in play with the HUD.
 //   node tests/mobile/gallery.mjs --out /tmp/vc-gallery/run1 [--url http://127.0.0.1:4173/] [--sets phone,desktop]
 //                                 [--only merlion,bridge-east] [--t 12,21 (re-shoot the views at these hours: name@12)]
-//                                 [--engine webkit]
+//                                 [--engine webkit] [--qs rain=1 (more URL parameters for every view)]
 import { launch } from './lib.mjs';
 import { flatShare, FLAT_MAX } from './flat.mjs';
 import fs from 'fs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const ENGINE = arg('engine', 'chromium'), OUT = arg('out', '/tmp/vc-gallery/run'), URL0 = arg('url', 'http://127.0.0.1:4173/'), SETS = arg('sets', 'phone,desktop').split(','), ONLY = arg('only', '');
+const ENGINE = arg('engine', 'chromium'), OUT = arg('out', '/tmp/vc-gallery/run'), URL0 = arg('url', 'http://127.0.0.1:4173/'), SETS = arg('sets', 'phone,desktop').split(','), ONLY = arg('only', ''), QS = arg('qs', '');
 fs.mkdirSync(OUT, { recursive: true });
 
 // [name, time, camera position, look-at, hud?]  (hud: third-person gameplay with the HUD, camera from the game itself)
@@ -384,7 +384,7 @@ async function shoot(set, list) {
   for (const [name, t, pos, look, hud] of list) {
     const action = ACTIONS.find(a => a.name === name);
     if (loadedT !== t || action) {
-      await h.page.goto(`${URL0}?skipTitle&newgame&freeroam=8&t=${t}${phone ? '&q=low' : '&q=high'}&fixedres`, { waitUntil: 'load' });
+      await h.page.goto(`${URL0}?skipTitle&newgame&freeroam=8&t=${t}${phone ? '&q=low' : '&q=high'}&fixedres${QS ? '&' + QS : ''}`, { waitUntil: 'load' });
       await h.page.waitForFunction(() => window.__game?.worldReady && __game.state === 'play', null, { timeout: 300000 });
       await h.page.evaluate(() => { __game.timeScale = 0; });
       await h.page.waitForTimeout(3000); loadedT = action ? null : t;
