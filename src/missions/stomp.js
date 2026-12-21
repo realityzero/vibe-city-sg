@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { CROWD_ANIM as A, CROWD_ACC, HAIR } from '../entities/humanoid/index.js';
 import { districtAt } from '../ui/districts.js';
+import { clearLine } from '../core/visibility.js';
 
 const MAX = 5;               // phones on the meter
 const SEND_AT = 3;           // phones that bring an officer
@@ -31,7 +32,7 @@ const INDOORS = 30;          // m: he follows him in under a hawker centre's roo
 const RESEND = 50;           // s after one gave up before the next comes
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
-const _p = new THREE.Vector3(), NONE = [], BLIP = [{ x: 0, z: 0, type: 'police' }];
+const _p = new THREE.Vector3(), _eye = new THREE.Vector3(), _at = new THREE.Vector3(), NONE = [], BLIP = [{ x: 0, z: 0, type: 'police' }];
 
 // The offences: `on` the game event that is the act and `test` which of those count; `heat` the phones it puts on the
 // meter; `fine` the officer's composition fine for it (S$0: ticketed on the spot already); `by` who sends the officer;
@@ -108,7 +109,7 @@ export class KenaStomp {
     const g = this.game, row = OFFENCES[id], now = performance.now() / 1000;
     if (!g.fines.free() || now - (this.last.get(id) ?? -1e9) < REPOST) return;
     // (a queue's own: the one he cut in front of shouts, and someone off to the side with a clear view posts it)
-    const poster = this.witness(pos.x, pos.z, crowd) ?? crowd?.[crowd.length - 1], shouter = crowd?.[0] ?? poster;
+    const poster = this.witness(pos, crowd) ?? crowd?.[crowd.length - 1], shouter = crowd?.[0] ?? poster;
     if (!poster) return; // (nobody saw: nobody posts)
     this.last.set(id, now);
     this.heat = Math.min(MAX, this.heat + row.heat); this.drainT = 0;
@@ -117,16 +118,21 @@ export class KenaStomp {
     g.events.emit('kenaStomp', { id, heat: this.heat });
   }
 
-  /** who saw it from a phone's distance off (x, z), the aunties and uncles first; not someone running or down, nor a
-   *  diner, nor one of `not` (a queue: they stand in each other's shot) */
-  witness(x, z, not) {
-    let best = null, bd = 1e9;
-    for (const p of this.game.peds.peds) {
+  /** who saw it from a phone's distance off `pos`, the aunties and uncles first, one with nothing solid (a wall, a
+   *  stall, a pillar) between their eyes and it if there is one (else the likeliest all the same: someone always sees,
+   *  and the still finds its own clear phone); not someone running or down, nor a diner, nor one of `not` (a queue:
+   *  they stand in each other's shot) */
+  witness(pos, not) {
+    const g = this.game, near = [];
+    for (const p of g.peds.peds) {
       if (p.script || p.sitting || p.state === 'knocked' || p.state === 'flee' || p.state === 'dive' || not?.includes(p)) continue;
-      const d = Math.hypot(p.pos.x - x, p.pos.z - z), s = Math.abs(d - SHOT) - (KAYPOH.has(p.variant) ? 6 : 0);
-      if (d > 3 && d < SEEN_R && s < bd) { bd = s; best = p; }
+      const d = Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z);
+      if (d > 3 && d < SEEN_R) near.push([Math.abs(d - SHOT) - (KAYPOH.has(p.variant) ? 6 : 0), p]);
     }
-    return best;
+    near.sort((a, b) => a[0] - b[0]);
+    _at.set(pos.x, pos.y + 1, pos.z);
+    for (const [, p] of near.slice(0, 24)) if (clearLine(g, _eye.set(p.pos.x, p.pos.y + 1.5, p.pos.z), _at)) return p;
+    return near[0]?.[1] ?? null;
   }
 
   update(dt) {

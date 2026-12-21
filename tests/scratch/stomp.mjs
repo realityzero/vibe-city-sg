@@ -113,14 +113,14 @@ for (const set of SETS) {
       if (c.speed < 4 || c.pos.distanceTo(g.player.position) > 400) continue;
       const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), x = c.pos.x + fx * 18, z = c.pos.z + fz * 18, h = F.laneUnder(x, z, 0, 0, 1.8);
       if (!h || h.lane.cls > 3 || h.s < h.lane.s0 + 12 || h.s > h.lane.s1 - 12) continue;
-      if (!g.stomp.witness(x, z)) {
+      if (!g.stomp.witness(new V(x, 0, z))) {
         const q = last && g.peds.peds.find(p => !p.script && !p.pose && !p.sitting && p.state === 'walk');
         if (!q) continue;
         q.pos.x = x - fz * 9; q.pos.z = z + fx * 9;
       }
       g.player.teleport(new V(x, 0, z), c.yaw + Math.PI / 2);
       F.jaywalk(x, z);
-      const w = g.stomp.witness(x, z);
+      const w = g.stomp.witness(new V(x, 0, z));
       return `free ${F.free()} · witness ${w ? `${w.variant} ${w.state} ${Math.round(Math.hypot(w.pos.x - x, w.pos.z - z))} m` : 'none'}`;
     }
     return false;
