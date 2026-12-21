@@ -6,6 +6,7 @@
 // his car is a normal physics vehicle made when he shows up, the underglow one additive quad made at load.
 import * as THREE from 'three';
 import { Vehicle } from '../entities/vehicle.js';
+import { createVehicleModel } from '../entities/vehicles/index.js';
 import { PathDriver } from '../entities/aiDriver.js';
 
 const LENGTH = 400;          // m from the stop line to the finish
@@ -96,7 +97,7 @@ export class DragRace {
   rollUp() {
     const g = this.game, side = this.side, ss = this.ss;
     side.path.sample(ss - 40, _v, _d);
-    const beng = this.beng = new Vehicle(g, 'stinger', { position: _v, yaw: Math.atan2(-_d.x, -_d.z), color: COLOR });
+    const beng = this.beng = new Vehicle(g, 'stinger', { position: _v, yaw: Math.atan2(-_d.x, -_d.z), model: createVehicleModel('stinger', { color: COLOR, rider: true }) });
     beng.driver = 'ai'; beng.locked = true;
     g.vehicles.push(beng);
     if (g.audio?.createEngine) beng.engine = g.audio.createEngine({ type: 'sports' });

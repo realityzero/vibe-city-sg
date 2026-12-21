@@ -10,6 +10,9 @@ const CELL = 120;
 const key = (gx, gz) => gx * 100003 + gz;
 // a repeatable 0..1 from a position (the same car in the same spot on every visit)
 const hash = (x, z, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
+// what parks instead of a traffic type that doesn't: no bus or lorry by the kerb, and no open top (traffic's has its
+// driver sat in it)
+const PARKS_AS = { bus: 'van', lorry: 'van', stinger: 'infernus' };
 
 export class Parking {
   constructor(game, { max = 28, radius = 140 } = {}) {
@@ -45,8 +48,7 @@ export class Parking {
     const free = (x, z, r) => !city.isWater(x, z) && !g.safe.insideBuilding(x, z, r) && !((net.nearestLane(x, z, 8)?.dist ?? 99) < 6);
     const add = (x, z, yaw, k, y = 0) => {
       if (Math.floor(x / CELL) !== gx || Math.floor(z / CELL) !== gz) return; // each spot belongs to one cell
-      let type = pickTrafficType(() => hash(x, z, k + 1));
-      if (type === 'bus' || type === 'lorry') type = 'van';
+      const pick = pickTrafficType(() => hash(x, z, k + 1)), type = PARKS_AS[pick] || pick;
       const cols = VEHICLE_SPECS[type].colours;
       out.push({ x, y, z, yaw, type, color: cols[Math.floor(hash(x, z, k + 2) * cols.length)], car: null, gone: false });
     };
