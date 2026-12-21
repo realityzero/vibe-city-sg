@@ -203,10 +203,11 @@ for a while, so allocation *churn* during the load matters as well as what stays
   the 3x3 and the two camera poses (fetched with Keys' cubic: Catmull-Rom in a still view, sharper as the view moves
   and every frame resamples it), clipped to the new frame's 3x3 neighbourhood (YCoCg, sqrt-encoded display colour).
   The static world keeps the samples' whole range: a variance box clipped every edge a little each frame of a pan and
-  softened it. A still view adds a margin, or thin road markings and lit windows mottle. Reactive pixels and movers in
-  motion get a variance box, or a mover's silhouette trails. The history is blended with the new
-  samples, each weighted by how close it fell to the canvas pixel (up to 1/8, 1/3 in fast motion; a pixel the history
-  barely knows, uncovered or after a cut, averages its first samples in at full weight), so a still or slow view
+  softened it. A still view adds a margin, or thin road markings and lit windows mottle, and it fades out only by 10
+  rendered px a frame, as a pan misses that detail the same way. Reactive pixels and movers in motion get a variance
+  box, or a mover's silhouette trails. The history is blended with the new samples, each weighted by how close it
+  fell to the canvas pixel (up to 1/8, 1/3 in fast motion; a pixel the history barely knows, uncovered or after a
+  cut, averages its first samples in at full weight), so a still or slow view
   converges to the canvas resolution's detail; in motion the weights widen to most of a rendered pixel (an
   anti-aliased spatial upscale, not so soft that the history resampled from it keeps a blur), and further where there
   is no history (narrower, the uncovered and the first frame after a cut showed blocks a rendered pixel wide). The

@@ -366,11 +366,12 @@ void main() {
     // exactly by the camera, keeps the samples' whole range at any speed: a box tightened to their spread clipped
     // every edge and lit window a little each frame the view moved, and a pan went soft. A still view keeps a margin
     // too: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter phases, and a box
-    // from only those would clip away, phase after phase, the detail the others resolved. The box tightens to the
-    // spread where the frame is reactive, and on a mover in motion (the pixels round its silhouette take its motion:
-    // a loose box let it leave a trail)
-    float still = (1.0 - clamp(motion * 5.0, 0.0, 1.0)) * (1.0 - react), tight = moving ? 1.0 - still : react;
-    // (the history resampled sharper as the margin goes, a = -0.75 in motion: that cubic gains a little at low
+    // from only those would clip away, phase after phase, the detail the others resolved. A moving view misses them
+    // the same way: the static world's margin fades out only by 10 internal pixels a frame (gone by 2, a pan lost that
+    // detail). The box tightens to the spread where the frame is reactive, and on a mover by 2 pixels a frame (the
+    // pixels round its silhouette take its motion: a loose box let it leave a trail)
+    float still = (1.0 - clamp(motion * (moving ? 5.0 : 1.0), 0.0, 1.0)) * (1.0 - react), tight = moving ? 1.0 - still : react;
+    // (the history resampled sharper as the margin goes, a = -0.75 in fast motion: that cubic gains a little at low
     // frequencies, which under a margin compounds frame after frame)
     vec3 h = toYCoCg(historyAt(hv, mix(-0.75, -0.5, still)));
     vec3 r = (mx - mn) * still;
