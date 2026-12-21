@@ -65,8 +65,11 @@ function release(t) {
   } else return; // cube faces, arrays of images, unknown: leave alone
   const stub = { width: w, height: h, depth, __released: true };
   for (const s of all.length ? all : [t.source]) s.data = stub;
-  // hand-built mip chains (canvases) are only read at upload too
-  for (const m of t.mipmaps || []) if (m && isCanvas(m) && !m.isConnected && m.width) { bytes += m.width * m.height * 4; m.width = 0; m.height = 0; }
+  // hand-built mip chains (canvases, a data texture's arrays) are only read at upload too
+  for (const m of t.mipmaps || []) {
+    if (m && isCanvas(m) && !m.isConnected && m.width) { bytes += m.width * m.height * 4; m.width = 0; m.height = 0; }
+    else if (ArrayBuffer.isView(m?.data) && m.data.byteLength && m.data !== d.data) { bytes += m.data.byteLength; freeNow(m.data); }
+  }
   freed += bytes; count++;
 }
 

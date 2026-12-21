@@ -780,6 +780,7 @@ async function bakeImpostors(geos, leafTex, avg) {
     t.mipmaps = mipChain(data, w, h, bark); t.generateMipmaps = false;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true;
+    t.userData.releaseSource = true; // (read only by the shaders: ~20 MB of levels go once uploaded)
     return t;
   };
   const albedo = tex(alb, W, H, true, bark); await brk();
