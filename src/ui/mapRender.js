@@ -302,7 +302,7 @@ export class MapData {
 const ISLAND_CELL = 1000, ISLAND_NEAR = 0.06;
 // zoomed in to street level, the buildings of the outer world's 1 km tiles in view (world/islandFormat.js), read from
 // the files the world streams (the browser has most of them cached) and drawn as the core's map draws its own
-const FOOT_SCALE = 0.25, FOOT_KEEP = 24;
+const FOOT_SCALE = 0.25, FOOT_KEEP = 24, BUILT_TONE = 'rgba(59, 50, 99, 0.8)';
 const gunzip = async buf => buf[0] === 0x1f && buf[1] === 0x8b ? new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : buf;
 export class IslandMap {
   /** tiles: the outer world's tile index (index.json tiles: key -> [bytes, buildings, road m]) */
@@ -380,6 +380,12 @@ export class IslandMap {
       this._key = key; this._streets = byClass;
     }
     if (scale >= FOOT_SCALE) this._drawFootprints(ctx, vx0, vz0, vx1, vz1, core);
+    else {
+      // further out, where a building is a pixel or two, the blocks along the streets as a tone (the core's map reads
+      // lighter there for its buildings and pavements: without it the core stood out as a pale rectangle)
+      ctx.strokeStyle = BUILT_TONE; ctx.lineWidth = 44;
+      for (const [c, p] of this._streets) if (c >= 2 && c <= 6) ctx.stroke(p);
+    }
     for (const c of ORDER) {
       const p = this._streets.get(c); if (!p) continue;
       ctx.lineWidth = Math.max(ROAD[c][2] * 0.6 / scale, ROAD_W[c]); ctx.strokeStyle = ROAD[c][0]; ctx.globalAlpha = c >= 5 ? 0.75 : 1;
