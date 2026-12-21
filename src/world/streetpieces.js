@@ -68,6 +68,8 @@ export class Kit {
   constructor() { this.g = null; this.x = 0; this.y = 0; this.z = 0; this.c = 1; this.s = 0; this.n = [0, 1, 0]; }
   at(g, x, y, z, yaw) { this.g = g; this.x = x; this.y = y; this.z = z; this.c = Math.cos(yaw); this.s = Math.sin(yaw); return this; }
   _v(lx, ly, lz, col) { return this.g.sv(this.x + lx * this.c + lz * this.s, this.y + ly, this.z - lx * this.s + lz * this.c, this.n, col); }
+  /** a vertex with its own (local, unit) normal, for smooth-shaded surfaces: its index, for g.tri */
+  vn(lx, ly, lz, nx, ny, nz, col) { const n = this.n; n[0] = nx * this.c + nz * this.s; n[1] = ny; n[2] = -nx * this.s + nz * this.c; return this._v(lx, ly, lz, col); }
   _normal(ux, uy, uz, vx, vy, vz) {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l; const n = this.n; n[0] = nx * this.c + nz * this.s; n[1] = ny; n[2] = -nx * this.s + nz * this.c;
@@ -161,12 +163,24 @@ function leaf(K, x, z, yaw, w, h, lean, col, y0 = 0.1) {
   K.quad(x + wx, y0, z + wz, x - wx, y0, z - wz, tx - wx * 0.7, h, tz - wz * 0.7, tx + wx * 0.7, h, tz + wz * 0.7, col);
 }
 
-/** a rounded mound of foliage r across and t tall, its crown (if given) another colour: a shrub, or one in flower */
+/** a rounded mound of foliage r across and t tall, its crown (if given) another colour: a shrub, or one in flower.
+ *  A smooth-shaded lumpy dome (each vertex lit by the dome's own normal there, its outline jittered): stacked flat
+ *  frusta read as faceted green and magenta crystals */
 function mound(K, x, z, r, t, col, top = col.map(v => v * 1.15)) {
-  K.prism(x, z, 0.1, t * 0.45, r, r * 0.95, 6, col.map(v => v * 0.85), false);
-  K.prism(x, z, t * 0.45, t * 0.8, r * 0.95, r * 0.62, 6, top, false);
-  const crown = top.map(v => v * 1.1);
-  K.cone(x, z, t * 0.8, t, r * 0.62, 6, crown, crown);
+  const N = 9, rows = [[0.1, 1, 0.85], [t * 0.42, 0.97, 1], [t * 0.75, 0.74, 1.05], [t * 0.94, 0.36, 1.1]], base = K.g.vc;
+  const shade = (f, k) => (k < 1 ? col : top).map(v => v * f), seed = x * 7.1 + z * 3.3;
+  for (let j = 0; j < rows.length; j++) {
+    const [y, rr, f] = rows[j];
+    for (let i = 0; i < N; i++) {
+      const a = i * Math.PI * 2 / N, w = rr * r * (0.86 + 0.28 * (Math.sin(seed + i * 2.39 + j * 1.7) * 0.5 + 0.5)), c = Math.cos(a), s = Math.sin(a);
+      const ny = (y / t) * r / t, l = Math.hypot(rr, ny) || 1;
+      K.vn(x + c * w, y, z + s * w, c * rr / l, ny / l, s * rr / l, shade(f, j));
+    }
+  }
+  const apex = K.vn(x, t, z, 0, 1, 0, shade(1.12, 3)), at = (j, i) => base + j * N + i % N;
+  // (wound as Kit.prism's sides and Kit.cone: front faces out)
+  for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < N; i++) { K.g.tri(at(j, i + 1), at(j, i), at(j + 1, i)); K.g.tri(at(j, i + 1), at(j + 1, i), at(j + 1, i + 1)); }
+  for (let i = 0; i < N; i++) K.g.tri(at(3, i + 1), at(3, i), apex);
 }
 /** a rosette of n strap leaves arching out from (x, z) to `reach`, `ht` tall (bromeliads, cordylines) */
 function rosette(K, x, z, n, reach, ht, w, col, a0) {

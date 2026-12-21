@@ -11,9 +11,10 @@ const GROVE = [
   [1662, 559, 50], [1688, 517, 45], [1639, 599, 42], [1684, 591, 30], [1631, 630, 27], [1714, 498, 33],
   [1715, 580, 25], [1722, 532, 36], [1705, 553, 28], [1652, 505, 40], [1623, 520, 35], [1610, 553, 31],
 ];
-// Golden / Silver garden supertrees (approximate positions south of the grove)
+// the other six, three in each of two gardens: the Silver Garden's north of the grove (OSM's parts 6712-6714, as
+// mapped), the Golden Garden's east of it (round OSM's garden, its trees unmapped: on open ground between its paths)
 const VISITORS_CENTRE = 6376;
-const OUTLIERS = [[1745, 655, 28], [1770, 640, 25], [1758, 676, 26], [1555, 640, 27], [1580, 662, 25], [1540, 668, 26]];
+const OUTLIERS = [[1618, 288, 26], [1595, 292, 26], [1622, 311, 30], [1884, 500, 28], [1869, 527, 25], [1854, 494, 26]];
 
 const LATTICE_TEX = 256;
 function latticeTexture() {
@@ -182,7 +183,7 @@ export function buildGardens(city, quality) {
   const trunkMat = showMaterial({ map: foliageTexture(), roughness: 0.9, metalness: 0 }, 4.0, { uplit: true, dots: true, frame: true });
   const T = supertreeTemplate();
 
-  const trees = [...GROVE, ...(quality === 'low' ? [] : OUTLIERS)];
+  const trees = [...GROVE, ...OUTLIERS]; // (all eighteen on every preset: one instanced draw each part)
   const n = trees.length;
   const mk = (geo, mat, cast = true) => {
     const im = new THREE.InstancedMesh(geo, mat, n);
@@ -216,6 +217,11 @@ export function buildGardens(city, quality) {
     // shrubs and flowering bromeliads round the trunk
     for (let i = 0; i < 9; i++) {
       const a = i / 9 * Math.PI * 2 + x, d = r0 + 0.95, sh = new THREE.IcosahedronGeometry(0.55 + 0.25 * ((i * 7) % 3) / 2, 0);
+      { // (shaded round, not as facets: each vertex lit by its direction from the centre)
+        const p = sh.attributes.position.array, nr = new Float32Array(p.length);
+        for (let k = 0; k < p.length; k += 3) { const l = Math.hypot(p[k], p[k + 1], p[k + 2]) || 1; nr[k] = p[k] / l; nr[k + 1] = p[k + 1] / l; nr[k + 2] = p[k + 2] / l; }
+        sh.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
+      }
       sh.scale(1, 0.7, 1).translate(x + Math.cos(a) * d, 0.55, z + Math.sin(a) * d);
       const c = new THREE.Color().setHSL(i % 3 ? 0.27 + 0.03 * (i % 2) : 0.9 - 0.05 * (i % 4), i % 3 ? 0.5 : 0.6, i % 3 ? 0.2 : 0.45);
       sh.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(sh.attributes.position.count * 3).map((_, j) => [c.r, c.g, c.b][j % 3]), 3));
@@ -383,7 +389,8 @@ export function buildGardens(city, quality) {
   domeMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; group.add(m); });
 
   // ---- exclusions: OSM supertree parts, skyway (rendered here), domes
-  const grove = city.buildings.filter(b => b.c === 0x76c82e);
+  // (the Silver Garden's three, untagged, the city drew as 8 m square towers)
+  const grove = city.buildings.filter(b => b.c === 0x76c82e || b.id === 6712 || b.id === 6713 || b.id === 6714);
   // two untagged garden structures by the grove (a 45 m curved screen, a round kiosk) the city drew as 4-storey
   // brick shophouses in the middle of the gardens
   const fillers = city.buildings.filter(b => b.id === 7200 || b.id === 6838 || b.id === VISITORS_CENTRE);
@@ -427,8 +434,7 @@ export function buildGardens(city, quality) {
     group, exclusions, colliders, update, furniture: beds,
     woods: beds.map(([, x, z]) => [x, z, BED_R + 0.8]), // (dark understorey round and between the beds, not mown lawn)
     reflective: [...staticMeshes],
-    // the grove stands in an open plaza (park trees around it buried the trunks); the garden outliers in small lawns,
-    // kept on Low where the outliers aren't built (park trees there filled their spots: a different garden per preset)
+    // the grove stands in an open plaza (park trees around it buried the trunks); the garden outliers in small lawns
     clearings: [{ x: 1666, z: 564, r: 105 }, ...OUTLIERS.map(([x, z, h]) => ({ x, z, r: canopyR(1) * h / ST_H + 4 }))],
     pois: [
       { id: 'supertrees', name: 'Supertree Grove', x: 1665, y: 0, z: 555 },

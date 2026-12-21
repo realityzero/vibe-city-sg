@@ -21,8 +21,9 @@ export const VIEWS = [
   ['marina-bay-golden', 18.9, [640, 14, 70], [1290, 70, 380]],
   ['mbs-night', 21, [880, 25, 620], [1291, 90, 377]],
   ['supertrees-night', 20.5, [1555, 32, 445], [1665, 25, 555]],
-  // (across the grove from the south-east: MBS looms behind it, the Flyer and the domes to the right)
-  ['supertrees-grove', 21.3, [1745, 6, 650], [1600, 38, 500]],
+  // (across the grove from the south-east: MBS looms behind it, the Flyer and the domes to the right; from inside the
+  // grove's plaza (landmarks/gardens.js clearings): the lawn it stood on was a misplaced outlier's, now park trees)
+  ['supertrees-grove', 21.3, [1734, 6, 628], [1600, 38, 500]],
   ['supertrees-day', 10.5, [1760, 24, 668], [1600, 30, 500]],
   // the skyline Singaporeans compare against: Raffles Place across the bay from the MBS promenade, at blue hour
   ['raffles-skyline', 19.4, [930, 14, 230], [280, 100, 420]],
