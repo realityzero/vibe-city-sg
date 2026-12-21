@@ -30,7 +30,9 @@ const SEAT = { [GOODS]: [1.05, 0.58 + R * 1.1, -0.05], [PASAR]: [-0.32, 0.93 + R
 const HURT = ['Wah lau, durian?!', 'Aiyoh, my head!', 'Who throw durian one?!', 'Siao ah you!'];
 const SMELL = ['Walao, the smell!', 'Aiyoh, my nose!', 'Durian in public? Siao liao!', 'Eee, so smelly!', 'Run, run, durian!'];
 const HONK = ['Oi! My paint!', 'Durian on my bonnet?!', 'Walao, my car will smell for a week!'];
-const STINK = [0.34, 0.5, 0.12], STINK_PALE = [0.5, 0.6, 0.22]; // (FX colours: emit copies them)
+// the cloud: a sour yellow-green (on grass a green one was lost, on a phone's still it was any smoke), thicker where it
+// burst (FX colours: emit copies them)
+const STINK = [0.55, 0.68, 0.1], STINK_PALE = [0.78, 0.86, 0.34], BURST_A = 0.6;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
@@ -246,7 +248,7 @@ export class Durians {
     for (let i = 0; i < 6 + 12 * amount; i++) {
       _v.set((Math.random() - 0.5) * 2.4, 0.3 + Math.random() * 0.7, (Math.random() - 0.5) * 2.4);
       _p.set(at.x + (Math.random() - 0.5) * 0.8, at.y + 0.4 + Math.random() * 0.8, at.z + (Math.random() - 0.5) * 0.8);
-      smoke.emit(_p, _v, Math.random() < 0.5 ? STINK : STINK_PALE, 2.5 + Math.random() * 1.5, 0.9 + Math.random() * 0.8, 1.4, 0.45);
+      smoke.emit(_p, _v, Math.random() < 0.5 ? STINK : STINK_PALE, 2.5 + Math.random() * 1.5, 0.9 + Math.random() * 0.8, 1.4, BURST_A);
     }
   }
 
