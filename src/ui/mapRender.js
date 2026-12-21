@@ -241,6 +241,16 @@ export class MapData {
     this.tiles.set(k, c);
   }
 
+  /** what the map can be panned over: the whole island with its outer world (IslandMap), else the core */
+  get extent() { this._wantIsland(); return this.island || this; }
+  /** the island's map data (loadIsland: set with the outer world) loads the first time the full map opens or a view
+   *  reaches past the core: a phone playing in the core never holds it */
+  _wantIsland() {
+    const load = this.loadIsland; if (!load) return;
+    this.loadIsland = null;
+    load().then(m => { this.island = m; }, e => console.warn('island map', e));
+  }
+
   /**
    * Draws the map into ctx for a view centred at world (cx, cz) with `scale` px/m and rotation `rot`
    * (canvas rotate angle; 0 = north up). (ox, oy) is the screen centre. Uses tiles when zoomed in.
@@ -252,8 +262,11 @@ export class MapData {
     ctx.scale(scale, scale);
     ctx.translate(-cx, -cz);
     ctx.imageSmoothingEnabled = true;
-    // base raster (draw only the visible sub-rectangle)
     const rW = radiusPx / scale;                   // world radius covered (rotation-safe when radiusPx = half-diagonal)
+    if (this.loadIsland && (cx - rW < this.xmin || cx + rW > this.xmax || cz - rW < this.zmin || cz + rW > this.zmax)) this._wantIsland();
+    // the island round the core, under it
+    this.island?.draw(ctx, cx, cz, rW, scale, this);
+    // base raster (draw only the visible sub-rectangle)
     const vx0 = Math.max(this.xmin, cx - rW), vx1 = Math.min(this.xmax, cx + rW);
     const vz0 = Math.max(this.zmin, cz - rW), vz1 = Math.min(this.zmax, cz + rW);
     if (vx1 > vx0 && vz1 > vz0) {
@@ -279,6 +292,97 @@ export class MapData {
     ctx.restore();
   }
 }
+
+// ---------------------------------------------------------------- the island round the core
+// Outer Singapore for the map and radar (public/data/island/map.bin, tools/build-island.mjs): coast, reservoirs, parks
+// and woods, and the roads down to local streets, in world metres, all drawn as vectors (no raster: one of the island
+// was 6 MB of page memory, and blurred zoomed in). Zoomed out, the main roads; zoomed in, every street in the 1 km
+// cells in view. The core's own map covers its rectangle on top.
+const ISLAND_CELL = 1000, ISLAND_NEAR = 0.06;
+export class IslandMap {
+  static async load(url) {
+    const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const raw = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf);
+    const data = JSON.parse(raw);
+    await nextTask();
+    return new IslandMap(data);
+  }
+  constructor(data) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const r of data.coast) for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
+    const pad = 1500;
+    this.xmin = x0 - pad; this.xmax = x1 + pad; this.zmin = z0 - pad; this.zmax = z1 + pad;
+    // ground shapes with their boxes, in drawing order: land, then green, then water
+    const box = rings => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const r of rings) for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]); } return [a, b, c, d]; };
+    const shape = (rings, col) => { const path = new Path2D(); for (const r of rings) { path.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) path.lineTo(r[i], r[i + 1]); path.closePath(); } return { path, col, box: box(rings) }; };
+    this.shapes = [
+      ...data.coast.map(r => shape([r], `rgb(${COLORS.land})`)),
+      ...data.green.map(g => shape(g.r, `rgb(${g.g === 180 ? COLORS.wood : g.g === 100 ? COLORS.pitch : COLORS.park})`)),
+      ...data.water.map(w => shape(w, `rgb(${COLORS.water})`)),
+    ];
+    // zoomed out: the main roads (to tertiary), thinned to ~20 m, one path a class
+    this.main = new Map();
+    for (const r of data.roads) {
+      if (r.c > 4) continue;
+      const p = r.p; let path = this.main.get(r.c); if (!path) this.main.set(r.c, path = new Path2D());
+      path.moveTo(p[0], p[1]); let lx = p[0], lz = p[1];
+      for (let i = 2; i < p.length; i += 2) if (i === p.length - 2 || Math.abs(p[i] - lx) + Math.abs(p[i + 1] - lz) > 20) { path.lineTo(p[i], p[i + 1]); lx = p[i]; lz = p[i + 1]; }
+    }
+    // zoomed in: every street, packed (points, offsets, classes) and bucketed by 1 km cell
+    const n = data.roads.length, off = this.off = new Uint32Array(n + 1), cls = this.cls = new Uint8Array(n);
+    data.roads.forEach((r, i) => { off[i + 1] = off[i] + r.p.length; cls[i] = r.c; });
+    const pts = this.pts = new Int32Array(off[n]);
+    this.cols = Math.ceil((this.xmax - this.xmin) / ISLAND_CELL);
+    const cells = new Map();
+    data.roads.forEach((r, k) => {
+      pts.set(r.p, off[k]);
+      const [a, b, c, d] = box([r.p]);
+      for (let i = Math.floor((a - this.xmin) / ISLAND_CELL); i <= Math.floor((c - this.xmin) / ISLAND_CELL); i++)
+        for (let j = Math.floor((b - this.zmin) / ISLAND_CELL); j <= Math.floor((d - this.zmin) / ISLAND_CELL); j++) {
+          const q = j * this.cols + i; let l = cells.get(q); if (!l) cells.set(q, l = []); l.push(k);
+        }
+    });
+    this.cells = new Map([...cells].map(([q, l]) => [q, Uint32Array.from(l)]));
+  }
+  /** ctx carries the world transform at `scale` px/m; the view's centre (cx, cz) and world radius rW; nothing when the
+   *  view lies inside the core's map (`core`, drawn over it) */
+  draw(ctx, cx, cz, rW, scale, core) {
+    const vx0 = Math.max(this.xmin, cx - rW), vx1 = Math.min(this.xmax, cx + rW), vz0 = Math.max(this.zmin, cz - rW), vz1 = Math.min(this.zmax, cz + rW);
+    if (vx1 <= vx0 || vz1 <= vz0 || (vx0 >= core.xmin && vx1 <= core.xmax && vz0 >= core.zmin && vz1 <= core.zmax)) return;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // (shapes under a pixel or two left out: zoomed out, most parks)
+    const minW = 2 / scale;
+    for (const s of this.shapes) {
+      const [a, b, c, d] = s.box; if (c < vx0 || a > vx1 || d < vz0 || b > vz1 || (c - a < minW && d - b < minW)) continue;
+      ctx.fillStyle = s.col; ctx.fill(s.path, 'evenodd');
+    }
+    if (scale < ISLAND_NEAR) {
+      for (const c of ORDER) { const p = this.main.get(c); if (!p) continue; ctx.lineWidth = ROAD[c][2] * (c <= 1 ? 0.8 : 0.5) / scale; ctx.strokeStyle = ROAD[c][0]; ctx.stroke(p); }
+      return;
+    }
+    // the streets of the cells in view, one path a class (kept while the same cells are in view: the radar draws
+    // every frame)
+    const i0 = Math.floor((vx0 - this.xmin) / ISLAND_CELL), i1 = Math.floor((vx1 - this.xmin) / ISLAND_CELL), j0 = Math.floor((vz0 - this.zmin) / ISLAND_CELL), j1 = Math.floor((vz1 - this.zmin) / ISLAND_CELL);
+    const key = ((i0 * 64 + i1) * 64 + j0) * 64 + j1;
+    if (this._key !== key) {
+      const seen = new Set(), byClass = new Map(), P = this.pts;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const r of this.cells.get(j * this.cols + i) || []) {
+        if (seen.has(r)) continue; seen.add(r);
+        let path = byClass.get(this.cls[r]); if (!path) byClass.set(this.cls[r], path = new Path2D());
+        const o0 = this.off[r], o1 = this.off[r + 1]; path.moveTo(P[o0], P[o0 + 1]); for (let q = o0 + 2; q < o1; q += 2) path.lineTo(P[q], P[q + 1]);
+      }
+      this._key = key; this._streets = byClass;
+    }
+    for (const c of ORDER) {
+      const p = this._streets.get(c); if (!p) continue;
+      ctx.lineWidth = Math.max(ROAD[c][2] * 0.6 / scale, ROAD_W[c]); ctx.strokeStyle = ROAD[c][0]; ctx.globalAlpha = c >= 5 ? 0.75 : 1;
+      ctx.stroke(p);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+// carriageway widths (m) by class, for the island's streets drawn to scale when zoomed in
+const ROAD_W = { 0: 14, 1: 12, 2: 13, 3: 9, 4: 8, 5: 7 };
 
 // ---------------------------------------------------------------- blips
 export const BLIP_COLORS = {

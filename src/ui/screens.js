@@ -13,7 +13,7 @@ export const DEFAULT_CONTROLS = [
 export const CREDITS_HTML = `
 <p><b>Grand Theft Auto: Vibe City — Singapore</b> is a fan-made parody prototype. Not affiliated with Rockstar Games.</p>
 <p>Runs entirely in your browser: <b>Three.js</b> (WebGL2 rendering), <b>Rapier</b> (WebAssembly physics), Web Workers (city generation), Web Audio (procedural radio).</p>
-<p>Map data © <b>OpenStreetMap contributors</b>, available under the Open Database License (ODbL). Buildings, roads, parks and coastline are generated from real OSM data of central Singapore.</p>
+<p>Map data © <b>OpenStreetMap contributors</b>, available under the Open Database License (ODbL). Buildings, roads, parks and coastline are generated from real OSM data of Singapore.</p>
 <p>Fonts: Anton, Barlow Condensed, Inter, Monoton, Mr Dafoe, Yellowtail — SIL Open Font License.</p>
 <p>All characters, companies and investors are fictional. Any resemblance to your cap table is purely coincidental.</p>`;
 

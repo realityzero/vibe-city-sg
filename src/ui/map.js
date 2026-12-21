@@ -3,7 +3,8 @@ import { drawBlip, drawPlayerArrow, BLIP_NAMES, COLORS, MAX_TILES, RADAR_TILES }
 import { DISTRICT_LABELS, LANDMARKS } from './districts.js';
 import { el, clamp } from './util.js';
 
-const MIN_SCALE = 0.12, MAX_SCALE = 4.5;
+// (zoomed all the way out: the core fills the screen, or with the outer world the whole island does)
+const MIN_SCALE = 0.12, MIN_SCALE_ISLAND = 0.02, MAX_SCALE = 4.5;
 
 export class MapView {
   /** @param {HTMLElement} container  @param {() => import('./mapRender.js').MapData|null} getMap */
@@ -103,7 +104,7 @@ export class MapView {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (px == null) { px = w / 2; py = h / 2; }
     const [wx, wz] = this.screenToWorld(px, py);
-    this.scale = clamp(this.scale * f, MIN_SCALE, MAX_SCALE);
+    this.scale = clamp(this.scale * f, this.getMap()?.island ? MIN_SCALE_ISLAND : MIN_SCALE, MAX_SCALE);
     this.cx = wx - (px - w / 2) / this.scale;
     this.cz = wz - (py - h / 2) / this.scale;
   }
@@ -143,7 +144,8 @@ export class MapView {
     ctx.fillStyle = `rgb(${COLORS.water})`; ctx.fillRect(0, 0, W, H);
     if (m) {
       // clamp centre so we never drift off into the void
-      this.cx = clamp(this.cx, m.xmin, m.xmax); this.cz = clamp(this.cz, m.zmin, m.zmax);
+      const e = m.extent;
+      this.cx = clamp(this.cx, e.xmin, e.xmax); this.cz = clamp(this.cz, e.zmin, e.zmax);
       const s = this.scale * dpr;
       m.draw(ctx, W / 2, H / 2, this.cx, this.cz, s, 0, Math.hypot(W, H) / 2);
       m.renderPending(3);
@@ -190,7 +192,7 @@ export class MapView {
     for (const b of this.state.blips || []) {
       const [sx, sy] = toS(b.x, b.z);
       drawBlip(ctx, b.type, sx, sy, 8, { color: b.color, label: b.label, t });
-      if (b.label && b.label.length > 2) {
+      if (b.label && b.label.length > 2 && this.scale > 0.06) { // (not over the whole island: they pile up on the core)
         ctx.font = '700 12px Inter, sans-serif';
         ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(b.label, sx, sy + 17);
         ctx.fillStyle = '#fff'; ctx.fillText(b.label, sx, sy + 17);
@@ -219,7 +221,7 @@ export class MapView {
 export class FullMap {
   constructor(parent, getMap) {
     this.root = el('div', 'vc-fullmap vc-hidden vc-interactive');
-    this.root.innerHTML = '<div class="hdr"><span class="t">Vibe City</span><span class="s">Singapore · Central Region</span></div>';
+    this.root.innerHTML = '<div class="hdr"><span class="t">Vibe City</span><span class="s">Singapore</span></div>';
     parent.appendChild(this.root);
     this.view = new MapView(this.root, getMap);
     this.root.appendChild(this.root.querySelector('.hdr'));

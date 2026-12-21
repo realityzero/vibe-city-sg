@@ -50,8 +50,9 @@ export class Physics {
     w.physicsPipeline.step(w.gravity, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, this.events);
   }
 
-  /** brk (optional, an awaitable yield): hand the main thread back between the slices of work — returns a promise then */
-  async addGround(city, brk = null) {
+  /** brk (optional, an awaitable yield): hand the main thread back between the slices of work — returns a promise then;
+   *  walls: fence the map's edge (not when the outer world, world/island.js, carries on past it) */
+  async addGround(city, brk = null, { walls = true } = {}) {
     // heightfield at 4 m: land 0, ponds -0.6, water deep
     const M = city.meta, step = 4;
     const ncols = Math.ceil((M.xmax - M.xmin) / step), nrows = Math.ceil((M.zmax - M.zmin) / step);
@@ -88,6 +89,7 @@ export class Physics {
     this.ground = this.world.createCollider(desc);
     this.ground._shape = null; // Rapier's JS-side cache of the shape (here a 6 MB copy of the heights): rebuilt on demand
     await this.addShoreShelf(city, h, ncols, nrows, step, brk);
+    if (!walls) return;
     // world boundary walls
     const bx = (M.xmin + M.xmax) / 2, bz = (M.zmin + M.zmax) / 2, hx = (M.xmax - M.xmin) / 2, hz = (M.zmax - M.zmin) / 2;
     for (const [x, z, ex, ez] of [[bx, M.zmin - 5, hx + 10, 5], [bx, M.zmax + 5, hx + 10, 5], [M.xmin - 5, bz, 5, hz + 10], [M.xmax + 5, bz, 5, hz + 10]])

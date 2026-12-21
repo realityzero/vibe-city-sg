@@ -14,7 +14,8 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
 ## World conventions (IMPORTANT)
 - Units: metres, seconds, radians. **x = east, z = south, y = up. North is -z.**
 - Projection from OSM: `x = (lon - 103.849) * 111292.0`, `z = -(lat - 1.287) * 110574` (see public/data/city.json `meta`).
-- World extents ≈ x ∈ [-3005, 3005], z ∈ [-2101, 2101].
+- World extents: the detailed core ≈ x ∈ [-3005, 3005], z ∈ [-2101, 2101]; the outer world (below) the rest of the
+  island, ≈ x ∈ [-27000, 27000], z ∈ [-21000, 15000].
 - Ground (land) at y = 0. Water surface (Marina Bay, river, sea) at **y = -1.4** (`WATER_LEVEL` in src/core/constants.js).
 - Singapore drives on the **left**.
 - Game time: hours 0..24 (`env.time`), 1 real second ≈ 1 game minute in free roam.
@@ -41,6 +42,42 @@ Headless screenshots: `node tests/shot.mjs <url> <out.png>` (Playwright chromium
   kerbs, edging courses and the quays' granite coping along them; seawalls follow the same contour. Read it with
   `world/groundmask.js` (a canvas premultiplies colour by alpha: the class codes would come back rounded);
   `City.waterEdge(x, z)` is the drawn waterline as a distance (shore shelf, landmark sites).
+
+## Outer Singapore (the island round the core)
+The core (`city.json`, built whole at load) is the central 6 x 4.2 km. The rest of the island is a lighter layer
+streamed by 1 km tile around the player (`world/island.js`), built without touching how the core is built or loaded:
+- **Data** (`tools/fetch-island.mjs` -> `tools/build-island.mjs` -> `public/data/island/`, format in
+  `world/islandFormat.js`): 77 Overpass cells of 0.05 deg (and a second query each for the paving: service roads,
+  footpaths, car parks), then per 1 km tile (gzip) the buildings (outline, height, style, OSM colours), road pieces
+  (class, lanes, one-way, bridge, distances to the junctions before and after), paving strokes and areas, and the
+  ground classes at 4 m (land / pond / water from the coastline and water areas, park / woods / pitch). What the
+  core draws is left out by OSM id (its own query's ways: `tools/cache/buildings.json`, `roads.json`), so an outer
+  road starts at the node the core's way ends at: the carriageways meet. Johor and Batam are left out
+  (coast rings that close in Singapore's box; features near its land). `far.bin` is every tile's land at 50 m;
+  `map.bin` the coast, water, green and roads for the map. 10.5 MB, 1016 files.
+- **Runtime**: a module worker (`worker/islandTile.worker.js`, started when there is a tile to build and ended after
+  10 s idle: its heap is not held while playing in the core) turns a tile into the core's vertex layouts (walls
+  with a facade record each, flat roofs, road ribbons with junction fades, ground quads less the core's rectangle, a
+  height field and the buildings' collider triangles in quarters); the main thread uploads it GPU-only (`toGeometry`: arrays
+  released after upload) with the core's materials (twins of walls / roofs / roads: same programs, a per-tile record
+  texture) and one step a frame of fetch / show / one collider (`_advance`). Tiles within `radius` of the camera load,
+  nearest first; past `radius + keep` they go (geometry, textures, materials and colliders freed). Everywhere else
+  the far land (one BatchedMesh, an instance per tile, hidden where the tile is drawn in full) keeps the island's
+  shape to the horizon. `settle(x, z)` waits for the ground round a spot (the load, `?pos`, teleports), the
+  streaming pinned there meanwhile.
+- **Physics**: each tile adds a Rapier height field (land 0, ponds, deep water, land under every carriageway) and
+  its buildings as four trimeshes (a quarter's tree builds in a frame); the core's boundary walls are off (`addGround(..., { walls: false })`), and the core's
+  procedural outskirts (filler estates past its edge) are skipped (their random draws still run: the core is
+  unchanged). Seaways' sea floor spans the island.
+- **Map**: `ui/mapRender.js` `IslandMap` draws the island under the core's map as vectors (coast, water and green as
+  Path2Ds culled by box; zoomed out the main roads, zoomed in every street of the 1 km cells in view, packed in typed
+  arrays; loaded the first time a view reaches past the core); the map pans and zooms out over the whole island,
+  titled Singapore.
+- Off with `?noisland`. Phones (Low) get all of it with a smaller ring (radius 900 m, kept to 1200 m), and no tiles
+  during the load (they stream in once playing, off the load's memory peak). Measured with `tests/mobile/iphone.mjs --at x,z` (the play checks out in the outer
+  world), `tests/scratch/islandtour.mjs` (12 far places and back: buffers, textures and heap return to where they
+  were), `tests/scratch/island.mjs` (drives out across the core's edge: the car stays on the road; frame times and the
+  island's longest steps) and `tests/scratch/islandshots.mjs`.
 
 ## Shared runtime contracts
 - `src/gfx/globals.js` exports shared uniform objects (`U.time`, `U.night` 0..1, `U.rain` 0..1, `U.wet`, `U.sunDir`, `U.wind`) — any custom shader may reference them; the engine updates them every frame.
@@ -635,7 +672,7 @@ src/main.js                 entry → Game
 src/game.js                 orchestrator: loading, main loop, wiring, pause/map, death/arrest, save
 src/core/                   input, events, settings/save, camera rig, photo mode, visibility (BVH line-of-sight)
 src/gfx/                    renderer + post (AO, auto-exposure, bloom, ACES, Vibe Vision), city materials/shaders
-src/world/                  city (worker-built chunks), sky/sun/moon, water reflections, weather, vegetation,
+src/world/                  city (worker-built chunks), island.js (outer Singapore, streamed tiles), sky/sun/moon, water reflections, weather, vegetation,
                             road network (lanes/signals/routing), props, street props, markers, fx, spawns, ambient life,
                             street-life director (staged micro-scenes)
 src/world/landmarks/        hand-built procedural landmarks (MBS, Flyer, Supertrees, Esplanade, Merlion, CBD towers, civic)

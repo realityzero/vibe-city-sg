@@ -92,7 +92,7 @@ export class Cheats {
     const g = this.game, P = g.physics, R = P.R;
     this.toggle('SEAWAYS');
     if (this.active.has('SEAWAYS')) {
-      const M = g.city.meta;
+      const M = g.island?.bounds || g.city.meta; // (the whole island's sea with the outer world)
       this.seaCollider = P.world.createCollider(R.ColliderDesc.cuboid((M.xmax - M.xmin) / 2 + 2000, 0.5, (M.zmax - M.zmin) / 2 + 2000)
         .setTranslation((M.xmin + M.xmax) / 2, WATER_LEVEL - 0.5, (M.zmin + M.zmax) / 2).setCollisionGroups(FILTER.static));
     } else if (this.seaCollider) { P.world.removeCollider(this.seaCollider, true); this.seaCollider = null; }

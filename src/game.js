@@ -5,6 +5,8 @@ import { U } from './gfx/globals.js';
 import { SkySystem } from './world/sky.js';
 import { Water, REFLECT_LAYER } from './world/water.js';
 import { City } from './world/city.js';
+import { Island } from './world/island.js';
+import { IslandMap } from './ui/mapRender.js';
 import { Vegetation } from './world/vegetation.js';
 import { RoadNet } from './world/roadnet.js';
 import { Props } from './world/props.js';
@@ -325,6 +327,10 @@ export class Game {
     this.water.city = this.city; // cheap facade stand-ins in the reflection pass
     const data = await this.city.load(prog);
     await this.mark('city data + mask');
+    // the rest of the island round the core, streamed by tile (its index and far land load while the landmarks build)
+    // (phones: a smaller ring, tested with tests/mobile/iphone.mjs --at)
+    const island = params.has('noisland') ? null : new Island(this, this.R.q === QUALITY.low ? { radius: 900, keep: 300 } : { radius: 2200, keep: 600 });
+    const islandP = island?.init().then(() => island, e => { console.warn('outer world failed', e); island.group.removeFromParent(); return null; });
     // landmarks first: they tell the city builder which OSM buildings to skip
     prog(0.08, 'Sculpting Marina Bay Sands');
     let landmarks = null;
@@ -338,12 +344,14 @@ export class Game {
     this.landmarks = landmarks;
     await this.mark('landmarks');
     const clearings = (landmarks?.clearings || []).map(({ x, z, r }) => ({ x, z, r })); // (no street furniture on a landmark's plaza)
-    const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], crowned: landmarks?.crowned || [], facades: landmarks?.facades, placed: landmarks?.furniture, woods: landmarks?.woods, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
+    this.island = await islandP ?? null;
+    await this.mark('outer world index');
+    const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], crowned: landmarks?.crowned || [], facades: landmarks?.facades, placed: landmarks?.furniture, woods: landmarks?.woods, island: !!this.island, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
     console.log('city', JSON.stringify(stats));
     await this.mark('city built (worker gone)');
     await physP;
     prog(0.72, 'Solidifying concrete');
-    await this.physics.addGround(this.city, brk);
+    await this.physics.addGround(this.city, brk, { walls: !this.island });
     await brk();
     // Rapier keeps its own copy of each mesh in WASM memory: the builder's arrays go at once
     for (let i = 0; i < this.city.physChunks.length; i++) { const c = this.city.physChunks[i]; this.physics.addTrimesh(c.vertices, c.indices); freeNow(c.vertices); freeNow(c.indices); if (i % 60 === 59) await brk(); }
@@ -465,12 +473,16 @@ export class Game {
     this.simScale = 1;
     this.wireEvents();
     await this.mark('missions & systems');
+    // the outer tiles round the start (phones: they stream in once playing, off the load's memory peak)
+    if (this.island && this.R.q !== QUALITY.low) { prog(0.94, 'Mapping the heartlands'); await this.island.settle(this.player.position.x, this.player.position.z); await this.mark('outer world tiles'); }
     await this.warmUp(prog);
     await this.mark('warm-up done');
     this.worldReady = true;
     prog(1, 'Ready');
+    // the whole island for the map and radar, once a view needs it (mapRender.js MapData._wantIsland)
+    if (this.island && this.ui.radar.map) this.ui.radar.map.loadIsland = () => IslandMap.load('/data/island/map.bin');
     console.log('world ready in', Math.round(performance.now() - t0), 'ms; texture sources released', JSON.stringify(releasedTextureStats()));
-    if (params.get('pos')) { const v = params.get('pos').split(',').map(Number); this.player.teleport(new THREE.Vector3(v[0], 0, v[1]), v[2] || 0); }
+    if (params.get('pos')) { const v = params.get('pos').split(',').map(Number); await this.island?.settle(v[0], v[1]); this.player.teleport(new THREE.Vector3(v[0], 0, v[1]), v[2] || 0); }
   }
 
   // Pay every one-off cost behind the title/loading screen instead of in the first seconds of play:
@@ -895,6 +907,7 @@ export class Game {
     this.R.renderer.toneMappingExposure = this.sky.exposure;
     this.R.updateSun(this.sky.sun, U.rain.value, this.camera);
     this.city.update(this.camera, this.drawDist);
+    this.island?.update(focus, dt);
     this.veg?.update(dt, this.camera);
     this.props?.update(dt);
     this.streetProps?.update(dt);
