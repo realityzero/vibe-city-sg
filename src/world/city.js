@@ -14,8 +14,8 @@ const NOBATCH = typeof location !== 'undefined' && new URLSearchParams(location.
 // the physics world), so every array is dropped once uploaded. Indices are swapped for an empty array of the same
 // type rather than null: BatchedMesh reads index.array.BYTES_PER_ELEMENT every frame. The arrays are the city's own
 // (the builder's output, the batches'), so their memory goes at once (freeNow), not at the next collection.
-function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; freeNow(this.array); this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
-function emptyIndex() { freeNow(this.array); this.array = new this.array.constructor(0); }
+export function disposeArray() { this.bytesPerElement = this.array.BYTES_PER_ELEMENT; freeNow(this.array); this.array = null; } // (size kept for tests/mobile/gpubuffers.mjs)
+export function emptyIndex() { freeNow(this.array); this.array = new this.array.constructor(0); }
 
 // Every chunk sits at its batch's origin (identity matrices, no instance colours), so which instance a draw maps to
 // changes nothing the shader computes: each pass still culls and sorts the chunks, but its draw -> instance list goes
@@ -25,13 +25,13 @@ function emptyIndex() { freeNow(this.array); this.array = new this.array.constru
 // those uploads sent it (a flush commits without waiting): committed whole, it left ~40 MB more driver memory in the
 // GPU process.
 const cullChunks = THREE.BatchedMesh.prototype.onBeforeRender;
-function cullChunksKeepList(renderer, ...a) {
+export function cullChunksKeepList(renderer, ...a) {
   renderer.getContext().flush();
   const t = this._indirectTexture, v = t.version;
   cullChunks.call(this, renderer, ...a);
   if (v) t.version = v;
 }
-function toGeometry(g, freeOnUpload = true) {
+export function toGeometry(g, freeOnUpload = true) {
   const geo = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
     const attr = new THREE.BufferAttribute(a.array, a.itemSize, !!a.normalized);
@@ -138,7 +138,10 @@ export class City {
   /** facades: walls a landmark draws with the facade shader ({ geometry, records }, see _facadeRecords); placed: street
    *  furniture a landmark sets out itself ([kind, x, z, yaw, h], world/worker/streetscape.js); crowned: towers a landmark
    *  tops with its own crown (no procedural one); woods: [x, z, r] discs of a landmark's planted ground */
-  build({ exclusions = [], clearings = [], paint = [], crowned = [], facades = [], placed = [], woods = [], onProgress }) {
+  /** island: the outer world (world/island.js) stands round the core, so the builder's filler estates beyond it and the
+   *  ground's slab out to the horizon are left out */
+  build({ exclusions = [], clearings = [], paint = [], crowned = [], facades = [], placed = [], woods = [], island = false, onProgress }) {
+    this.island = island;
     this._plantWoods(woods);
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL('./worker/cityBuilder.worker.js', import.meta.url), { type: 'module' });
@@ -159,7 +162,7 @@ export class City {
         }
       };
       worker.onerror = e => reject(e);
-      worker.postMessage({ type: 'build', cityUrl: new URL('/data/city.json', location.href).href, groundUrl: new URL('/data/ground.png', location.href).href, exclusions, clearings, paint, crowned, placed, chunkSize: 300, f32normals: new URLSearchParams(location.search).has('f32normals') });
+      worker.postMessage({ type: 'build', cityUrl: new URL('/data/city.json', location.href).href, groundUrl: new URL('/data/ground.png', location.href).href, exclusions, clearings, paint, crowned, placed, island, chunkSize: 300, f32normals: new URLSearchParams(location.search).has('f32normals') });
     });
   }
 
@@ -295,7 +298,7 @@ export class City {
     // The ground is cut into cells: all-land cells use a shader without `discard` (so early depth rejection skips it
     // under roads, pavements and buildings), cells touching water use the discarding shore variant, pure-water cells
     // are dropped. Cells are classified like the GPU samples the mask (clamped at the edges, R < 160 = water).
-    const pad = 2500, x0 = M.xmin - pad, z0 = M.zmin - pad, x1 = M.xmax + pad, z1 = M.zmax + pad;
+    const pad = this.island ? 0 : 2500, x0 = M.xmin - pad, z0 = M.zmin - pad, x1 = M.xmax + pad, z1 = M.zmax + pad;
     const waterAt = (x, z) => this.maskAt(Math.min(M.xmax - 1, Math.max(M.xmin + 1, x)), Math.min(M.zmax - 1, Math.max(M.zmin + 1, z))) < 160;
     const quads = { land: [], shore: [] };
     // 24 m cells over the mapped area, 250 m cells in the padding around it
