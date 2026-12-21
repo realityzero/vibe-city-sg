@@ -1,8 +1,10 @@
 // lists shader programs compiled AFTER the warm-up (=> runtime hitches)
-//   node tests/scratch/newprogs.mjs [query] [--url http://127.0.0.1:5174/]
+//   node tests/scratch/newprogs.mjs [query] [--url http://127.0.0.1:5174/] [--out x,z]
+// --out: then out into the outer world (world/island.js) at x, z, and the programs its tiles compiled, if any
 import { chromium } from '../lib/browser.mjs';
-const ai = process.argv.indexOf('--url'), BASE = ai > 0 ? process.argv[ai + 1] : 'http://127.0.0.1:5174/';
-const QUERY = process.argv.slice(2).find((a, i, all) => a !== '--url' && all[i - 1] !== '--url') || '';
+const opt = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
+const BASE = opt('--url') || 'http://127.0.0.1:5174/', OUT = opt('--out');
+const QUERY = process.argv.slice(2).find((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--')) || '';
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', e => console.log('[pageerror]', e.message));
@@ -16,7 +18,7 @@ await page.waitForFunction(() => __game.state === 'play', null, { timeout: 60000
 await page.waitForTimeout(6000);
 for (let i = 0; i < 14; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(300); }
 await page.waitForTimeout(3000);
-const r = await page.evaluate(() => {
+const list = () => page.evaluate(() => {
   const old = [...__p0].map(p => p.cacheKey.split(','));
   return __game.R.renderer.info.programs.filter(p => !__p0.has(p)).map(p => {
     const k = p.cacheKey.split(',');
@@ -27,5 +29,13 @@ const r = await page.evaluate(() => {
     return `${p.name} diff(${bd}): ${diffs.slice(0, 6).join(' ; ')} USERS: ${[...new Set(users)].slice(0, 4).join(' | ')}`;
   });
 });
+const r = await list();
 console.log('new programs after warm-up:', r.length); for (const l of r) console.log('  ', l);
+if (OUT) {
+  const [x, z] = OUT.split(',').map(Number);
+  await page.evaluate(async ([x, z]) => { const g = __game; await g.island?.settle(x, z); g.player.teleport(new g.camera.position.constructor(x, 0, z), 0); }, [x, z]);
+  await page.waitForTimeout(5000);
+  const o = await list();
+  console.log(`new programs after warm-up, out at ${OUT} (${await page.evaluate(() => __game.island?.tiles.size ?? 0)} outer tiles):`, o.length); for (const l of o) console.log('  ', l);
+}
 await browser.close();

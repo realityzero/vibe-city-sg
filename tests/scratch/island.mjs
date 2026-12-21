@@ -34,6 +34,12 @@ function route(name, cls, len = 900, pick = 0) {
   const ways = city.roads.filter(r => r.c <= cls && (r.n || '') === name && r.p.length >= 4 && out(r.p[r.p.length - 2], r.p[r.p.length - 1]) && !out(r.p[0], r.p[1]));
   const w = ways[pick]; if (!w) return null;
   const pts = []; for (let i = 0; i < w.p.length; i += 2) pts.push([w.p[i], w.p[i + 1]]);
+  // back along the core's ways of that name to have a run-up before the edge
+  for (let back = 0, guard = 0; back < 300 && guard < 20; guard++) {
+    const s0 = pts[0], prev = city.roads.find(r => r.c <= cls && (r.n || '') === name && Math.hypot(r.p[r.p.length - 2] - s0[0], r.p[r.p.length - 1] - s0[1]) < 1 && !(r.p[0] === s0[0] && r.p[1] === s0[1]));
+    if (!prev) break;
+    for (let i = prev.p.length - 4; i >= 0; i -= 2) { back += Math.hypot(prev.p[i] - pts[0][0], prev.p[i + 1] - pts[0][1]); pts.unshift([prev.p[i], prev.p[i + 1]]); }
+  }
   let end = pts[pts.length - 1], run = 0;
   for (let guard = 0; guard < 60 && run < len; guard++) {
     let best = null, bd = 1.5; // (the core's cache and the island's fetch are weeks apart: a node may have moved a little)
@@ -69,10 +75,10 @@ for (const r of ROUTES) {
     const v = g.debugCar('infernus');
     // drive it ourselves: pure pursuit along the route at up to ~80 km/h
     g.player.autopilot = { disengage() { } };
-    const log = [], long = []; let k = k0, done = false, last = 0, frames = 0, work = [];
+    const log = [], long = [], most = {}; let k = k0, done = false, last = 0, frames = 0, work = [];
     // the island's main-thread work, timed (a long frame lists what ran in it)
     const I = g.island;
-    for (const name of ['_show', '_solidify', '_plan']) { const f = I[name]; I[name] = function (...a) { const t = performance.now(); const r = f.apply(this, a); work.push(`${name.slice(1)} ${Math.round(performance.now() - t)}`); return r; }; }
+    for (const name of ['_show', '_solidify', '_plan']) { const f = I[name]; I[name] = function (...a) { const t = performance.now(); const r = f.apply(this, a); const ms = performance.now() - t; most[name] = Math.max(most[name] || 0, Math.round(ms)); work.push(`${name.slice(1)} ${Math.round(ms)}`); return r; }; }
     const t0 = performance.now();
     await new Promise(resolve => {
       const step = now => {
@@ -94,7 +100,7 @@ for (const r of ROUTES) {
     });
     g.player.autopilot = null;
     for (const name of ['_show', '_solidify', '_plan']) delete I[name];
-    return { log, done, long, frames };
+    return { log, done, long, frames, most };
   }, { P, k0, sEdge, S, M });
   // the car's y must stay near the road and its speed up once moving, on both sides of the edge
   const L = res.log, outside = L.filter(([, x, , z]) => x > M.xmax || x < M.xmin || z > M.zmax || z < M.zmin);
@@ -105,7 +111,8 @@ for (const r of ROUTES) {
   if (!ok) fails++;
   const driven = L.reduce((s, l, i) => i ? s + Math.hypot(l[1] - L[i - 1][1], l[3] - L[i - 1][3]) : 0, 0);
   console.log(`${ok ? 'PASS' : 'FAIL'} ${r.name}: ${L.length} samples, y ${minY.toFixed(2)}..${maxY.toFixed(2)}, ${farOut.toFixed(0)} m past the core's edge, route point ${reached}/${P.length - 1}, slow samples ${slow}`);
-  console.log(`  frames: ${driven.toFixed(0)} m driven, ${res.frames} frames, ${res.long.length} over 50 ms${res.long.length ? ' ' + JSON.stringify(res.long.slice(0, 12)) : ''}`);
+  console.log(`  frames: ${driven.toFixed(0)} m driven, ${res.frames} frames, ${res.long.length} over 50 ms${res.long.length ? ' ' + JSON.stringify(res.long.slice(0, 12)) : ''}; longest island steps (ms) ${JSON.stringify(res.most)}`);
+  const firstSlow = L.find(l => l[0] > 6000 && Math.abs(l[4]) < 3); if (firstSlow) console.log(`  first slow sample at ${firstSlow[0]} ms: x ${firstSlow[1]} z ${firstSlow[3]} route point ${firstSlow[5]}`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}_${r.name.replace(/\W+/g, '')}.png` });
 }
 await browser.close();
