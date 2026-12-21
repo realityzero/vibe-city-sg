@@ -643,8 +643,9 @@ export class Pedestrians {
         case 'knocked': p.knockT -= dt; anim = A.knocked; if (p.knockT <= 0) { this.flee(p, pp, 5); } break;
       }
       // nobody stays inside the player on foot (put down among them, or walked into them): whoever is steps out of him,
-      // walkers by their place on the walk so they carry on from there; seated, posed and scripted people stay put
-      if (game.player && !pv && !p.sitting && !p.pose && !p.script && p.state !== 'knocked' && p.state !== 'dive') {
+      // walkers by their place on the walk so they carry on from there; seated and scripted people stay put
+      const seated = p.sitting || (p.pose && (p.poseAnim === A.sit || p.poseAnim === A.sit_eat));
+      if (game.player && !pv && !seated && !p.script && p.state !== 'knocked' && p.state !== 'dive') {
         const ox = p.pos.x - pp.x, oz = p.pos.z - pp.z, d = Math.hypot(ox, oz);
         if (d < PLAYER_ROOM && Math.abs(p.pos.y - pp.y) < 1.2) {
           const k = (PLAYER_ROOM - d) / Math.max(d, 1e-3), mx = d > 1e-3 ? ox * k : PLAYER_ROOM, mz = d > 1e-3 ? oz * k : 0;
