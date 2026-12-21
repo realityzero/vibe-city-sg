@@ -95,6 +95,7 @@ export class Island {
   /** stream tiles round the focus (the player, or the camera when free): cheap when the focus hasn't moved */
   update(focus, dt = 0) {
     if (!this.index) return;
+    if (this._pin) focus = this._pin; // (settling round a spot the player is about to be moved to)
     this._t += dt;
     if (Math.hypot(this._at.x - focus.x, this._at.y - focus.z) > 40 || this._t > 1) {
       this._at.set(focus.x, focus.z); this._t = 0;
@@ -179,16 +180,19 @@ export class Island {
     this.stats.freed++;
   }
 
-  /** resolves once every tile wanted round (x, z) is solid (a teleport, the load: the ground is there to land on) */
+  /** resolves once every tile wanted round (x, z) is solid (a teleport, the load: the ground is there to land on);
+   *  meanwhile the frame loop's update streams round (x, z) too, not round where the player still is */
   async settle(x, z, maxMs = 15000) {
-    const t0 = performance.now();
+    const t0 = performance.now(), pin = this._pin = { x, z };
     this._at.set(x, z); this._plan(x, z);
-    while (performance.now() - t0 < maxMs) {
-      this._advance();
-      const busy = this._loading || this._want.length || [...this.tiles.values()].some(t => t.state !== STATE.solid);
-      if (!busy) return true;
-      await new Promise(r => setTimeout(r, 0));
-    }
-    return false;
+    try {
+      while (performance.now() - t0 < maxMs) {
+        this._advance();
+        const busy = this._loading || this._want.length || [...this.tiles.values()].some(t => t.state !== STATE.solid);
+        if (!busy) return true;
+        await new Promise(r => setTimeout(r, 0));
+      }
+      return false;
+    } finally { if (this._pin === pin) this._pin = null; }
   }
 }
