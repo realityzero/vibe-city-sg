@@ -20,6 +20,7 @@ import { Input } from './core/input.js';
 import { Events } from './core/events.js';
 import { CameraRig } from './core/cameraRig.js';
 import { loadSettings, saveSettings, loadSave, writeSave } from './core/settings.js';
+import { report } from './core/diag.js';
 import { Physics } from './physics/physics.js';
 import { Player } from './entities/player.js';
 import { Vehicle } from './entities/vehicle.js';
@@ -108,6 +109,7 @@ export class Game {
     this.canvas.addEventListener('webglcontextlost', e => {
       e.preventDefault();
       if (this._ctxLost) return; this._ctxLost = true;
+      report('graphics', `WebGL context lost in ${this.state}${this.worldReady ? '' : ' while loading: ' + (this.loadLabel || '')}`);
       try { if (this.state === 'play' && this.worldReady && !this.missions?.active) this.save(); } catch { }
       // a context that dies again right after each reload (the device can't spare the memory) must not reload forever:
       // the third loss within a minute asks first
@@ -162,7 +164,7 @@ export class Game {
 
   async boot() {
     // world loads behind the title screen
-    this.loadPromise = this.loadWorld().catch(e => { console.error(e); this.ui.showLoading(1, 'Error: ' + e.message); throw e; });
+    this.loadPromise = this.loadWorld().catch(e => { console.error(e); report('load: ' + (this.loadLabel || ''), e); this.ui.showLoading(1, 'Error: ' + e.message); throw e; });
     this.jump = takeJump();
     if (params.has('skipTitle') || params.has('autostart')) return this.start(this.jump ? 'checkpoint' : params.has('newgame') ? 'new' : 'auto');
     this.state = 'title';
@@ -696,6 +698,16 @@ export class Game {
     this.ui.fade(false, 800);
   }
 
+  /** the frame loop has thrown for 90 frames running: nothing is being drawn. Say so, with the error, over the black */
+  brokenFrame(e) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#08020f;color:#fff;font:600 15px/1.4 sans-serif;text-align:center;padding:24px';
+    d.innerHTML = '<div>The game hit an error it could not get past.</div><div style="font:400 12px/1.4 monospace;opacity:.7;max-width:90vw;overflow-wrap:anywhere"></div><button style="all:unset;padding:12px 26px;border-radius:99em;background:#ff3fa4;font-weight:800;letter-spacing:.1em">RELOAD</button>';
+    d.children[1].textContent = String(e?.message || e).slice(0, 200);
+    d.querySelector('button').addEventListener('click', () => location.reload());
+    document.body.appendChild(d);
+  }
+
   togglePause() {
     if (this.paused) return this.resume();
     this.paused = true;
@@ -819,7 +831,7 @@ export class Game {
       const dtMs = Math.min(100, now - this._last); this._last = now;
       const dt = dtMs / 1000;
       const t0 = performance.now();
-      try { this.tick(dt); } catch (e) { console.error(e); }
+      try { this.tick(dt); this._tickErr = 0; } catch (e) { console.error(e); report('frame', e); if (++this._tickErr === 90) this.brokenFrame(e); }
       this.R.trackFrame({ missed, cpuMs: performance.now() - t0, eligible: this.worldReady && this.state === 'play' && !this.paused && !this.mgPaused && !document.hidden });
       this.input.endFrame();
       this.fpsAcc = (this.fpsAcc || 0) + dtMs; this.fpsN = (this.fpsN || 0) + 1;

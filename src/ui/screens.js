@@ -2,6 +2,7 @@
 import { skylineSVG, palmSVG } from './art.js';
 import { el } from './util.js';
 import { missionSelect } from './missionselect.js';
+import { reports, clearReports } from '../core/diag.js';
 
 export const DEFAULT_CONTROLS = [
   ['On foot', [['W A S D', 'Move'], ['Mouse', 'Look around'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['F', 'Enter / exit vehicle'], ['E', 'Talk / interact'], ['LMB', 'Punch / action']]],
@@ -102,6 +103,14 @@ export class TitleScreen {
       <div class="vc-title-foot">Map data © OpenStreetMap contributors · A parody. Not affiliated with Rockstar Games.</div>`;
     parent.appendChild(this.root);
     this.menu = this.root.querySelector('.vc-menu');
+    // what went wrong last time (core/diag.js), for a day: a phone has no console to read it from. A tap clears it
+    const last = reports().at(-1);
+    if (last && Date.now() - last.t < 864e5) {
+      const d = el('div', 'vc-title-diag');
+      d.textContent = `Last run stopped at ${last.where}: ${last.msg}${last.at ? ' (' + last.at + ')' : ''}`;
+      d.addEventListener('click', () => { clearReports(); d.remove(); });
+      this.root.appendChild(d);
+    }
     this.panel = null;
     this.sel = 0;
     // palms as SVG fill their container height

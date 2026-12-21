@@ -44,6 +44,7 @@ export async function coldOpen(c, dest) {
   let car, skipped = false;
   const onKey = e => { if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !g.paused) skipped = true; };
   await c.cutscene(async () => {
+   try {
     ui.fade(true, 0);
     car = c.vehicle('infernus', pos, yaw, { keep: true, color: 0xf7f7f4 });
     P.enterVehicleImmediate(car);
@@ -68,7 +69,6 @@ export async function coldOpen(c, dest) {
     g.cameraRig.override = shot;
     ui.setSkippable(true);
     addEventListener('keydown', onKey);
-    try {
       // behind the black: let the relocation's traffic seeding finish, then give the shot an open carriageway (traffic
       // doesn't steer round a car that is not in its lane)
       await c.until(() => g.traffic.recenter <= 0 && g.peds.recenter <= 0, 3);
@@ -90,10 +90,11 @@ export async function coldOpen(c, dest) {
       await c.until(() => skipped || shot.t > 6.2);
       ui.titleCard(false);
       await c.until(() => skipped || shot.t >= SHOT);
-    } finally {
+   } finally {
+      // (also the way out of a throw while the car is set up: the black never outlives the cutscene)
       removeEventListener('keydown', onKey);
       ui.setSkippable(false); ui.titleCard(false); ui.fade(false, 300);
-    }
+   }
     g.cameraRig.blendFrom(skipped ? 1.0 : 0.7);
   });
   g.driveHint(600);

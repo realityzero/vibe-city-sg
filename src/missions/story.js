@@ -5,6 +5,7 @@ import { Fireworks } from '../world/fireworks.js';
 import { clearLine, spotFree } from '../core/visibility.js';
 import { tanDealLines } from './vodyn.js';
 import { coldOpen } from './coldopen.js';
+import { report } from '../core/diag.js';
 import { firstDrive } from './firstdrive.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -211,7 +212,6 @@ function tips(c, list) {
 }
 // the cold open hands Tommy the wheel on Esplanade Drive, with Lau Pa Sat's marker and route already up
 async function lionCityDrive(c, meet) {
-  await coldOpen(c, meet);
   firstDrive(c, meet); // (the staged beats on the way: runs beside the call and the tips)
   const arrive = c.reach(meet, { radius: 3.5, onFoot: true });
   arrive.catch(() => { }); // (awaited below: an abort during the call rejects both)
@@ -286,7 +286,14 @@ export const STORY = [
       const meet = stage(g, LOC.laupasat).pos;
       if (!c.plays('start')) return meetKen(c, meet);
       // the first time: a cold open — dusk on the bay, and Tommy already at the wheel (a retry starts at the capsule)
-      if (!g.missions.failedOnce?.has('lion_city')) return lionCityDrive(c, meet);
+      if (!g.missions.failedOnce?.has('lion_city')) {
+        // a cold open that breaks (an allocation refused on a phone) is not a failed mission: start on foot instead
+        let opened = false;
+        try { await coldOpen(c, meet); opened = true; } catch (e) { if (e?.isMissionFail) throw e; console.error(e); report('cold open', e); }
+        if (opened) return lionCityDrive(c, meet);
+        g.showcase = false; g.missions.timeFrozen = false;
+        if (g.player.vehicle) g.player.exitVehicle(true);
+      }
       c.setTime(18.1);
       const st0 = stage(g, LOC.capsule);
       const start = st0.pos;

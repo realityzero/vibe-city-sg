@@ -6,6 +6,7 @@ import { Vehicle } from '../entities/vehicle.js';
 import { createHumanoid } from '../entities/humanoid/index.js';
 import { STORY } from './story.js';
 import { roleOf } from '../audio/cast.js';
+import { report } from '../core/diag.js';
 
 export class MissionFail extends Error { constructor(reason) { super(reason); this.isMissionFail = true; } }
 
@@ -260,7 +261,7 @@ export class Missions {
       ok = true;
       this.finish(mission, ctx, result);
     } catch (e) {
-      if (!e?.isMissionFail) console.error(e);
+      if (!e?.isMissionFail) { console.error(e); report('mission ' + mission.id, e); }
       reason = e?.message || 'Mission failed';
     }
     this.cleanup(ctx);
@@ -307,6 +308,9 @@ export class Missions {
     this.game.cameraRig.override = null;
     this.game.player.controlsEnabled = true;
     this.game.ui.letterbox(false);
+    // (a cutscene that threw between its fade-out and fade-in used to leave the screen black for good)
+    if (this.game.player.state !== 'dead') this.game.ui.fade(false, 300);
+    this.game.ui.titleCard(false); this.game.ui.setSkippable(false);
     this.weatherLocked = false; this.timeFrozen = false;
   }
 
