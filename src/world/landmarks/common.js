@@ -617,8 +617,8 @@ if (uNight > 0.0 && uHotel > 0.5) {
   // walls and the ceiling line: soft panes, not solid lit rectangles
   float dim = mix(0.8, dh < uCurtains ? 0.18 + 0.2 * dh : 0.55 + 0.45 * dh, uVary * (0.4 + 0.6 * uHomes));
   float pane = (0.55 + 0.45 * smoothstep(0.0, 0.42, min(fF.x, 1.0 - fF.x))) * (0.75 + 0.25 * (1.0 - fF.y));
-  // (offices mostly cool white LED, the odd tenant warm; homes mostly warm)
-  float coolS = uHomes > 0.5 ? 0.28 : 0.75;
+  // (offices cool white LED throughout: a warm tenant per block read as orange slabs; homes mostly warm)
+  float coolS = uHomes > 0.5 ? 0.28 : 1.0;
   vec3 lc = mix(uWarm, uCool, step(1.0 - coolS, lmHash(vec2(tenant, fId.y * uHomes) + 3.1 + uSeed)));
   float farLit = smoothstep(0.3, 1.1, max(fFw.x, fFw.y));
   float litAmt = mix(glow, 1.0, mix(on, share * 0.94, farLit));
