@@ -318,8 +318,9 @@ class PhysQuarters {
 }
 
 /** ground height field at the mask's resolution, as the core's (physics.js addGround): land 0 where all four texels
- *  round a vertex are land, ponds -0.6, water deep; land under every carriageway that isn't a bridge; nothing of the
- *  outer world inside the core's rectangle (the core's field holds it) */
+ *  round a vertex are land, ponds -0.6, water deep; land under every carriageway, bridges too (the outer roads lie
+ *  flat: a bridge over water is driven at y 0); nothing of the outer world inside the core's rectangle (the core's
+ *  field holds it) */
 function buildHeights(t, ox, oz, mask, strokes, core, transfer) {
   const N = t.size, n = N + 1, h = new Float32Array(n * n), deep = WATER_LEVEL - 5;
   const R = (i, j) => mask[(Math.min(N - 1, Math.max(0, j)) * N + Math.min(N - 1, Math.max(0, i))) * 4];
