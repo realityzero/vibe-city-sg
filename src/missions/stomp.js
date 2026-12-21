@@ -64,7 +64,7 @@ export const OFFENCES = {
 };
 // who reads the posts and comes for him: `ride` an e-scooter (the street-life director's) or on foot, at `speed` m/s
 // (his sprint is 7.4); his uniform; what he says setting off, once he's running, writing it up, and giving up (bark
-// kind 'officer': a bubble, voiced once there are takes, never a traffic cop's "Step out of the car!" under it)
+// kind 'officer', in the police's voice or a woman's: never a traffic cop's "Step out of the car!" under it)
 const AGENCY = {
   nea: {
     name: 'NEA', speed: 4.6, ride: false, top: 0x1f8a5e, bottom: 0x1d2126, acc: 0xeeeeea, worn: CROWD_ACC.cap | CROWD_ACC.lanyard,
@@ -156,7 +156,7 @@ export class KenaStomp {
       if (!g.peds.peds.includes(p)) continue;
       this.film(p, 10);
       for (const q of B.crowd ? B.crowd.slice(0, 3) : this.near(p)) this.film(q, 8);
-      g.bark('hit', s.pos, 0.4, { text: pick(B.row.say), voice: s.variant === 'auntie' || s.look?.fem ? 'auntie' : undefined });
+      g.bark('kaypoh', s.pos, 0.4, { text: pick(B.row.say), voice: s.variant === 'auntie' || s.look?.fem ? 'auntie' : 'uncle' });
       if (!this.told) { this.told = true; g.ui.help('<b>Kena Stomp!</b> Someone filmed that and posted it. Three phones on the <b>Kaypoh</b> meter and the authorities come for you.', 7000); }
     }
     const B = this.beats[0], p = B.poster;
@@ -201,11 +201,11 @@ export class KenaStomp {
       sn.w.path.sample(sn.s, _p);
       const x = _p.x, z = _p.z;
       if (!peds.freeSpot(x, z) || !peds.unseen(x, z, Math.hypot(x - P.x, z - P.z)) || !this.clearWay(x, z, inside)) continue;
-      const p = peds.addScripted(Math.random() < 0.3 ? 'female' : 'male', x, z, yawTo(P.x - x, P.z - z), agency.ride ? A.idle : A.run);
+      const fem = Math.random() < 0.3, p = peds.addScripted(fem ? 'female' : 'male', x, z, yawTo(P.x - x, P.z - z), agency.ride ? A.idle : A.run);
       if (!p) return;
       dress(p, agency);
-      this.officer = { p, agency, state: 'come', t: 0, best: 1e9, stuckT: 0, ob: { x, z, r: 0.5 }, yelled: false, ran: false, wrote: false, open: false, scanT: 0 };
-      g.bark('officer', p.pos, 0, { text: pick(agency.call) });
+      this.officer = { p, agency, voice: fem ? 'female' : 'police', state: 'come', t: 0, best: 1e9, stuckT: 0, ob: { x, z, r: 0.5 }, yelled: false, ran: false, wrote: false, open: false, scanT: 0 };
+      g.bark('officer', p.pos, 0, { text: pick(agency.call), voice: this.officer.voice });
       if (!this.toldOfficer) {
         this.toldOfficer = true;
         g.ui.hint(`An <b>${agency.name}</b> officer saw the video and is coming with a summons. Hold <b>Shift</b> to sprint away, or take it.`, `An <b>${agency.name}</b> officer saw the video and is coming with a summons. Hold <b>RUN</b> to get away, or take it.`, 7000, { urgent: true });
@@ -232,9 +232,9 @@ export class KenaStomp {
     const dx = P.position.x - p.pos.x, dz = P.position.z - p.pos.z, d = Math.hypot(dx, dz) || 1;
     if (O.state === 'come') {
       if (P.vehicle || P.state === 'dead' || !g.fines.free()) return this.giveUp(false);
-      if (d < REACH) { O.state = 'write'; O.t = 0; p.yaw = yawTo(dx, dz); p.anim = A.talk; p.cadence = 0; g.bark('officer', p.pos, 0, { text: pick(ag.caught) }); return; }
+      if (d < REACH) { O.state = 'write'; O.t = 0; p.yaw = yawTo(dx, dz); p.anim = A.talk; p.cadence = 0; g.bark('officer', p.pos, 0, { text: pick(ag.caught), voice: O.voice }); return; }
       if (d < O.best - 0.4) { O.best = d; O.stuckT = 0; } else if ((O.stuckT += dt) > STUCK || d > LOSE) return this.giveUp(true);
-      if (!O.ran && O.stuckT > 1.2) { O.ran = true; g.bark('officer', p.pos, 0, { text: pick(ag.run) }); }
+      if (!O.ran && O.stuckT > 1.2) { O.ran = true; g.bark('officer', p.pos, 0, { text: pick(ag.run), voice: O.voice }); }
       const step = Math.min(d - REACH * 0.7, ag.speed * dt), sx = dx / d * step, sz = dz / d * step;
       if ((O.scanT -= dt) <= 0) { O.scanT = 0.25; O.open = d < INDOORS && g.safe.insideBuilding(P.position.x, P.position.z, 0.25); }
       if (!O.open) peds.tryMove(p, sx, sz);
@@ -274,7 +274,7 @@ export class KenaStomp {
 
   giveUp(outrun) {
     const O = this.officer;
-    if (outrun) this.game.bark('officer', O.p.pos, 0, { text: pick(O.agency.lost) });
+    if (outrun) this.game.bark('officer', O.p.pos, 0, { text: pick(O.agency.lost), voice: O.voice });
     this.sendT = RESEND;
     this.leave();
   }
