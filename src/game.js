@@ -58,9 +58,9 @@ import { BystanderClips } from './world/bystander.js';
 import { TouchControls, isTouchFirst } from './ui/touch.js';
 import { WATER_LEVEL } from './core/constants.js';
 import { bakeHeightField } from './gfx/heightfield.js';
-import { installTextureRelease, releasedTextureStats } from './gfx/texrelease.js';
+import { installTextureRelease, releasedTextureStats, pendingTextures } from './gfx/texrelease.js';
 import { gpuOnly, freeNow } from './gfx/geomrelease.js';
-import { depthTwin } from './gfx/materials.js';
+import { depthTwin, patchedUniforms } from './gfx/materials.js';
 import { nextTask } from './core/nextTask.js';
 installTextureRelease();
 
@@ -348,6 +348,7 @@ export class Game {
     const stats = await this.city.build({ exclusions: landmarks?.exclusions || [], clearings, paint: landmarks?.paint || [], crowned: landmarks?.crowned || [], facades: landmarks?.facades, placed: landmarks?.furniture, woods: landmarks?.woods, onProgress: (p, l) => prog(0.1 + p * 0.6, l) });
     console.log('city', JSON.stringify(stats));
     await this.mark('city built (worker gone)');
+    await this.uploadTextures();
     await physP;
     prog(0.72, 'Solidifying concrete');
     await this.physics.addGround(this.city, brk);
@@ -414,6 +415,7 @@ export class Game {
       this.heightField = bakeHeightField(this.R.renderer, this.scene, [this.city.group, this.landmarks?.group].filter(Boolean), { xmin: M.xmin - 600, xmax: M.xmax + 600, zmin: M.zmin - 450, zmax: M.zmax + 450 });
       console.log('heightField', this.heightField.w + 'x' + this.heightField.h, Math.round(performance.now() - t0) + 'ms');
     }
+    await this.uploadTextures(); // (the static world stands: the bake uploaded its geometry)
     await this.mark('heightfield');
     prog(0.88, 'Hiring taxi uncles');
     this.cameraRig = new CameraRig(this, this.camera);
@@ -478,6 +480,19 @@ export class Game {
     prog(1, 'Ready');
     console.log('world ready in', Math.round(performance.now() - t0), 'ms; texture sources released', JSON.stringify(releasedTextureStats()));
     if (params.get('pos')) { const v = params.get('pos').split(',').map(Number); this.player.teleport(new THREE.Vector3(v[0], 0, v[1]), v[2] || 0); }
+  }
+
+  /** what stands so far sends its textures to the GPU now, which frees their sources (gfx/texrelease.js): left for the
+   * warm-up, the static world's canvases and arrays (~120 MB of the page's memory) were all alive through the second
+   * half of the load, the page's peak. In slices of ~16 MB of pixels, a task each. */
+  async uploadTextures() {
+    if (params.has('lateupload')) return; // (A/B: everything goes up in the warm-up, as it used to)
+    const R = this.R.renderer;
+    let px = 0;
+    for (const t of pendingTextures(this.scene, patchedUniforms())) {
+      R.initTexture(t);
+      if ((px += (t.image?.width || 0) * (t.image?.height || 0)) > 4e6) { px = 0; await nextTask(); }
+    }
   }
 
   // Pay every one-off cost behind the title/loading screen instead of in the first seconds of play:

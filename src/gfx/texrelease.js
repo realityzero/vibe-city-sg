@@ -104,3 +104,20 @@ export function installTextureRelease() {
   });
 }
 export const releasedTextureStats = () => ({ count, mb: Math.round(freed / 1048576) });
+
+/** the textures not on the GPU yet that the materials under `root` sample (their maps, a ShaderMaterial's uniforms, a
+ * patched material's shader uniforms) or that `uniforms` ({ value } objects patched materials share) hold */
+export function pendingTextures(root, uniforms = []) {
+  const out = new Set();
+  const add = t => { if (t?.isTexture && !t.isRenderTargetTexture && !t.__uploaded) out.add(t); };
+  const fromUniforms = u => { for (const k in u) add(u[k]?.value); };
+  root.traverse(o => {
+    for (const m of [].concat(o.material || [], o.customDepthMaterial || [], o.customDistanceMaterial || [])) {
+      for (const k in m) add(m[k]);
+      if (m.uniforms) fromUniforms(m.uniforms);
+      if (m.userData?.shader) fromUniforms(m.userData.shader.uniforms);
+    }
+  });
+  for (const u of uniforms) add(u.value);
+  return [...out];
+}
