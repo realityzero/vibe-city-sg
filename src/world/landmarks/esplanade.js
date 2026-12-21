@@ -144,8 +144,10 @@ export function buildEsplanade(city, quality) {
     x.crossVectors(yv, zv).normalize();
     basis.makeBasis(x, yv, zv);
     q.setFromRotationMatrix(basis);
-    // (about as wide as its cell: the glass shows between them, as on the real shells)
-    sc.set(s.sx * 0.95, (s.sx + s.sz) * 0.4, s.sz * 0.95);
+    // (about as wide as its cell: the glass shows between them, as on the real shells; each opened to its own angle, so
+    // they rise from 0.6 to 1 m and the dome isn't a uniform field of pyramids)
+    const open = 0.27 + 0.13 * (Math.sin(s.p.x * 12.9898 + s.p.z * 78.233 + s.p.y * 37.719) * 43758.5453 % 1 + 1) % 1;
+    sc.set(s.sx * 0.95, (s.sx + s.sz) * open, s.sz * 0.95);
     pos.copy(s.p).addScaledVector(yv, 0.15);
     inst.setMatrixAt(i, m4.compose(pos, q, sc));
   });
@@ -157,7 +159,16 @@ export function buildEsplanade(city, quality) {
     const deck = new THREE.CylinderGeometry(1, 1, STAGE.h, 40, 1, false, Math.PI / 2, Math.PI); // the half toward the seats
     deck.scale(STAGE.rx, 1, STAGE.rz); deck.translate(STAGE.x, STAGE.h / 2, STAGE.z);
     B.add(stageMat, deck);
-    B.add(M.darkSteel, new THREE.BoxGeometry(STAGE.rx * 2, 6, 0.5).translate(STAGE.x, 3, STAGE.z + 0.25)); // backdrop frame
+    // the stage's lighting rig: an open portal of box truss across its back, the bay seen through it (a solid backdrop
+    // read from the bridge and the promenade as a black billboard)
+    { const x0 = STAGE.x - STAGE.rx + 0.6, x1 = STAGE.x + STAGE.rx - 0.6, z = STAGE.z + 0.3, top = 7.2, t = 0.45;
+      for (const x of [x0, x1]) B.add(M.steel, new THREE.BoxGeometry(t, top, t).translate(x, top / 2, z));
+      for (const y of [top - 0.15, top - 1.05]) B.add(M.steel, new THREE.BoxGeometry(x1 - x0, 0.22, t).translate(STAGE.x, y, z));
+      for (let k = 0, n = 10; k < n; k++) { // the truss's lacing: diagonals between the chords
+        const xa = x0 + (x1 - x0) * k / n, xb = x0 + (x1 - x0) * (k + 1) / n, d = new THREE.BoxGeometry(Math.hypot(xb - xa, 0.9), 0.1, 0.1);
+        d.rotateZ((k % 2 ? 1 : -1) * Math.atan2(0.9, xb - xa)); B.add(M.steel, d.translate((xa + xb) / 2, top - 0.6, z));
+      }
+    }
     for (let k = 0; k < 5; k++) {
       // seating terraces: rings of steps facing the stage
       const r0 = 10 + k * 2.6, a0 = Math.PI * 0.12, a1 = Math.PI * 0.88, sh = new THREE.Shape();
