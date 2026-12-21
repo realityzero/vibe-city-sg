@@ -201,8 +201,10 @@ for a while, so allocation *churn* during the load matters as well as what stays
   `gfx/taa.js`, the last pass, draws the canvas at 1.5 x CSS pixels (1266x585) by temporal upsampling: the projection
   is jittered (Halton 2,3, 32 phases), and a history at the canvas resolution is reprojected from the nearest depth in
   the 3x3 and the two camera poses (fetched with Keys' cubic: Catmull-Rom in a still view, sharper as the view moves
-  and every frame resamples it), clipped to the new frame's 3x3 neighbourhood (variance box, YCoCg, sqrt-encoded
-  display colour; a still view keeps a margin, or thin road markings and lit windows mottle) and blended with the new
+  and every frame resamples it), clipped to the new frame's 3x3 neighbourhood (YCoCg, sqrt-encoded display colour).
+  The static world keeps the samples' whole range: a variance box clipped every edge a little each frame of a pan and
+  softened it. A still view adds a margin, or thin road markings and lit windows mottle. Reactive pixels and movers in
+  motion get a variance box, or a mover's silhouette trails. The history is blended with the new
   samples, each weighted by how close it fell to the canvas pixel (up to 1/8, 1/3 in fast motion; a pixel the history
   barely knows, uncovered or after a cut, averages its first samples in at full weight), so a still or slow view
   converges to the canvas resolution's detail; in motion and where there is no history the weights widen to most of a
