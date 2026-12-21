@@ -206,7 +206,8 @@ export class SongPlayer {
         }
         continue;
       }
-      playEvent(this.inst, this.session, src.timbre, ev, t, src.beatDur);
+      // a note up to 4 ms late still plays; on a clock that has just started that is a time below zero, which Web Audio refuses
+      playEvent(this.inst, this.session, src.timbre, ev, Math.max(t, 0), src.beatDur);
     }
     this.joining = false;
     return true;
