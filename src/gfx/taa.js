@@ -326,11 +326,12 @@ void main() {
   // in and the tighter the box (a still view averages ~25 jittered frames; driving past foliage, ~4)
   float motion = clamp(length((hv - uv) * inSize) / 10.0, 0.0, 1.0);
   // the new samples' weights: a Gaussian on their distance to the pixel's centre, as wide as an output pixel while the
-  // history holds the detail (the pixel converges to the samples that fell on it), widening in motion and wherever the
-  // new frame stands alone (the uncovered) to most of an internal pixel (sd 0.36): a spatial upscale, anti-aliased but
-  // not so soft that the history, resampled from it frame after frame, keeps a blur
+  // history holds the detail (the pixel converges to the samples that fell on it), widening in motion to most of an
+  // internal pixel (sd 0.36): a spatial upscale, anti-aliased but not so soft that the history, resampled from it frame
+  // after frame, keeps a blur. Where the new frame stands alone (the uncovered, after a cut) wider still (sd 0.47): the
+  // next frames' samples soon outweigh it, and narrower it showed as blocks an internal pixel wide
   float wide = max(fresh, clamp(motion * 4.0, 0.0, 1.0));
-  float K = 2.29 / mix(scale.x * scale.x, 0.6, wide);
+  float K = 2.29 / mix(mix(scale.x * scale.x, 0.6, wide), 1.0, fresh);
   // the 3x3 neighbourhood: its colour moments (the clip box) and this frame resampled at the pixel's centre
   vec2 f = vec2(k0) + 0.5 - qj;
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9), cur = vec3(0.0);
@@ -361,15 +362,20 @@ void main() {
     // gathers on average, pi / K). While the history holds less than that (uncovered, after a cut) the pixel keeps a
     // running average: its first samples count in full
     float alpha = max(max(mix(0.12, 0.35, motion) * min(1.0, wsum / mix(1.0, 3.1416 / K, wide)), wsum / (held + wsum)), 0.5 * react);
-    // clip the history toward the box centre (not a per-channel clamp: keeps its hue). A still view keeps a margin of
-    // the samples' range: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter
-    // phases, and a box from only those would clip away, phase after phase, the detail the others resolved
-    float still = (1.0 - clamp(motion * 5.0, 0.0, 1.0)) * (1.0 - react);
-    // (the history resampled sharper as the margin goes, a = -0.75 in motion: that cubic gains a little at low
+    // clip the history toward the box centre (not a per-channel clamp: keeps its hue). The static world, reprojected
+    // exactly by the camera, keeps the samples' whole range at any speed: a box tightened to their spread clipped
+    // every edge and lit window a little each frame the view moved, and a pan went soft. A still view keeps a margin
+    // too: a feature thinner than a sample (a road marking, a lit window) is missed by some jitter phases, and a box
+    // from only those would clip away, phase after phase, the detail the others resolved. A moving view misses them
+    // the same way: the static world's margin fades out only by 10 internal pixels a frame (gone by 2, a pan lost that
+    // detail). The box tightens to the spread where the frame is reactive, and on a mover by 2 pixels a frame (the
+    // pixels round its silhouette take its motion: a loose box let it leave a trail)
+    float still = (1.0 - clamp(motion * (moving ? 5.0 : 1.0), 0.0, 1.0)) * (1.0 - react), tight = moving ? 1.0 - still : react;
+    // (the history resampled sharper as the margin goes, a = -0.75 in fast motion: that cubic gains a little at low
     // frequencies, which under a margin compounds frame after frame)
     vec3 h = toYCoCg(historyAt(hv, mix(-0.75, -0.5, still)));
     vec3 r = (mx - mn) * still;
-    vec3 lo = mix(max(mn, mu - gamma * sigma), mn - r, still), hi = mix(min(mx, mu + gamma * sigma), mx + r, still);
+    vec3 lo = mix(mn - r, max(mn, mu - gamma * sigma), tight), hi = mix(mx + r, min(mx, mu + gamma * sigma), tight);
     vec3 centre = 0.5 * (hi + lo), ext = max(0.5 * (hi - lo), vec3(1e-4)), v = h - centre;
     vec3 a = abs(v / ext);
     float m = max(a.x, max(a.y, a.z));

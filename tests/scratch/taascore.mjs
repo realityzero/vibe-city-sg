@@ -5,6 +5,8 @@
 // reset, 64 jittered frames). PSNR and SSIM on luma over each scene's crops, a gradient-energy ratio (sharpness:
 // under 1 is softer than the still view), and for the car its own box (stair-steps, edge flicker) and the trail it
 // left (ghosting). Score: the mean of the camera scenes' PSNR, the car's and its trail's (dB, higher is better).
+// Not in the score: cut1 and cut4, the first and fourth frames after the history's reset against the converged still
+// (the upscale with no history yet, as after a cut or where a mover uncovers the street).
 // The still view itself must not change for the worse: with --base (another run's --out) each scene's converged still
 // is compared with that run's (stillBase: PSNR, ~42 dB is the same image), and stillGrad is its own sharpness.
 // --ghost scores instead what the motion vectors don't describe, the camera still and the clock running (dt 1/60):
@@ -212,13 +214,14 @@ for (const sc of GHOST ? GHOST_SCENES : SCENES) {
     let mv;
     for (let i = 0; i < MOVE; i++) { const r = await step(i, sc.dt || 0, i === MOVE - 1); boxes.push(r.box); if (i === MOVE - 1) mv = r; }
     await h.page.evaluate(() => { __game.R.taa.reset = true; });
-    let ref, ref2;
-    for (let k = 0; k < CONVERGE; k++) { const r = await step(MOVE - 1, 0, k === CONVERGE - 9 || k === CONVERGE - 1); if (k === CONVERGE - 9) ref2 = r; if (k === CONVERGE - 1) ref = r; }
+    let ref, ref2; const cut = {};
+    for (let k = 0; k < CONVERGE; k++) { const r = await step(MOVE - 1, 0, k === 0 || k === 3 || k === CONVERGE - 9 || k === CONVERGE - 1); if (k === 0 || k === 3) cut[k] = r; if (k === CONVERGE - 9) ref2 = r; if (k === CONVERGE - 1) ref = r; }
     frames += 151 + MOVE + CONVERGE;
     const W = mv.w, H = mv.h, A = Buffer.from(mv.rgba, 'base64'), B = Buffer.from(ref.rgba, 'base64');
     const ya = luma(A, W, H), yb = luma(B, W, H), yc = luma(Buffer.from(ref2.rgba, 'base64'), W, H);
     const m = cropMask(W, H, sc.crops);
-    const r = { variant, scene: sc.name, rep, psnr: psnr(ya, yb, m), ssim: ssim(ya, yb, W, H, m), grad: gradEnergy(ya, W, H, m) / gradEnergy(yb, W, H, m), floor: psnr(yc, yb, m), stillGrad: gradEnergy(yb, W, H, m) };
+    const r = { variant, scene: sc.name, rep, psnr: psnr(ya, yb, m), ssim: ssim(ya, yb, W, H, m), grad: gradEnergy(ya, W, H, m) / gradEnergy(yb, W, H, m), floor: psnr(yc, yb, m), stillGrad: gradEnergy(yb, W, H, m),
+      cut1: psnr(luma(Buffer.from(cut[0].rgba, 'base64'), W, H), yb, m), cut4: psnr(luma(Buffer.from(cut[3].rgba, 'base64'), W, H), yb, m) };
     if (BASE && fs.existsSync(`${BASE}/${sc.name}-still.rgba`)) r.stillBase = psnr(luma(fs.readFileSync(`${BASE}/${sc.name}-still.rgba`), W, H), yb, m);
     if (sc.car) {
       const car = boxes[MOVE - 1], pad = ([x0, y0, x1, y1], p) => [x0 - p, y0 - p, x1 + p, y1 + p];
@@ -242,9 +245,10 @@ for (const [variant] of VARIANTS) {
   const per = {};
   for (const name of [...new Set(results.map(r => r.scene))]) {
     const R = results.filter(r => r.scene === name && r.variant === variant), M = k => med(R.map(r => r[k])), S = k => span(R.map(r => r[k]));
-    per[name] = Object.fromEntries(['psnr', 'ssim', 'grad', 'floor', 'stillGrad', 'stillBase', 'carPsnr', 'carSsim', 'trailPsnr'].map(k => [k, M(k)]));
+    per[name] = Object.fromEntries(['psnr', 'ssim', 'grad', 'floor', 'stillGrad', 'stillBase', 'carPsnr', 'carSsim', 'trailPsnr', 'cut1', 'cut4'].map(k => [k, M(k)]));
     console.log(`${name.padEnd(12)} ${M('psnr').toFixed(2)} (${S('psnr').toFixed(2)})`.padEnd(30) + ` ${M('ssim').toFixed(4)}  ${M('grad').toFixed(3)}  ${M('floor').toFixed(1)}   ${M('stillGrad').toFixed(2)}     ${Number.isFinite(M('stillBase')) ? M('stillBase').toFixed(1) : '-'}`
-      + (R[0].carPsnr != null ? `      ${M('carPsnr').toFixed(2)} (${S('carPsnr').toFixed(2)}) ${M('carSsim').toFixed(4)}   ${M('trailPsnr').toFixed(2)} (${S('trailPsnr').toFixed(2)})` : ''));
+      + (R[0].carPsnr != null ? `      ${M('carPsnr').toFixed(2)} (${S('carPsnr').toFixed(2)}) ${M('carSsim').toFixed(4)}   ${M('trailPsnr').toFixed(2)} (${S('trailPsnr').toFixed(2)})` : '')
+      + `   cut1 ${M('cut1').toFixed(2)} cut4 ${M('cut4').toFixed(2)}`);
   }
   // the score: the camera scenes' PSNR, the passing car's own box (its edges) and its trail (ghosting), equally weighted
   const parts = Object.entries(per).filter(([n]) => !n.endsWith('-live')).flatMap(([n, p]) => n === 'passby' ? [p.carPsnr, p.trailPsnr] : [p.psnr]);
