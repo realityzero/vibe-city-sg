@@ -10,7 +10,7 @@ function beamMaterial(color) {
     uniforms: { uColor: { value: new THREE.Color(color) }, uTime: U.time, uAlpha: { value: 1 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uAlpha; varying vec2 vUv;
-      void main(){ float a = pow(1.0 - vUv.y, 1.6) * 0.55; a *= 0.75 + 0.25 * sin(uTime * 3.0 + vUv.y * 10.0);
+      void main(){ float a = pow(max(1.0 - vUv.y, 0.0), 1.6) * 0.55; a *= 0.75 + 0.25 * sin(uTime * 3.0 + vUv.y * 10.0);
       float band = smoothstep(0.02, 0.0, abs(fract(vUv.y * 3.0 - uTime * 0.6) - 0.5) - 0.47);
       gl_FragColor = vec4(uColor * (1.5 + band * 1.5), (a + band * 0.15) * uAlpha); }`,
   });

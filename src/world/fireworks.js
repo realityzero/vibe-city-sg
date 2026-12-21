@@ -29,9 +29,11 @@ const VS = /* glsl */`
 const FS = /* glsl */`
   varying float vAlong, vAcross; varying vec3 vCol;
   void main() {
-    // bright at the star, fading (and warming) down its tail, soft across
-    float k = pow(1.0 - vAlong, 1.6) * (1.0 - vAcross * vAcross);
-    gl_FragColor = vec4(mix(vCol, vCol * vec3(1.0, 0.7, 0.45), vAlong) * k, 1.0);
+    // bright at the star, fading (and warming) down its tail, soft across. Interpolated, the streak's coordinates land
+    // a hair outside their range at its edges: pow of a negative is NaN, and one NaN pixel, spread by the bloom's
+    // blur, blacked out half the frame
+    float along = clamp(vAlong, 0.0, 1.0), k = pow(1.0 - along, 1.6) * max(1.0 - vAcross * vAcross, 0.0);
+    gl_FragColor = vec4(mix(vCol, vCol * vec3(1.0, 0.7, 0.45), along) * k, 1.0);
   }`;
 
 export class Fireworks {

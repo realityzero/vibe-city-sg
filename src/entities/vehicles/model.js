@@ -108,7 +108,7 @@ function beamMaterial() {
     vertexShader: `varying float vAlong; varying vec3 vN; varying vec3 vV;
       void main() { vAlong = uv.y; vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: `uniform vec3 uColor; uniform float uStrength; varying float vAlong; varying vec3 vN; varying vec3 vV;
-      void main() { float edge = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = uStrength * pow(1.0 - vAlong, 2.2) * edge * edge * edge * smoothstep(0.0, 0.1, vAlong);
+      void main() { float edge = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = uStrength * pow(max(1.0 - vAlong, 0.0), 2.2) * edge * edge * edge * smoothstep(0.0, 0.1, vAlong);
         gl_FragColor = vec4(uColor * a, 1.0); }`,
   });
   return _beamMat;
