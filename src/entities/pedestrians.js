@@ -70,6 +70,8 @@ const WALK_STRIDE = 1.25, RUN_STRIDE = 3.0, FLEE_SPEED = 5.2;
 // giving way on a walkway (Pedestrians._giveWay): one body's width across (m), how close behind someone counts and how
 // far ahead people meeting head on start keeping left (m along the walk), how fast someone steps across (m/s)
 const BODY = 0.5, CLOSE = 1.2, HEADON = 3, SIDESTEP = 0.8;
+// how near anyone's centre comes to the player's on foot (m): his capsule's 0.32 and half a body
+const PLAYER_ROOM = 0.55;
 const UMBRELLAS = [0x111111, 0x1f2a44, 0xc92a2a, 0x2b8a3e, 0xe9ecef, 0xf08c00, 0x7048e8, 0x1c7ed6, 0xe64980];
 const TROLLEYS = [0x7a1f2b, 0x1f2a44, 0x2b5a3a, 0x5c3d6e];
 
@@ -640,6 +642,20 @@ export class Pedestrians {
         }
         case 'knocked': p.knockT -= dt; anim = A.knocked; if (p.knockT <= 0) { this.flee(p, pp, 5); } break;
       }
+      // nobody stays inside the player on foot (put down among them, or walked into them): whoever is steps out of him,
+      // walkers by their place on the walk so they carry on from there; seated and scripted people stay put
+      const seated = p.sitting || (p.pose && (p.poseAnim === A.sit || p.poseAnim === A.sit_eat));
+      if (game.player && !pv && !seated && !p.script && p.state !== 'knocked' && p.state !== 'dive') {
+        const ox = p.pos.x - pp.x, oz = p.pos.z - pp.z, d = Math.hypot(ox, oz);
+        if (d < PLAYER_ROOM && Math.abs(p.pos.y - pp.y) < 1.2) {
+          const k = (PLAYER_ROOM - d) / Math.max(d, 1e-3), mx = d > 1e-3 ? ox * k : PLAYER_ROOM, mz = d > 1e-3 ? oz * k : 0;
+          p.pos.x += mx; p.pos.z += mz;
+          if (p.sw && !p.target) {
+            p.sw.path.sample(p.s, _p, _d);
+            p.s += mx * _d.x + mz * _d.z; p.lat += (mz * _d.x - mx * _d.z) * p.dir;
+          }
+        }
+      }
       // umbrellas go up (and down) as the rain passes, each person at their own threshold
       const wantUmb = U.rain.value > p.umbrellaTh && !p.sitting && (p.state === 'walk' || p.state === 'idle' || p.state === 'stand');
       if (wantUmb !== !!p.umbrella && (wantUmb || U.rain.value < p.umbrellaTh * 0.6 || p.state !== 'walk')) {
@@ -726,6 +742,23 @@ export class Pedestrians {
         // one that has just passed stays out until it is clear ahead
         if (lead.lat > lead.lane + 0.1 && Math.abs(lead.lane - tail.lat) < BODY) lead.want = Math.max(lead.want, Math.min(half, tail.lat + BODY + 0.05));
       }
+    }
+    // the player on foot is someone on the walkway too: a walker with him in their line steps round him on the side
+    // nearer to hand where the path is wide enough, else the other, else turns back short of him
+    const P = this.game.player;
+    if (!P || P.vehicle) return;
+    const pp = P.position;
+    for (const a of L) {
+      const dx = pp.x - a.pos.x, dz = pp.z - a.pos.z;
+      if (dx * dx + dz * dz > HEADON * HEADON || Math.abs(pp.y - a.pos.y) > 1.2) continue;
+      a.sw.path.sample(a.s, _p, _d);
+      const fx = _d.x * a.dir, fz = _d.z * a.dir, ahead = dx * fx + dz * fz, at = a.lat + dz * fx - dx * fz; // (his place on their right)
+      if (ahead < -BODY || (Math.abs(at - a.lat) >= PLAYER_ROOM && Math.abs(at - a.want) >= PLAYER_ROOM)) continue;
+      const right = at + PLAYER_ROOM, left = at - PLAYER_ROOM, half = a.sw.half;
+      const near = at > a.lat ? left : right, far = near === left ? right : left;
+      if (Math.abs(near) <= half) a.want = near;
+      else if (Math.abs(far) <= half) a.want = far;
+      else if (ahead > 0 && ahead < 1) { a.dir = -a.dir; a.lat = -a.lat; a.want = a.lane; }
     }
   }
   /** nobody coming the other way within a few metres of walker f (at index k of the sorted list) at its place `lat` */
